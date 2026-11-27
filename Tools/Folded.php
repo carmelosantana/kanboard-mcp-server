@@ -9,6 +9,7 @@ use CarmeloSantana\PHPAgents\Mcp\Server\Tool;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
 use Closure;
+use JsonRPC\Exception\AccessDeniedException;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Mcp\Scrub;
 use Pimple\Container;
@@ -216,8 +217,14 @@ final class Folded
             'assign' => ['updateTask', ['task_id', 'user_id'], [], ['task_id' => 'id', 'user_id' => 'owner_id']],
             'set_due' => ['updateTask', ['task_id', 'due_date'], [], ['task_id' => 'id', 'due_date' => 'date_due']],
             'open' => ['openTask', ['task_id']],
-            'transfer' => ['moveTaskToProject', ['task_id', 'project_id'], $taskPlacement],
-            'copy' => ['duplicateTaskToProject', ['task_id', 'project_id'], $taskPlacement],
+            'transfer' => [
+                static fn (array $args) => self::relocateTask($caller, $container, 'moveTaskToProject', $args),
+                ['task_id', 'project_id'], $taskPlacement,
+            ],
+            'copy' => [
+                static fn (array $args) => self::relocateTask($caller, $container, 'duplicateTaskToProject', $args),
+                ['task_id', 'project_id'], $taskPlacement,
+            ],
         ]);
 
         $session = $container['userSession'];
@@ -243,20 +250,18 @@ final class Folded
 
         self::group($registry, $caller, $schemas, 'link_write', 'Edit a task relation, manage relation types, or write external task links.', [
             'update_task_link' => [
-                static function (array $args) use ($caller, $container): mixed {
-                    self::requireWriteOwner($container['taskLinkModel']->getById($args['task_link_id']), 'task_id', $args);
-                    return $caller->call('updateTaskLink', $args);
-                },
+                static fn (array $args) => self::callOwnedWrite(
+                    $caller, 'updateTaskLink', $args, $container['taskLinkModel']->getById($args['task_link_id']), 'task_id',
+                ),
                 ['task_link_id', 'task_id', 'opposite_task_id', 'link_id'],
             ],
             'create_type' => ['createLink', ['label'], ['opposite_label']],
             'update_type' => ['updateLink', ['link_id', 'opposite_link_id', 'label']],
             'external_create' => ['createExternalTaskLink', ['task_id', 'url', 'dependency'], ['type', 'title']],
             'external_update' => [
-                static function (array $args) use ($caller, $container): mixed {
-                    self::requireWriteOwner($container['taskExternalLinkModel']->getById($args['link_id']), 'task_id', $args);
-                    return $caller->call('updateExternalTaskLink', $args);
-                },
+                static fn (array $args) => self::callOwnedWrite(
+                    $caller, 'updateExternalTaskLink', $args, $container['taskExternalLinkModel']->getById($args['link_id']), 'task_id',
+                ),
                 ['task_id', 'link_id'], ['title', 'url', 'dependency'],
             ],
         ]);
@@ -266,26 +271,26 @@ final class Folded
             'create' => ['createTag', ['project_id', 'tag'], ['color_id']],
             'update' => ['updateTag', ['tag_id', 'tag'], ['color_id']],
             'set_task_tags' => [
-                static function (array $args) use ($caller, $container): mixed {
-                    self::requireWriteOwner($container['taskFinderModel']->getById($args['task_id']), 'project_id', $args);
-                    return $caller->call('setTaskTags', $args);
-                },
+                static fn (array $args) => self::callOwnedWrite(
+                    $caller, 'setTaskTags', $args, $container['taskFinderModel']->getById($args['task_id']), 'project_id',
+                ),
                 ['project_id', 'task_id', 'tags'],
             ],
         ]);
 
+        // Older core versions check metadata writes under the metadata procedure's default ACL.
         self::group($registry, $caller, $schemas, 'metadata_write', 'Save task or project metadata.', [
             'task' => [
                 static function (array $args) use ($caller, $container): mixed {
                     $project = $container['taskFinderModel']->getProjectId($args['task_id']);
-                    self::authorizeMetadataWrite($container, (int) $project, 'TaskProcedure', 'updateTask');
+                    self::authorizeProjectWrite($container, (int) $project, 'TaskProcedure', 'updateTask');
                     return $caller->call('saveTaskMetadata', $args);
                 },
                 ['task_id', 'values'],
             ],
             'project' => [
                 static function (array $args) use ($caller, $container): mixed {
-                    self::authorizeMetadataWrite($container, (int) $args['project_id'], 'ProjectProcedure', 'updateProject');
+                    self::authorizeProjectWrite($container, (int) $args['project_id'], 'ProjectProcedure', 'updateProject');
                     return $caller->call('saveProjectMetadata', $args);
                 },
                 ['project_id', 'values'],
@@ -295,16 +300,7 @@ final class Folded
         $projectDetails = ['description', 'identifier', 'start_date', 'end_date', 'priority_default', 'priority_start', 'priority_end', 'email'];
         self::group($registry, $caller, $schemas, 'project_write', 'Manage projects, public access, and membership.', [
             'create' => ['createProject', ['name'], $projectDetails],
-            'create_private' => [
-                static function (array $args) use ($caller, $container, $session): mixed {
-                    // Apply the same application permission to both forms of project creation.
-                    if (!$container['apiAuthorization']->isAllowed('ProjectProcedure', 'createProject', $session->getRole())) {
-                        throw new ToolError('Access denied: project creation requires an application manager');
-                    }
-                    return $caller->call('createMyPrivateProject', $args);
-                },
-                ['name'], ['description'],
-            ],
+            'create_private' => ['createMyPrivateProject', ['name'], ['description']],
             'update' => ['updateProject', ['project_id'], [...$projectDetails, 'name', 'owner_id']],
             'enable' => ['enableProject', ['project_id']],
             'disable' => ['disableProject', ['project_id']],
@@ -320,10 +316,9 @@ final class Folded
             'column_create' => ['addColumn', ['project_id', 'title'], ['task_limit', 'description']],
             'column_update' => ['updateColumn', ['column_id', 'title'], ['task_limit', 'description']],
             'columns_reorder' => [
-                static function (array $args) use ($caller, $container): mixed {
-                    self::requireWriteOwner($container['columnModel']->getById($args['column_id']), 'project_id', $args);
-                    return $caller->call('changeColumnPosition', $args);
-                },
+                static fn (array $args) => self::callOwnedWrite(
+                    $caller, 'changeColumnPosition', $args, $container['columnModel']->getById($args['column_id']), 'project_id',
+                ),
                 ['project_id', 'column_id', 'position'],
             ],
             'category_create' => ['createCategory', ['project_id', 'name'], ['color_id']],
@@ -338,16 +333,14 @@ final class Folded
             'swimlane_update' => [
                 static function (array $args) use ($caller, $container): mixed {
                     $swimlane = $container['swimlaneModel']->getById($args['swimlane_id']);
-                    self::requireWriteOwner($swimlane, 'project_id', $args);
-                    return $caller->call('updateSwimlane', $args + ['name' => $swimlane['name']]);
+                    return self::callOwnedWrite($caller, 'updateSwimlane', $args + ['name' => $swimlane['name'] ?? null], $swimlane, 'project_id');
                 },
                 ['project_id', 'swimlane_id'], ['name', 'description'],
             ],
             'swimlane_position' => [
-                static function (array $args) use ($caller, $container): mixed {
-                    self::requireWriteOwner($container['swimlaneModel']->getById($args['swimlane_id']), 'project_id', $args);
-                    return $caller->call('changeSwimlanePosition', $args);
-                },
+                static fn (array $args) => self::callOwnedWrite(
+                    $caller, 'changeSwimlanePosition', $args, $container['swimlaneModel']->getById($args['swimlane_id']), 'project_id',
+                ),
                 ['project_id', 'swimlane_id', 'position'],
             ],
             'swimlane_enable' => ['enableSwimlane', ['project_id', 'swimlane_id']],
@@ -356,19 +349,36 @@ final class Folded
         ]);
     }
 
-    private static function requireWriteOwner(array $row, string $key, array $args): void
+    private static function callOwnedWrite(ProcedureCaller $caller, string $procedure, array $args, ?array $row, string $ownerKey): mixed
     {
-        if ((int) ($row[$key] ?? 0) !== (int) $args[$key] || empty($row[$key])) {
-            throw new ToolError('Access denied: record does not belong to the supplied ' . $key);
+        if (empty($row[$ownerKey]) || (int) $row[$ownerKey] !== (int) $args[$ownerKey]) {
+            throw new ToolError('Access denied');
+        }
+
+        try {
+            return $caller->call($procedure, $args);
+        } catch (ToolError $error) {
+            // Return the same denial for missing records, mismatched owners, and denied project access.
+            if ($error->getPrevious() instanceof AccessDeniedException) {
+                throw new ToolError('Access denied', previous: $error);
+            }
+            throw $error;
         }
     }
 
-    private static function authorizeMetadataWrite(Container $container, int $project, string $procedure, string $method): void
+    private static function relocateTask(ProcedureCaller $caller, Container $container, string $method, array $args): mixed
     {
-        // Older core versions check metadata writes under the metadata procedure class's default ACL.
+        // Kanboard's relocation procedures authorize the destination project.
+        $source = (int) $container['taskFinderModel']->getProjectId($args['task_id']);
+        self::authorizeProjectWrite($container, $source, 'TaskProcedure', $method);
+        return $caller->call($method, $args);
+    }
+
+    private static function authorizeProjectWrite(Container $container, int $project, string $procedure, string $method): void
+    {
         $role = $container['projectUserRoleModel']->getUserRole($project, $container['userSession']->getId());
-        if (!$container['apiProjectAuthorization']->isAllowed($procedure, $method, $role)) {
-            throw new ToolError('Access denied: project role does not permit this metadata write');
+        if (!$project || !$container['apiProjectAuthorization']->isAllowed($procedure, $method, $role)) {
+            throw new ToolError('Access denied');
         }
     }
 

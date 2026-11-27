@@ -75,17 +75,133 @@ final class WriteFoldsTest extends TestCase
         self::assertEquals($expected, $covered);
     }
 
-    public function testViewerIsDeniedEveryProjectAndBoardWrite(): void
+    public function testViewerIsDeniedEveryProjectScopedProjectAndBoardWrite(): void
     {
-        foreach (array_intersect_key($this->cases(), array_flip(['project_write', 'board_write'])) as $tool => $actions) {
+        $cases = $this->cases();
+        unset($cases['project_write']['create'], $cases['project_write']['create_private']);
+        foreach (array_intersect_key($cases, array_flip(['project_write', 'board_write'])) as $tool => $actions) {
             foreach ($actions as $action => $calls) {
                 foreach ($calls as [, $args]) {
-                    $result = $this->call($tool, $action, $args, $this->viewer);
-                    self::assertTrue($result['isError'], "$tool.$action");
-                    self::assertStringStartsWith('Access denied', $result['content'][0]['text'], "$tool.$action");
+                    $this->denial($tool, $action, $args);
                 }
             }
         }
+    }
+
+    public function testPlainAppUserCanCreatePrivateProject(): void
+    {
+        $result = $this->call('project_write', 'create_private', ['name' => 'My private project'], $this->viewer);
+        self::assertFalse($result['isError'], $result['content'][0]['text']);
+        $projectId = json_decode($result['content'][0]['text'], true, flags: JSON_THROW_ON_ERROR);
+        $project = $this->container['projectModel']->getById($projectId);
+        self::assertSame(1, (int) $project['is_private']);
+        self::assertSame(Role::PROJECT_MANAGER, $this->container['projectUserRoleModel']->getUserRole($projectId, $this->viewer['id']));
+    }
+
+    public static function taskRelocations(): array
+    {
+        return ['transfer' => ['transfer'], 'copy' => ['copy']];
+    }
+
+    /** @dataProvider taskRelocations */
+    public function testRelocationRequiresWriteAccessInSource(string $action): void
+    {
+        $args = $this->cases()['task_write'][$action][0][1];
+        $source = (int) $this->container['taskFinderModel']->getProjectId($args['task_id']);
+        $roles = $this->container['projectUserRoleModel'];
+        $roles->addUser($args['project_id'], $this->viewer['id'], Role::PROJECT_MEMBER);
+        $this->denial('task_write', $action, $args);
+        self::assertSame($source, (int) $this->container['taskFinderModel']->getProjectId($args['task_id']));
+
+        $roles->changeUserRole($source, $this->viewer['id'], Role::PROJECT_MEMBER);
+        $result = $this->call('task_write', $action, $args, $this->viewer);
+        self::assertFalse($result['isError'], $result['content'][0]['text']);
+        $task = $action === 'copy' ? json_decode($result['content'][0]['text'], true, flags: JSON_THROW_ON_ERROR) : $args['task_id'];
+        self::assertSame($args['project_id'], (int) $this->container['taskFinderModel']->getProjectId($task));
+    }
+
+    public static function guardedWrites(): array
+    {
+        return [
+            'task link' => ['link_write', 'update_task_link'],
+            'external link' => ['link_write', 'external_update'],
+            'task tags' => ['tag_write', 'set_task_tags'],
+            'column position' => ['board_write', 'columns_reorder'],
+            'swimlane update' => ['board_write', 'swimlane_update'],
+            'swimlane position' => ['board_write', 'swimlane_position'],
+            'task metadata' => ['metadata_write', 'task'],
+            'project metadata' => ['metadata_write', 'project'],
+        ];
+    }
+
+    /** @dataProvider guardedWrites */
+    public function testViewerCannotWriteGuardedRecords(string $tool, string $action): void
+    {
+        $cases = $this->cases();
+        $args = $cases[$tool][$action][0][1];
+        $writableProject = $cases['task_write']['copy'][0][1]['project_id'];
+        $this->container['projectUserRoleModel']->addUser($writableProject, $this->viewer['id'], Role::PROJECT_MANAGER);
+
+        // Use a writable task or project for the procedure's ACL check while the other record stays view-only.
+        if ($tool === 'link_write' || $action === 'set_task_tags') {
+            $args['task_id'] = (int) $this->container['taskCreationModel']->create([
+                'title' => 'Writable task', 'project_id' => $writableProject,
+            ]);
+        } elseif ($tool === 'board_write') {
+            $args['project_id'] = $writableProject;
+        }
+
+        $this->denial($tool, $action, $args);
+    }
+
+    public function testMissingAndForeignTaskLinksHaveTheSameDenial(): void
+    {
+        $cases = $this->cases();
+        $args = $cases['link_write']['update_task_link'][0][1];
+        $foreign = $this->denial('link_write', 'update_task_link', $args);
+        $project = $cases['task_write']['copy'][0][1]['project_id'];
+        $this->container['projectUserRoleModel']->addUser($project, $this->viewer['id'], Role::PROJECT_MEMBER);
+        $args['task_id'] = (int) $this->container['taskCreationModel']->create([
+            'title' => 'Writable task', 'project_id' => $project,
+        ]);
+
+        $mismatched = $this->denial('link_write', 'update_task_link', $args);
+        $args['task_link_id'] = PHP_INT_MAX;
+        $missing = $this->call('link_write', 'update_task_link', $args, $this->viewer);
+        self::assertTrue($missing['isError']);
+        self::assertSame(array_fill(0, 3, 'Access denied'), [$foreign, $mismatched, $missing['content'][0]['text']]);
+    }
+
+    public function testCommentWriteRejectsCreateWithSpoofedIdentity(): void
+    {
+        $task = $this->cases()['task_write']['copy'][0][1]['task_id'];
+        $arguments = [
+            'action' => 'create',
+            'task_id' => $task,
+            'content' => 'Spoofed comment',
+            'user_id' => $this->viewer['id'],
+            'owner_id' => $this->viewer['id'],
+        ];
+        $response = $this->dispatch('tools/call', ['name' => 'comment_write', 'arguments' => $arguments], $this->writer);
+        self::assertSame(-32602, $response['error']['code']);
+        self::assertSame('action is not an allowed value', $response['error']['message']);
+        self::assertCount(1, $this->container['commentModel']->getAll($task));
+    }
+
+    public function testCommentEditCannotImpersonateAnotherAuthor(): void
+    {
+        $cases = $this->cases();
+        $comment = $cases['comment_write']['update'][0][1];
+        $project = $cases['project_write']['update'][0][1]['project_id'];
+        $this->container['projectUserRoleModel']->changeUserRole($project, $this->viewer['id'], Role::PROJECT_MEMBER);
+        $result = $this->call('comment_write', 'update', $comment + [
+            'user_id' => $this->writer['id'],
+            'owner_id' => $this->writer['id'],
+        ], $this->viewer);
+        self::assertTrue($result['isError']);
+        $row = $this->container['commentModel']->getById($comment['id']);
+        self::assertSame($this->writer['id'], (int) $row['user_id']);
+        self::assertSame('Before', $row['comment']);
     }
 
     public function testWritesUseTheSessionIdentityForAttribution(): void
@@ -94,12 +210,6 @@ final class WriteFoldsTest extends TestCase
         $caller = $this->writer['id'];
         $other = $this->viewer['id'];
         $identity = ['owner_id' => $other, 'user_id' => $other, 'creator_id' => $other];
-
-        $comment = $cases['comment_write']['update'][0][1];
-        $this->value('comment_write', 'update', $comment + $identity);
-        $row = $this->container['commentModel']->getById($comment['id']);
-        self::assertSame($caller, (int) $row['user_id']);
-        self::assertSame($comment['content'], $row['comment']);
 
         foreach (['project_upload' => 'projectFileModel', 'task_upload' => 'taskFileModel'] as $action => $model) {
             $file = $this->value('file_write', $action, $cases['file_write'][$action][0][1] + $identity);
@@ -234,6 +344,15 @@ final class WriteFoldsTest extends TestCase
         $response = $this->dispatch('tools/call', $params, $user);
         self::assertArrayHasKey('result', $response, "$tool.$action " . json_encode($response));
         return $response['result'];
+    }
+
+    private function denial(string $tool, string $action, array $args): string
+    {
+        $result = $this->call($tool, $action, $args, $this->viewer);
+        self::assertTrue($result['isError'], "$tool.$action");
+        $message = $result['content'][0]['text'];
+        self::assertStringStartsWith('Access denied', $message, "$tool.$action");
+        return $message;
     }
 
     private function dispatch(string $method, array $params, array $user): array
