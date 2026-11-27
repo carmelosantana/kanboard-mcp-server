@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Kanboard\Plugin\McpServer\Tools;
+
+use CarmeloSantana\PHPAgents\Mcp\Server\CallContext;
+use Closure;
+
+final readonly class FoldSpec
+{
+    /**
+     * Each action gives its procedure or handler, required and optional argument names,
+     * and a map from tool argument names to their destination parameter names.
+     *
+     * @param array<string, array{string|Closure(array, CallContext): mixed, list<string>, list<string>, array<string, string>}> $actions
+     * @param array<string, array<string, mixed>> $argumentSchemas
+     * @param array<string, bool> $annotations
+     * @param list<string> $profiles
+     */
+    public function __construct(
+        public string $name,
+        public string $description,
+        public array $actions,
+        public array $argumentSchemas = [],
+        public array $annotations = [],
+        public array $profiles = ['full'],
+    ) {}
+
+    public function inputSchema(): array
+    {
+        $properties = [
+            'action' => [
+                'type' => 'string',
+                'enum' => array_keys($this->actions),
+                'description' => 'Action to run',
+            ],
+        ];
+        $usage = [];
+        foreach ($this->actions as $action => [, $required, $optional]) {
+            foreach ($required as $argument) {
+                $usage[$argument][] = "$action (required)";
+            }
+            foreach ($optional as $argument) {
+                $usage[$argument][] = "$action (optional)";
+            }
+        }
+        foreach ($usage as $argument => $actions) {
+            $schema = $this->argumentSchemas[$argument] ?? [];
+            $description = $schema['description'] ?? '';
+            $schema['description'] = trim($description . ' Used by ' . implode(', ', $actions) . '.');
+            $properties[$argument] = $schema;
+        }
+
+        return ['type' => 'object', 'properties' => $properties, 'required' => ['action']];
+    }
+}
