@@ -1,0 +1,165 @@
+<?php
+
+declare(strict_types=1);
+
+namespace McpServerTests;
+
+use CarmeloSantana\PHPAgents\Mcp\Server\CallContext;
+use CarmeloSantana\PHPAgents\Mcp\Server\Server;
+use CarmeloSantana\PHPAgents\Mcp\Server\Tool;
+use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
+use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
+use JsonRPC\Exception\ResponseException;
+use Kanboard\Core\Security\Role;
+use Kanboard\Plugin\McpServer\Mcp\KanboardAuthenticator;
+use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
+use PHPUnit\Framework\TestCase;
+use Pimple\Container;
+
+require_once __DIR__ . '/KanboardFixture.php';
+require_once __DIR__ . '/../vendor-mcp-server/autoload.php';
+
+final class AuthTest extends TestCase
+{
+    private Container $container;
+    private string $token;
+    private int $userId;
+
+    protected function setUp(): void
+    {
+        $this->container = KanboardFixture::container();
+        $this->token = bin2hex(random_bytes(16));
+        $this->userId = KanboardFixture::agent($this->container, 'agent', $this->token);
+    }
+
+    protected function tearDown(): void
+    {
+        $_SESSION = [];
+    }
+
+    public function testPersonalTokenInitializesTheCallerSession(): void
+    {
+        $user = $this->authenticate();
+        self::assertSame('agent', $user['username'] ?? null);
+        self::assertTrue($this->container['userSession']->isLogged());
+        self::assertSame($this->userId, $this->container['userSession']->getId());
+        self::assertSame(Role::APP_USER, $this->container['userSession']->getRole());
+    }
+
+    public function testWrongTokenIsRefused(): void
+    {
+        $user = (new KanboardAuthenticator($this->container))->authenticate('agent', bin2hex(random_bytes(16)));
+        self::assertNull($user);
+        self::assertFalse($this->container['userSession']->isLogged());
+    }
+
+    public function testJsonrpcIsRefusedEvenWithAValidPersonalToken(): void
+    {
+        // Give the reserved name valid credentials so removing its explicit guard fails this test.
+        KanboardFixture::agent($this->container, 'jsonrpc', $this->token);
+        $this->container['configModel']->save(['api_token' => $this->token]);
+        $user = (new KanboardAuthenticator($this->container))->authenticate('jsonrpc', $this->token);
+        self::assertNull($user);
+        self::assertFalse($this->container['userSession']->isLogged());
+    }
+
+    public function testLockedUserIsRefused(): void
+    {
+        self::assertTrue($this->container['userLockingModel']->lock('agent'));
+        self::assertNull($this->authenticate());
+        self::assertFalse($this->container['userSession']->isLogged());
+    }
+
+    public function testAnonymousCallerCannotReadTaskFromPrivateProject(): void
+    {
+        $projectId = $this->container['projectModel']->create(['name' => 'Private project']);
+        $taskId = $this->container['taskCreationModel']->create(['project_id' => $projectId, 'title' => 'Private task']);
+        $params = ['task_id' => $taskId];
+
+        // Establish that Kanboard would reveal this task if the caller reached the procedure.
+        $handler = $this->container['api']->getProcedureHandler();
+        self::assertSame('Private task', $handler->executeProcedure('getTask', $params)['title']);
+
+        $this->expectException(ToolError::class);
+        $this->expectExceptionMessageMatches('/^not authenticated$/');
+        (new ProcedureCaller($this->container))->call('getTask', $params);
+    }
+
+    public function testNonMemberIsDeniedByKanboardPermissions(): void
+    {
+        $projectId = $this->container['projectModel']->create(['name' => 'Private project']);
+        $params = ['project_id' => $projectId];
+        $this->authenticate();
+        $caller = new ProcedureCaller($this->container);
+
+        $this->expectException(ToolError::class);
+        $this->expectExceptionMessageMatches('/^Access denied/');
+        $caller->call('getProjectById', $params);
+    }
+
+    public function testFalseProcedureResultBecomesAnErrorNamingTheProcedure(): void
+    {
+        $this->authenticate();
+
+        $this->expectException(ToolError::class);
+        $this->expectExceptionMessage('getProjectByName');
+        (new ProcedureCaller($this->container))->call('getProjectByName', ['name' => 'Missing project']);
+    }
+
+    public function testProcedureErrorRetainsMessageCodeAndData(): void
+    {
+        $this->authenticate();
+        $caller = $this->overflowCaller();
+
+        try {
+            $caller->call('testOverflow', []);
+            self::fail('Expected ToolError');
+        } catch (ToolError $error) {
+            self::assertSame('context_overflow', $error->getMessage());
+            self::assertSame(-32001, $error->errorCode);
+            self::assertSame(['needed' => 150, 'budget' => 100], $error->data);
+            self::assertInstanceOf(ResponseException::class, $error->getPrevious());
+        }
+    }
+
+    public function testProcedureErrorAppearsAsStructuredMcpToolError(): void
+    {
+        $user = $this->authenticate();
+        $caller = $this->overflowCaller();
+        $registry = new ToolRegistry();
+        $registry->add(new Tool(
+            'test_overflow',
+            'Report a context overflow',
+            ['type' => 'object'],
+            static fn (array $args) => $caller->call('testOverflow', $args),
+            profiles: ['core'],
+        ));
+        $response = (new Server($registry))->dispatch([
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'method' => 'tools/call',
+            'params' => ['name' => 'test_overflow'],
+        ], new CallContext($user, 'core'));
+
+        self::assertTrue($response['result']['isError']);
+        self::assertSame('context_overflow', $response['result']['content'][0]['text']);
+        self::assertSame([
+            'code' => -32001,
+            'message' => 'context_overflow',
+            'data' => ['needed' => 150, 'budget' => 100],
+        ], $response['result']['structuredContent'] ?? null);
+    }
+
+    private function authenticate(): ?array
+    {
+        return (new KanboardAuthenticator($this->container))->authenticate('agent', $this->token);
+    }
+
+    private function overflowCaller(): ProcedureCaller
+    {
+        $this->container['api']->getProcedureHandler()->withCallback('testOverflow', static function (): never {
+            throw new ResponseException('context_overflow', -32001, null, ['needed' => 150, 'budget' => 100]);
+        });
+        return new ProcedureCaller($this->container);
+    }
+}
