@@ -7,6 +7,7 @@ namespace McpServerTests;
 use CarmeloSantana\PHPAgents\Mcp\Server\CallContext;
 use CarmeloSantana\PHPAgents\Mcp\Server\Server;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
+use Kanboard\Api\Procedure\TaskProcedure;
 use Kanboard\Core\Base;
 use Kanboard\Core\Security\Role;
 use Kanboard\Plugin\Agents\Model\AgentTable;
@@ -128,15 +129,26 @@ final class CompositeTest extends TestCase
         $handler = $this->container['api']->getProcedureHandler();
         $handler->withCallback('createTask', static fn ($project_id, $title, $owner_id) => 0);
         $handler->withCallback('createSubtask', static fn () => self::fail('Time was carried without a replacement'));
-        self::assertTrue($this->call('promote', compact('subtask_id'))['isError']);
-        $handler->withCallback('createTask', static fn ($project_id, $title, $owner_id) => 42);
+        self::assertSame('Could not create the replacement task', $this->call('promote', compact('subtask_id'))['content'][0]['text']);
+        self::assertSame($subtask_id, (int) $this->caller->call('getSubtask', compact('subtask_id'))['id']);
+
+        $replacementId = 0;
+        $handler->withCallback('createTask', function ($project_id, $title, $owner_id) use (&$replacementId) {
+            return $replacementId = (int) (new TaskProcedure($this->container))
+                ->createTask($title, $project_id, owner_id: $owner_id);
+        });
         $handler->withCallback('createSubtask', static fn ($task_id, $title, $user_id, $time_spent, $status) => false);
-        self::assertTrue($this->call('promote', compact('subtask_id'))['isError']);
+        $result = $this->call('promote', compact('subtask_id'));
+        self::assertTrue($result['isError']);
+        self::assertGreaterThan(0, $replacementId);
+        self::assertStringContainsString("new task $replacementId", $result['content'][0]['text']);
+        self::assertSame('Milestone', $this->caller->call('getTask', ['task_id' => $replacementId])['title']);
         self::assertSame($subtask_id, (int) $this->caller->call('getSubtask', compact('subtask_id'))['id']);
     }
 
     public function testCreateBoardOnboardsHandsOffAndRepairsBoardWithoutDiscardingColumns(): void
     {
+        $this->useBoardAdmin();
         $owner_id = $this->user('human-owner', Role::APP_USER)['id'];
         $this->roster($owner_id);
         $name = 'Sample board';
@@ -169,8 +181,35 @@ final class CompositeTest extends TestCase
         self::assertCount(1, (array) $this->caller->call('getMyProjectsList', []));
     }
 
+    public function testCreateBoardDefaultsToTheCallersRosterOwner(): void
+    {
+        $this->useBoardAdmin();
+        $ownerId = $this->user('roster-owner', Role::APP_USER)['id'];
+        $this->roster($ownerId);
+        $project = $this->value('create_board', ['name' => 'Roster handoff']);
+        self::assertSame($ownerId, (int) $this->caller->call('getProjectById', $project)['owner_id']);
+        self::assertSame(Role::PROJECT_MANAGER, $this->caller->call('getProjectUserRole', $project + ['user_id' => $ownerId]));
+    }
+
+    public function testCreateBoardReportsTheSameErrorForMissingAndForbiddenOwners(): void
+    {
+        $ownerId = $this->user('roster-owner', Role::APP_USER)['id'];
+        $this->roster($ownerId);
+        $forbidden = $this->call('create_board', ['name' => 'Refused handoff', 'owner_id' => $ownerId]);
+        self::assertTrue($forbidden['isError']);
+        self::assertSame('owner not found or not allowed', $forbidden['content'][0]['text']);
+        self::assertCount(0, (array) $this->caller->call('getMyProjectsList', []));
+
+        $this->useBoardAdmin();
+        $this->roster($ownerId);
+        $missing = $this->call('create_board', ['name' => 'Refused handoff', 'owner_id' => PHP_INT_MAX]);
+        self::assertSame($forbidden, $missing);
+        self::assertCount(0, (array) $this->caller->call('getMyProjectsList', []));
+    }
+
     public function testCreateBoardRejectsUnrosteredCallersAndInaccessibleExistingBoards(): void
     {
+        $this->useBoardAdmin();
         $owner_id = $this->user('human-owner', Role::APP_USER)['id'];
         self::assertTrue($this->call('create_board', ['name' => 'Refused', 'owner_id' => $owner_id])['isError']);
         self::assertCount(0, (array) $this->caller->call('getMyProjectsList', []));
@@ -179,7 +218,9 @@ final class CompositeTest extends TestCase
         $this->container['userSession']->initialize($this->user('other-manager', Role::APP_MANAGER));
         $this->caller->call('createProject', ['name' => 'Hidden board', 'identifier' => 'HIDDEN']);
         $this->container['userSession']->initialize($this->actor);
-        self::assertTrue($this->call('create_board', ['name' => 'Hidden board', 'identifier' => 'DIFFERENT', 'owner_id' => $owner_id])['isError']);
+        $result = $this->call('create_board', ['name' => 'Hidden board', 'identifier' => 'DIFFERENT', 'owner_id' => $owner_id]);
+        self::assertTrue($result['isError']);
+        self::assertSame('Access denied', $result['content'][0]['text']);
         self::assertCount(0, (array) $this->caller->call('getMyProjectsList', []));
     }
 
@@ -230,6 +271,12 @@ final class CompositeTest extends TestCase
     {
         $id = (int) $this->container['userModel']->create(compact('username', 'role'));
         return compact('id', 'username', 'role');
+    }
+
+    private function useBoardAdmin(): void
+    {
+        $this->actor = $this->user('board-admin-agent', Role::APP_ADMIN);
+        $this->container['userSession']->initialize($this->actor);
     }
 
     private function project(): int

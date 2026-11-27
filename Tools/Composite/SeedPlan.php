@@ -8,9 +8,7 @@ use CarmeloSantana\PHPAgents\Mcp\Server\Tool;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
-use PicoDb\Database;
 use Pimple\Container;
-use Throwable;
 
 final class SeedPlan
 {
@@ -28,13 +26,13 @@ final class SeedPlan
                 ],
                 'required' => ['plan_markdown', 'plan_path', 'project_id'],
             ],
-            static fn (array $args) => self::seed($caller, $container, $args),
+            static fn (array $args) => self::seed($caller, $args),
             annotations: ['destructiveHint' => false, 'idempotentHint' => true],
             profiles: ['full', 'admin'],
         ));
     }
 
-    private static function seed(ProcedureCaller $caller, Container $container, array $args): array
+    private static function seed(ProcedureCaller $caller, array $args): array
     {
         $project = ['project_id' => (int) $args['project_id']];
         $file = basename($args['plan_path']);
@@ -52,50 +50,31 @@ final class SeedPlan
 
         $userId = (int) $caller->call('getMe', [])['id'];
         $columns = array_column($caller->call('getColumns', $project), 'id', 'title');
-        $db = $container['db'];
-        try {
-            self::lockProject($db, $project['project_id']);
-            $taskId = self::find($caller, $project, $key);
-            if ($taskId === null) {
-                if (!isset($columns['Ready'])) {
-                    throw new ToolError('The project needs a Ready column');
-                }
-                preg_match('/^\*\*Goal:\*\*[ \t]*([^\n]*)/m', $markdown, $goal);
-                $taskId = (int) $caller->call('createTask', $project + [
-                    'title' => $title,
-                    'description' => rtrim("Seeded from $file. " . ($goal[1] ?? '')),
-                    'owner_id' => $userId,
-                    'column_id' => (int) $columns['Ready'],
-                ]);
-                if ($taskId < 1) {
-                    throw new ToolError('Could not create the plan ticket');
-                }
-                $caller->call('saveTaskMetadata', ['task_id' => $taskId, 'values' => ['seed_source' => $key]]);
-                // Kanboard commits the task and seed key inside saveTaskMetadata. Reacquire
-                // the lock before reading and syncing subtasks, in case another seed arrived.
-                self::lockProject($db, $project['project_id']);
+        // Repeated runs are idempotent when run sequentially. Concurrent seeding is unsupported.
+        $taskId = self::find($caller, $project, $key);
+        if ($taskId === null) {
+            if (!isset($columns['Ready'])) {
+                throw new ToolError('The project needs a Ready column');
             }
-
-            $task = ['task_id' => $taskId];
-            $existing = array_column($caller->call('getAllSubtasks', $task), 'title');
-            foreach (array_diff(self::milestones($markdown), $existing) as $milestone) {
-                $caller->call('createSubtask', $task + ['title' => $milestone, 'user_id' => $userId]);
+            preg_match('/^\*\*Goal:\*\*[ \t]*([^\n]*)/m', $markdown, $goal);
+            $taskId = (int) $caller->call('createTask', $project + [
+                'title' => $title,
+                'description' => rtrim("Seeded from $file. " . ($goal[1] ?? '')),
+                'owner_id' => $userId,
+                'column_id' => (int) $columns['Ready'],
+            ]);
+            if ($taskId < 1) {
+                throw new ToolError('Could not create the plan ticket');
             }
-
-            $db->closeTransaction();
-            return $task;
-        } catch (Throwable $error) {
-            $db->cancelTransaction();
-            throw $error;
+            $caller->call('saveTaskMetadata', ['task_id' => $taskId, 'values' => ['seed_source' => $key]]);
         }
-    }
 
-    private static function lockProject(Database $db, int $projectId): void
-    {
-        $db->startTransaction();
-        if ($db->execute('UPDATE projects SET last_modified = last_modified WHERE id = ?', [$projectId]) === false) {
-            throw new ToolError('Could not lock the project for seeding');
+        $task = ['task_id' => $taskId];
+        $existing = array_column($caller->call('getAllSubtasks', $task), 'title');
+        foreach (array_diff(self::milestones($markdown), $existing) as $milestone) {
+            $caller->call('createSubtask', $task + ['title' => $milestone, 'user_id' => $userId]);
         }
+        return $task;
     }
 
     private static function find(ProcedureCaller $caller, array $project, string $key): ?int

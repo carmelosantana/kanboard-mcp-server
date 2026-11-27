@@ -9,10 +9,11 @@ use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Mcp\Scrub;
+use Pimple\Container;
 
 final class Wip
 {
-    public static function register(ToolRegistry $registry, ProcedureCaller $caller): void
+    public static function register(ToolRegistry $registry, ProcedureCaller $caller, Container $container): void
     {
         $registry->add(new Tool(
             'wip',

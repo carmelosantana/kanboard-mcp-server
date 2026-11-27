@@ -26,7 +26,7 @@ final class CreateBoard
     {
         $registry->add(new Tool(
             'create_board',
-            'Create or onboard a board as the calling agent and hand ownership to the designated owner.',
+            'Create or onboard a board as the calling agent and hand ownership to the designated owner. Requires permission to look up the owner.',
             [
                 'type' => 'object',
                 'properties' => [
@@ -60,8 +60,13 @@ final class CreateBoard
             throw new ToolError('Board creation requires a caller registered in Agents');
         }
         $ownerId = (int) ($args['owner_id'] ?? $agent['owner_user_id']);
-        if (!$container['userModel']->exists($ownerId)) {
-            throw new ToolError('The designated board owner does not exist');
+        try {
+            $owner = $caller->call('getUser', ['user_id' => $ownerId]);
+        } catch (ToolError $error) {
+            throw new ToolError('owner not found or not allowed', previous: $error);
+        }
+        if (empty($owner)) {
+            throw new ToolError('owner not found or not allowed');
         }
 
         $existing = self::lookup($caller, $container, 'getProjectByIdentifier', 'getByIdentifier', compact('identifier'));
@@ -108,7 +113,7 @@ final class CreateBoard
                 throw $error;
             }
             // Some Kanboard versions return false both for missing boards and for denied lookups.
-            // Use the model only to suppress duplicate creation. Never return an inaccessible row.
+            // The direct model lookup only lets us fail closed. The row is never returned.
             if ($container['projectModel']->$modelMethod(reset($args))) {
                 throw new ToolError('Access denied');
             }

@@ -17,63 +17,54 @@ final class Promote
     {
         $registry->add(new Tool(
             'promote',
-            'Promote a subtask to its own task in the same project, carrying its time before removing the original.',
+            'Promote a subtask to its own task in the same project. If carrying time fails, both records remain and the error gives the new task ID for cleanup.',
             [
                 'type' => 'object',
                 'properties' => ['subtask_id' => ['type' => 'integer', 'minimum' => 1]],
                 'required' => ['subtask_id'],
             ],
-            static fn (array $args) => self::promote($caller, $container, (int) $args['subtask_id']),
+            static fn (array $args) => self::promote($caller, (int) $args['subtask_id']),
             annotations: ['destructiveHint' => false],
             profiles: ['full', 'admin'],
         ));
     }
 
-    private static function promote(ProcedureCaller $caller, Container $container, int $subtaskId): array
+    private static function promote(ProcedureCaller $caller, int $subtaskId): array
     {
         $source = ['subtask_id' => $subtaskId];
-        if (empty($caller->call('getSubtask', $source))) {
+        $subtask = $caller->call('getSubtask', $source);
+        if (empty($subtask)) {
             throw new ToolError('Subtask not found');
         }
 
-        $db = $container['db'];
-        $db->startTransaction();
-        try {
-            // Lock the source before rereading it so concurrent promotions cannot both carry its time.
-            if ($db->execute('UPDATE subtasks SET time_spent = time_spent WHERE id = ?', [$subtaskId]) === false) {
-                throw new ToolError('Could not lock the subtask for promotion');
-            }
-            $subtask = $caller->call('getSubtask', $source);
-            if (empty($subtask)) {
-                throw new ToolError('Subtask not found');
-            }
-            $parent = $caller->call('getTask', ['task_id' => (int) $subtask['task_id']]);
-            $owner = (int) ($subtask['user_id'] ?? 0) ?: (int) $parent['owner_id'];
-            $taskId = (int) $caller->call('createTask', [
-                'project_id' => (int) $parent['project_id'],
-                'title' => $subtask['title'],
-                'owner_id' => $owner,
-            ]);
-            if ($taskId < 1) {
-                throw new ToolError('Could not create the replacement task');
-            }
+        $parent = $caller->call('getTask', ['task_id' => (int) $subtask['task_id']]);
+        $owner = (int) ($subtask['user_id'] ?? 0) ?: (int) $parent['owner_id'];
+        $taskId = (int) $caller->call('createTask', [
+            'project_id' => (int) $parent['project_id'],
+            'title' => $subtask['title'],
+            'owner_id' => $owner,
+        ]);
+        if ($taskId < 1) {
+            throw new ToolError('Could not create the replacement task');
+        }
 
-            $task = ['task_id' => $taskId];
+        $task = ['task_id' => $taskId];
+        $carryError = "Could not carry time from subtask $subtaskId. The original was preserved and new task $taskId was left for manual cleanup.";
+        try {
             $carryId = (int) $caller->call('createSubtask', $task + [
                 'title' => "⏱ carried from subtask $subtaskId",
                 'user_id' => $owner,
                 'time_spent' => (float) ($subtask['time_spent'] ?? 0),
                 'status' => 2,
             ]);
-            if ($carryId < 1) {
-                throw new ToolError('Could not carry the subtask time');
-            }
-            $caller->call('removeSubtask', $source);
-            $db->closeTransaction();
-            return $task;
         } catch (Throwable $error) {
-            $db->cancelTransaction();
-            throw $error;
+            throw new ToolError($carryError, previous: $error);
         }
+        if ($carryId < 1) {
+            throw new ToolError($carryError);
+        }
+
+        $caller->call('removeSubtask', $source);
+        return $task;
     }
 }
