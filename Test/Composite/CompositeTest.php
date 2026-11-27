@@ -181,30 +181,37 @@ final class CompositeTest extends TestCase
         self::assertCount(1, (array) $this->caller->call('getMyProjectsList', []));
     }
 
-    public function testCreateBoardDefaultsToTheCallersRosterOwner(): void
+    public function testAppManagerCanCreateBoardsWithDefaultAndExplicitOwners(): void
     {
-        $this->useBoardAdmin();
-        $ownerId = $this->user('roster-owner', Role::APP_USER)['id'];
-        $this->roster($ownerId);
-        $project = $this->value('create_board', ['name' => 'Roster handoff']);
-        self::assertSame($ownerId, (int) $this->caller->call('getProjectById', $project)['owner_id']);
-        self::assertSame(Role::PROJECT_MANAGER, $this->caller->call('getProjectUserRole', $project + ['user_id' => $ownerId]));
+        self::assertSame(Role::APP_MANAGER, $this->actor['role']);
+        $rosterOwnerId = $this->user('roster-owner', Role::APP_USER)['id'];
+        $explicitOwnerId = $this->user('explicit-owner', Role::APP_USER)['id'];
+        $this->roster($rosterOwnerId);
+
+        foreach ([
+            $rosterOwnerId => ['name' => 'Roster handoff'],
+            $explicitOwnerId => ['name' => 'Explicit handoff', 'owner_id' => $explicitOwnerId],
+        ] as $ownerId => $args) {
+            $project = $this->value('create_board', $args);
+            self::assertSame($ownerId, (int) $this->caller->call('getProjectById', $project)['owner_id']);
+            self::assertSame(Role::PROJECT_MANAGER, $this->caller->call('getProjectUserRole', $project + ['user_id' => $ownerId]));
+        }
     }
 
-    public function testCreateBoardReportsTheSameErrorForMissingAndForbiddenOwners(): void
+    public function testCreateBoardReportsTheCreatedProjectIdWhenTheOwnerCannotBeAdded(): void
     {
         $ownerId = $this->user('roster-owner', Role::APP_USER)['id'];
         $this->roster($ownerId);
-        $forbidden = $this->call('create_board', ['name' => 'Refused handoff', 'owner_id' => $ownerId]);
-        self::assertTrue($forbidden['isError']);
-        self::assertSame('owner not found or not allowed', $forbidden['content'][0]['text']);
         self::assertCount(0, (array) $this->caller->call('getMyProjectsList', []));
 
-        $this->useBoardAdmin();
-        $this->roster($ownerId);
-        $missing = $this->call('create_board', ['name' => 'Refused handoff', 'owner_id' => PHP_INT_MAX]);
-        self::assertSame($forbidden, $missing);
-        self::assertCount(0, (array) $this->caller->call('getMyProjectsList', []));
+        $result = $this->call('create_board', ['name' => 'Refused handoff', 'owner_id' => PHP_INT_MAX]);
+        self::assertTrue($result['isError']);
+        $projects = (array) $this->caller->call('getMyProjectsList', []);
+        self::assertCount(1, $projects);
+        $projectId = array_key_first($projects);
+        self::assertSame("owner not found or not allowed (project ID: $projectId)", $result['content'][0]['text']);
+        $project = $this->caller->call('getProjectById', ['project_id' => $projectId]);
+        self::assertSame($this->actor['id'], (int) $project['owner_id']);
     }
 
     public function testCreateBoardRejectsUnrosteredCallersAndInaccessibleExistingBoards(): void

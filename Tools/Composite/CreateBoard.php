@@ -26,7 +26,7 @@ final class CreateBoard
     {
         $registry->add(new Tool(
             'create_board',
-            'Create or onboard a board as the calling agent and hand ownership to the designated owner. Requires permission to look up the owner.',
+            'Create or onboard a board as the calling agent and hand ownership to the designated owner. Requires application manager access.',
             [
                 'type' => 'object',
                 'properties' => [
@@ -60,14 +60,6 @@ final class CreateBoard
             throw new ToolError('Board creation requires a caller registered in Agents');
         }
         $ownerId = (int) ($args['owner_id'] ?? $agent['owner_user_id']);
-        try {
-            $owner = $caller->call('getUser', ['user_id' => $ownerId]);
-        } catch (ToolError $error) {
-            throw new ToolError('owner not found or not allowed', previous: $error);
-        }
-        if (empty($owner)) {
-            throw new ToolError('owner not found or not allowed');
-        }
 
         $existing = self::lookup($caller, $container, 'getProjectByIdentifier', 'getByIdentifier', compact('identifier'));
         if ($existing !== null && $existing['name'] !== $name) {
@@ -170,10 +162,16 @@ final class CreateBoard
         }
 
         $members = (array) $caller->call('getProjectUsers', $project);
-        foreach ([$ownerId => Role::PROJECT_MANAGER, $agentId => Role::PROJECT_MEMBER] as $userId => $role) {
-            if (!array_key_exists($userId, $members)) {
-                $caller->call('addProjectUser', $project + ['user_id' => $userId, 'role' => $role]);
+        if (!array_key_exists($ownerId, $members)) {
+            try {
+                $caller->call('addProjectUser', $project + ['user_id' => $ownerId, 'role' => Role::PROJECT_MANAGER]);
+            } catch (ToolError $error) {
+                $projectId = $project['project_id'];
+                throw new ToolError("owner not found or not allowed (project ID: $projectId)", previous: $error);
             }
+        }
+        if ($agentId !== $ownerId && !array_key_exists($agentId, $members)) {
+            $caller->call('addProjectUser', $project + ['user_id' => $agentId, 'role' => Role::PROJECT_MEMBER]);
         }
     }
 }
