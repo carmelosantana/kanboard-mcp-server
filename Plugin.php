@@ -6,6 +6,7 @@ use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Core\Plugin\Base;
 use Kanboard\Core\Security\Role;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
+use Kanboard\Plugin\McpServer\Ops\Metrics;
 use Kanboard\Plugin\McpServer\Tools\Composite;
 use Kanboard\Plugin\McpServer\Tools\Delete;
 use Kanboard\Plugin\McpServer\Tools\Folded;
@@ -30,6 +31,14 @@ class Plugin extends Base
         foreach ($routes as $path => $action) {
             $this->route->addRoute($path, 'McpController', $action, 'McpServer');
         }
+        $this->applicationAccessMap->add('SettingsController', ['show', 'save'], Role::APP_ADMIN);
+        $this->hook->on('template:config:sidebar', [
+            'template' => 'McpServer:settings',
+            'variables' => ['mcpServerSidebar' => true],
+        ]);
+        $this->container['mcpServerHealthCounters'] = $this->container->protect(
+            fn (): array => (new Metrics($this->db))->snapshot(),
+        );
 
         // Bootstrap opens the browser session before authentication middleware runs.
         $this->on('app.bootstrap', static function ($container): void {

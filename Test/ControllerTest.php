@@ -7,6 +7,7 @@ namespace McpServerTests;
 use Kanboard\Core\Controller\Runner;
 use Kanboard\Core\Http\Request;
 use Kanboard\Core\Http\Response;
+use Kanboard\Core\Plugin\SchemaHandler;
 use Kanboard\Core\Security\Role;
 use Kanboard\Core\Session\SessionHandler;
 use Kanboard\Core\Session\SessionManager;
@@ -30,6 +31,7 @@ abstract class McpRequestTestCase extends TestCase
             public function open() {}
         };
         (new Plugin($this->container))->initialize();
+        (new SchemaHandler($this->container))->loadSchema('McpServer');
         $this->memberHeader = $this->personalAuthorization('route-member', Role::APP_USER);
         $this->adminHeader = $this->personalAuthorization('route-admin', Role::APP_ADMIN);
     }
