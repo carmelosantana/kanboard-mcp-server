@@ -103,6 +103,37 @@ final class ShimTest extends TestCase
         self::assertSame("notifications/initialized\n", file_get_contents($this->home . '/methods'));
     }
 
+    public function testRefusesNonLoopbackHttpWithoutExposingTheToken(): void
+    {
+        $this->writeConfig('http://localhost@kanboard.invalid/mcp/core');
+
+        [$status, $stdout, $stderr] = $this->runShim('', $this->token);
+
+        self::assertSame(2, $status);
+        self::assertSame('', $stdout);
+        self::assertFalse(str_contains($stderr, $this->token));
+        self::assertStringContainsString('HTTPS', $stderr);
+    }
+
+    public function testRejectsBatchWithOneErrorAndKeepsReadingRequests(): void
+    {
+        $this->startEndpoint();
+        $batch = '[' . trim($this->rpc('batched-ping', 1)) . ',' . trim($this->rpc('batched-notification')) . ']';
+
+        [$status, $stdout, $stderr] = $this->runShim($batch . "\n" . $this->rpc('ping', 2), $this->token);
+
+        self::assertSame(0, $status, $stderr);
+        $responses = explode("\n", trim($stdout));
+        self::assertCount(2, $responses);
+        $error = $this->response($responses[0]);
+        self::assertSame('2.0', $error['jsonrpc']);
+        self::assertArrayHasKey('id', $error);
+        self::assertNull($error['id']);
+        self::assertSame(-32600, $error['error']['code']);
+        self::assertSame(2, $this->response($responses[1])['id']);
+        self::assertSame("ping\n", file_get_contents($this->home . '/methods'));
+    }
+
     public function testInstallerReplacesTokenWithPrivateFileAndPrintsCredentialReferences(): void
     {
         file_put_contents($this->tokenFile, 'old token');
@@ -162,10 +193,7 @@ final class ShimTest extends TestCase
             $socket = @stream_socket_client('tcp://' . $address, $errno, $error, 0.05);
             if ($socket !== false) {
                 fclose($socket);
-                file_put_contents($this->home . '/config.json', json_encode([
-                    'url' => 'http://' . $address . '/mcp/core',
-                    'username' => self::USERNAME,
-                ], JSON_THROW_ON_ERROR));
+                $this->writeConfig('http://' . $address . '/mcp/core');
                 return;
             }
             if (!proc_get_status($this->server)['running']) {
@@ -174,6 +202,14 @@ final class ShimTest extends TestCase
             usleep(20000);
         }
         self::fail('PHP stub did not start: ' . file_get_contents($log));
+    }
+
+    private function writeConfig(string $url): void
+    {
+        file_put_contents($this->home . '/config.json', json_encode([
+            'url' => $url,
+            'username' => self::USERNAME,
+        ], JSON_THROW_ON_ERROR));
     }
 
     private function rpc(string $method, ?int $id = null, array $params = []): string

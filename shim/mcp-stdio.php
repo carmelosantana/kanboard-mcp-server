@@ -14,9 +14,15 @@ $path = $argv[1] ?? (getenv('KANBOARD_MCP_CONFIG') ?: '');
 $config = $path === '' ? null : json_decode((string) @file_get_contents($path), true);
 $url = $config['url'] ?? null;
 $username = $config['username'] ?? null;
-if (!is_string($url) || !preg_match('~^https?://[^\s/]+~i', $url)
+$endpoint = is_string($url) ? parse_url($url) : false;
+$scheme = strtolower($endpoint['scheme'] ?? '');
+$host = strtolower($endpoint['host'] ?? '');
+if (!in_array($scheme, ['http', 'https'], true) || $host === ''
     || !is_string($username) || !preg_match('/\A[A-Za-z0-9_.@+-]+\z/', $username)) {
     fail('need a config file with an HTTP(S) url and a username (letters, digits, or _.@+-)');
+}
+if ($scheme === 'http' && !in_array($host, ['localhost', '127.0.0.1', '[::1]'], true)) {
+    fail('HTTPS is required for non-loopback endpoints');
 }
 if (strcasecmp($username, 'jsonrpc') === 0) {
     fail('a personal username is required');
@@ -53,6 +59,14 @@ while (($line = fgets(STDIN)) !== false) {
     }
 
     $message = json_decode($line);
+    if (is_array($message)) {
+        fwrite(STDOUT, json_encode([
+            'jsonrpc' => '2.0',
+            'id' => null,
+            'error' => ['code' => -32600, 'message' => 'Batch requests are unsupported'],
+        ], JSON_THROW_ON_ERROR) . "\n");
+        continue;
+    }
     $headers = [
         'Authorization: Bearer ' . $username . ':' . $token,
         'Content-Type: application/json',
