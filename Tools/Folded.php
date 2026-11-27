@@ -377,6 +377,10 @@ final class Folded
             'disable' => ['disableUser', ['user_id']],
             'agent_create' => [
                 static function (array $args) use ($caller): array {
+                    if (!is_string($args['kind'])) {
+                        throw new ToolError('kind must be a string');
+                    }
+
                     $agent = self::callRoster($caller, 'createAgent', $args);
                     return [
                         'ok' => $agent['ok'],
@@ -384,7 +388,8 @@ final class Folded
                         'username' => $agent['username'],
                         'owner_user_id' => $args['owner_user_id'],
                         'kind' => strtolower(trim($args['kind'])),
-                        'note' => 'The Agents UI shows the token once when issued. Use install-token.sh to install it.',
+                        'note' => "The issued token was discarded. Generate a new personal token for {$agent['username']}"
+                            . ' under Users > API access, then install it with install-token.sh.',
                     ];
                 },
                 ['owner_user_id', 'kind'], ['label'],

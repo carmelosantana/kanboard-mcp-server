@@ -6,6 +6,7 @@ namespace McpServerTests;
 
 use CarmeloSantana\PHPAgents\Mcp\Server\CallContext;
 use CarmeloSantana\PHPAgents\Mcp\Server\Server;
+use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Core\Security\Role;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
@@ -19,6 +20,7 @@ require_once __DIR__ . '/../vendor-mcp-server/autoload.php';
 final class AdminToolsTest extends TestCase
 {
     private Container $container;
+    private ToolRegistry $registry;
     private Server $server;
     private array $admin;
     private array $member;
@@ -29,12 +31,12 @@ final class AdminToolsTest extends TestCase
         $this->admin = $this->user('admin-tools-admin', Role::APP_ADMIN);
         $this->member = $this->user('admin-tools-member', Role::APP_USER);
 
-        $registry = new ToolRegistry();
+        $this->registry = new ToolRegistry();
         $caller = new ProcedureCaller($this->container);
-        Folded::registerReads($registry, $caller, $this->container);
-        Folded::registerWrites($registry, $caller, $this->container);
-        Folded::registerAdmin($registry, $caller, $this->container);
-        $this->server = new Server($registry);
+        Folded::registerReads($this->registry, $caller, $this->container);
+        Folded::registerWrites($this->registry, $caller, $this->container);
+        Folded::registerAdmin($this->registry, $caller, $this->container);
+        $this->server = new Server($this->registry);
     }
 
     protected function tearDown(): void
@@ -133,12 +135,31 @@ final class AdminToolsTest extends TestCase
         self::assertSame('fixture.codex', $agent['username']);
         self::assertSame($owner_user_id, $agent['owner_user_id']);
         self::assertSame('codex', $agent['kind']);
-        self::assertStringContainsString('Agents UI', $agent['note']);
-        self::assertStringContainsString('install-token.sh', $agent['note']);
+        self::assertSame(
+            'The issued token was discarded. Generate a new personal token for fixture.codex under Users > API access, then install it with install-token.sh.',
+            $agent['note'],
+        );
 
         $result = $this->call('user_write', ['action' => 'agent_disable', 'agent_user_id' => $owner_user_id]);
         self::assertTrue($result['isError']);
         self::assertStringContainsString('not_agent', $result['content'][0]['text']);
+    }
+
+    public function testAgentCreateRejectsNonStringKindBeforeCallingTheProcedure(): void
+    {
+        $handler = $this->container['api']->getProcedureHandler();
+        $handler->withCallback('createAgent', static function ($owner_user_id, $kind): void {
+            self::fail('createAgent was called with an invalid kind');
+        });
+        $this->container['userSession']->initialize($this->admin);
+        $tool = $this->registry->find('user_write');
+
+        $this->expectException(ToolError::class);
+        $this->expectExceptionMessage('kind must be a string');
+        ($tool->handler)(
+            ['action' => 'agent_create', 'owner_user_id' => $this->member['id'], 'kind' => ['codex']],
+            new CallContext($this->admin, 'admin'),
+        );
     }
 
     public function testUserWriteScrubsNestedCredentialsFromProcedureResults(): void
