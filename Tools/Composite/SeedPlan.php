@@ -7,6 +7,7 @@ namespace Kanboard\Plugin\McpServer\Tools\Composite;
 use CarmeloSantana\PHPAgents\Mcp\Server\Tool;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
+use Kanboard\Model\TaskModel;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Pimple\Container;
 
@@ -79,11 +80,13 @@ final class SeedPlan
 
     private static function find(ProcedureCaller $caller, array $project, string $key): ?int
     {
-        foreach ($caller->call('getAllTasks', $project) as $task) {
-            $id = (int) $task['id'];
-            $metadata = (array) $caller->call('getTaskMetadata', ['task_id' => $id]);
-            if (($metadata['seed_source'] ?? null) === $key) {
-                return $id;
+        foreach ([TaskModel::STATUS_OPEN, TaskModel::STATUS_CLOSED] as $statusId) {
+            foreach ($caller->call('getAllTasks', $project + ['status_id' => $statusId]) as $task) {
+                $id = (int) $task['id'];
+                $metadata = (array) $caller->call('getTaskMetadata', ['task_id' => $id]);
+                if (($metadata['seed_source'] ?? null) === $key) {
+                    return $id;
+                }
             }
         }
 

@@ -10,6 +10,7 @@ use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Api\Procedure\TaskProcedure;
 use Kanboard\Core\Base;
 use Kanboard\Core\Security\Role;
+use Kanboard\Model\TaskModel;
 use Kanboard\Plugin\Agents\Model\AgentTable;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Plugin;
@@ -88,6 +89,24 @@ final class CompositeTest extends TestCase
         $after = $this->caller->call('getAllSubtasks', compact('task_id'));
         self::assertSame($subtasks, array_slice($after, 0, 2));
         self::assertSame('Task 3: Added later', $after[2]['title']);
+    }
+
+    public function testSeedReusesClosedTicket(): void
+    {
+        $project_id = $this->project();
+        $args = compact('project_id') + [
+            'plan_path' => 'docs/plans/sample.md',
+            'plan_markdown' => file_get_contents(__DIR__ . '/../fixtures/plan-sample.md'),
+        ];
+        $task_id = $this->value('seed_plan', $args)['task_id'];
+        self::assertTrue($this->caller->call('closeTask', compact('task_id')));
+        $subtasks = $this->caller->call('getAllSubtasks', compact('task_id'));
+
+        self::assertSame($task_id, $this->value('seed_plan', $args)['task_id']);
+        self::assertSame([], $this->caller->call('getAllTasks', compact('project_id')));
+        $closed = $this->caller->call('getAllTasks', compact('project_id') + ['status_id' => TaskModel::STATUS_CLOSED]);
+        self::assertSame([$task_id], array_map('intval', array_column($closed, 'id')));
+        self::assertSame($subtasks, $this->caller->call('getAllSubtasks', compact('task_id')));
     }
 
     public function testSeedAcceptsMilestonesStyleSpec(): void
