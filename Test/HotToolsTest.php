@@ -54,16 +54,20 @@ final class HotToolsTest extends TestCase
         ];
         // Preserve JSON objects, including get_me's empty properties object.
         $goTools = json_decode(file_get_contents(__DIR__ . '/../docs/go-tools.json'), flags: JSON_THROW_ON_ERROR);
-        $goSchemas = [];
-        foreach ($goTools as $tool) {
-            $goSchemas[$tool->name] = json_encode($tool->inputSchema, JSON_THROW_ON_ERROR);
-        }
+        $goSchemas = array_column($goTools, 'inputSchema', 'name');
+        unset($goSchemas['create_task']->properties->creator_id);
+        $action = $goSchemas['artifact']->properties->action;
+        $action->enum = array_values(array_diff($action->enum, ['remove']));
 
         foreach (['core', 'full', 'admin'] as $profile) {
             $tools = $this->tools($profile);
             self::assertSame($names, array_keys($tools));
             foreach ($tools as $name => $tool) {
-                self::assertSame($goSchemas[$name], json_encode($tool['inputSchema'], JSON_THROW_ON_ERROR), $name);
+                self::assertSame(
+                    json_encode($goSchemas[$name], JSON_THROW_ON_ERROR),
+                    json_encode($tool['inputSchema'], JSON_THROW_ON_ERROR),
+                    $name,
+                );
                 self::assertTrue($tool['_meta']['anthropic/alwaysLoad'], $name);
             }
         }
@@ -143,6 +147,30 @@ final class HotToolsTest extends TestCase
         $subtask = $this->value('get_all_subtasks', ['task_id' => $taskId])['subtasks'][0];
         self::assertSame('Updated', $subtask['title']);
         self::assertSame(1, (int) $subtask['status']);
+    }
+
+    public function testCreateTaskUsesSessionCreatorEvenWhenGivenAnotherUser(): void
+    {
+        $projectId = $this->project();
+        $otherUser = (int) $this->container['userModel']->create(['username' => 'other-creator', 'role' => Role::APP_USER]);
+        $this->container['projectUserRoleModel']->addUser($projectId, $otherUser, Role::PROJECT_MEMBER);
+        $taskId = $this->value('create_task', [
+            'project_name' => 'Hot tools fixture',
+            'title' => 'Session-owned task',
+            'creator_id' => $otherUser,
+        ]);
+        $task = $this->value('get_task', ['task_id' => $taskId]);
+        self::assertSame($this->userId, (int) $task['creator_id']);
+        self::assertArrayNotHasKey('creator_id', $this->tools()['create_task']['inputSchema']['properties']);
+    }
+
+    public function testUpdateDescriptionsExplainGoOmissionValues(): void
+    {
+        $tools = $this->tools();
+        foreach (['update_task', 'update_subtask'] as $name) {
+            self::assertStringContainsString('Empty strings, zero values, and empty lists are ignored', $tools[$name]['description']);
+            self::assertStringContainsString('clear fields or unassign', $tools[$name]['description']);
+        }
     }
 
     public function testCommentDefaultsToCallerAndIndexReturnsOnlyNewestPreview(): void
@@ -239,6 +267,17 @@ final class HotToolsTest extends TestCase
         ]);
         self::assertTrue($response['result']['isError']);
         self::assertStringContainsString('inline', $response['result']['content'][0]['text']);
+    }
+
+    public function testArtifactRejectsRemoveAction(): void
+    {
+        $response = $this->dispatch('tools/call', [
+            'name' => 'artifact',
+            'arguments' => ['action' => 'remove', 'artifact_id' => 9],
+        ]);
+        self::assertArrayHasKey('error', $response);
+        self::assertSame(-32602, $response['error']['code']);
+        self::assertStringContainsString('action', $response['error']['message']);
     }
 
     private function project(): int

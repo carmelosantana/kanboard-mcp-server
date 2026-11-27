@@ -54,7 +54,6 @@ final class Hot
         'reply' => ['artifactCommentCreate', ['artifact_id', 'body', 'parent_id', 'quote']],
         'submissions' => ['artifactSubmissionList', ['artifact_id', 'form_key', 'since_id', 'limit']],
         'share' => ['artifactShare', ['artifact_id', 'enabled']],
-        'remove' => ['artifactRemove', ['artifact_id']],
     ];
 
     public static function register(ToolRegistry $registry, ProcedureCaller $caller): void
@@ -69,13 +68,26 @@ final class Hot
         foreach (self::TOOLS as $name => $procedure) {
             $definition = $definitions[$name];
             $schema = $definition['inputSchema'];
+            if ($name === 'create_task') {
+                // The forwarded fields derive from this schema. Kanboard supplies the session creator.
+                unset($schema['properties']['creator_id']);
+            }
+            if ($name === 'artifact') {
+                $schema['properties']['action']['enum'] = array_values(array_intersect(
+                    $schema['properties']['action']['enum'],
+                    array_keys(self::ARTIFACT_ACTIONS),
+                ));
+            }
             $properties = $schema['properties'];
             if ($properties === []) {
                 $schema['properties'] = (object) [];
             }
             $description = match ($name) {
-                'artifact' => $definition['description'] . ' For this HTTP server, read local files on the client and pass their contents inline.',
+                'artifact' => str_replace(', remove and import', ' and import', $definition['description'])
+                    . ' To remove an artifact, use delete with kind=artifact. Read local files on the client and pass their contents inline.',
                 'create_comment' => 'Create a new comment. Returns its id and a ready-to-paste cite.',
+                'update_task', 'update_subtask' => $definition['description']
+                    . '. Empty strings, zero values, and empty lists are ignored. These values cannot clear fields or unassign users.',
                 default => $definition['description'],
             };
 

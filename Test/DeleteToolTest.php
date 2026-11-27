@@ -7,6 +7,7 @@ namespace McpServerTests;
 use CarmeloSantana\PHPAgents\Mcp\Server\CallContext;
 use CarmeloSantana\PHPAgents\Mcp\Server\Server;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
+use JsonRPC\Exception\AccessDeniedException;
 use Kanboard\Core\ObjectStorage\ObjectStorageInterface;
 use Kanboard\Core\Security\Role;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
@@ -68,9 +69,10 @@ final class DeleteToolTest extends TestCase
     {
         $adminKinds = ['group', 'group_member'];
         $adminEnum = $this->definition('admin')['inputSchema']['properties']['kind']['enum'];
+        $fullEnum = $this->definition('full')['inputSchema']['properties']['kind']['enum'];
+        self::assertEqualsCanonicalizing(array_values(array_diff($adminEnum, $adminKinds)), $fullEnum);
         foreach (['full', 'core'] as $profile) {
             $enum = $this->definition($profile)['inputSchema']['properties']['kind']['enum'];
-            self::assertEqualsCanonicalizing(array_values(array_diff($adminEnum, $adminKinds)), $enum);
             foreach ($adminKinds as $kind) {
                 self::assertNotContains($kind, $enum);
                 $response = $this->call(['kind' => $kind, 'id' => 1, 'confirm_id' => 1, 'group_id' => 1], $profile);
@@ -105,7 +107,7 @@ final class DeleteToolTest extends TestCase
         $cases = $this->cases();
         $kinds = array_column($deleteRows, 'action');
         self::assertEqualsCanonicalizing(array_keys($cases), $kinds);
-        self::assertEqualsCanonicalizing($kinds, $this->definition('admin')['inputSchema']['properties']['kind']['enum']);
+        self::assertEqualsCanonicalizing([...$kinds, 'artifact'], $this->definition('admin')['inputSchema']['properties']['kind']['enum']);
 
         foreach ($cases as $kind => [$id, $extra, $exists]) {
             self::assertNotEmpty($exists(), $kind);
@@ -141,6 +143,37 @@ final class DeleteToolTest extends TestCase
             $response = $this->call(['kind' => $kind, 'id' => $id, 'confirm_id' => $id] + $extra, $profile, $this->viewer);
             self::assertTrue($response['result']['isError'], $kind);
             self::assertNotEmpty($exists(), $kind);
+        }
+    }
+
+    public function testArtifactDeletionRequiresConfirmationAndUsesProcedurePermissionsInEachProfile(): void
+    {
+        $artifacts = [91 => true, 92 => true, 93 => true];
+        $container = $this->container;
+        $managerId = $this->admin['id'];
+        $container['api']->getProcedureHandler()->withCallback(
+            'artifactRemove',
+            static function ($artifact_id) use ($container, $managerId, &$artifacts): bool {
+                if ((int) $container['userSession']->getId() !== $managerId || !isset($artifacts[$artifact_id])) {
+                    throw new AccessDeniedException();
+                }
+                unset($artifacts[$artifact_id]);
+                return true;
+            },
+        );
+
+        foreach (['core' => 91, 'full' => 92, 'admin' => 93] as $profile => $id) {
+            self::assertContains('artifact', $this->definition($profile)['inputSchema']['properties']['kind']['enum']);
+            $args = ['kind' => 'artifact', 'id' => $id, 'confirm_id' => $id];
+            $unconfirmed = $this->call(array_replace($args, ['confirm_id' => $id + 1]), $profile);
+            self::assertTrue($unconfirmed['result']['isError']);
+            self::assertStringContainsString('confirm_id', $unconfirmed['result']['content'][0]['text']);
+            $denied = $this->call($args, $profile, $this->viewer);
+            self::assertTrue($denied['result']['isError']);
+            self::assertSame('Access denied', $denied['result']['content'][0]['text']);
+            self::assertArrayHasKey($id, $artifacts);
+            $this->assertDeleted($this->call($args, $profile), 'artifact');
+            self::assertArrayNotHasKey($id, $artifacts);
         }
     }
 

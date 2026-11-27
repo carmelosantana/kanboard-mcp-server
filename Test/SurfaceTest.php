@@ -11,7 +11,7 @@ final class SurfaceTest extends McpRequestTestCase
     private const COMPOSITES = ['seed_plan', 'promote', 'create_board', 'wip', 'whoami'];
     private const ROUTES = [
         '/mcp' => [36, 41],
-        '/mcp/core' => [18, 19],
+        '/mcp/core' => [19, 20],
         '/mcp/admin' => [38, 43],
     ];
 
@@ -21,11 +21,14 @@ final class SurfaceTest extends McpRequestTestCase
             $tools = $this->tools($path);
             self::assertCount($count, array_diff_key($tools, array_flip(self::COMPOSITES)), $path);
             self::assertArrayHasKey('get_task', $tools);
-            self::assertSame($path !== '/mcp/core', isset($tools['project_read'], $tools['delete']));
+            self::assertSame($path !== '/mcp/core', isset($tools['project_read']));
             self::assertSame($path === '/mcp/admin', isset($tools['user_read'], $tools['user_write']));
-            if (isset($tools['delete'])) {
-                $kinds = $tools['delete']['inputSchema']['properties']['kind']['enum'];
-                self::assertSame($path === '/mcp/admin', in_array('group', $kinds, true));
+            self::assertArrayHasKey('delete', $tools, $path);
+            $kinds = $tools['delete']['inputSchema']['properties']['kind']['enum'];
+            self::assertContains('artifact', $kinds);
+            self::assertSame($path === '/mcp/admin', in_array('group', $kinds, true));
+            if ($path === '/mcp/core') {
+                self::assertSame(['artifact'], $kinds);
             }
         }
     }

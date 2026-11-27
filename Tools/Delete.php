@@ -46,23 +46,35 @@ final class Delete
     /** The host builds a separate registry for each route profile to advertise its own enum. */
     public static function register(ToolRegistry $registry, ProcedureCaller $caller, Container $container, string $profile): void
     {
-        $kinds = $profile === 'admin' ? self::KINDS + self::ADMIN_KINDS : self::KINDS;
+        $kinds = ['artifact' => ['artifactRemove', 'artifact_id']] + match ($profile) {
+            'core' => [],
+            'admin' => self::KINDS + self::ADMIN_KINDS,
+            default => self::KINDS,
+        };
         $id = ['type' => 'integer', 'minimum' => 1];
         $properties = [
             'kind' => ['type' => 'string', 'enum' => array_keys($kinds)],
-            'id' => $id + ['description' => 'Target ID. For metadata, use the task or project ID. For membership, use the user or group being removed.'],
+            'id' => $id + ['description' => $profile === 'core'
+                ? 'Artifact ID.'
+                : 'Target ID. For metadata, use the task or project ID. For membership, use the user or group being removed.'],
             'confirm_id' => $id + ['description' => 'Repeat the target ID to confirm deletion.'],
-            'task_id' => $id + ['description' => 'Parent task for external_link.'],
-            'project_id' => $id + ['description' => 'Parent project for project_file, swimlane, project_member, and project_group.'],
-            'name' => ['type' => 'string', 'description' => 'Key for task_metadata and project_metadata.'],
         ];
+        if ($profile !== 'core') {
+            $properties += [
+                'task_id' => $id + ['description' => 'Parent task for external_link.'],
+                'project_id' => $id + ['description' => 'Parent project for project_file, swimlane, project_member, and project_group.'],
+                'name' => ['type' => 'string', 'description' => 'Key for task_metadata and project_metadata.'],
+            ];
+        }
         if ($profile === 'admin') {
             $properties['group_id'] = $id + ['description' => 'Parent group for group_member.'];
         }
 
         $registry->add(new Tool(
             'delete',
-            'Permanently delete a record or remove a membership. Provide the required parent or metadata key for the selected kind.',
+            $profile === 'core'
+                ? 'Permanently delete an artifact.'
+                : 'Permanently delete a record or remove a membership. Provide the required parent or metadata key for the selected kind.',
             ['type' => 'object', 'properties' => $properties, 'required' => ['kind', 'id', 'confirm_id']],
             static function (array $args) use ($caller, $container, $kinds): mixed {
                 if ($args['confirm_id'] !== $args['id']) {

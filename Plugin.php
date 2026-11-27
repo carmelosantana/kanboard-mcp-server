@@ -59,7 +59,7 @@ class Plugin extends Base
                 // Reserve built-in names across all profiles. The server filters visibility on dispatch.
                 Folded::registerReads($registry, $caller, $this->container);
                 Folded::registerWrites($registry, $caller, $this->container);
-                Delete::register($registry, $caller, $this->container, $profile === 'admin' ? 'admin' : 'full');
+                Delete::register($registry, $caller, $this->container, $profile);
                 Folded::registerAdmin($registry, $caller, $this->container);
 
                 foreach ([

@@ -79,7 +79,7 @@ final class ProvidersTest extends McpRequestTestCase
         self::assertFalse($full['context_write']['annotations']['destructiveHint']);
         self::assertArrayNotHasKey('context_read', $this->tools('/mcp/admin'));
         self::assertArrayHasKey('context_write', $this->tools('/mcp/admin'));
-        self::assertCount(19, $this->tools('/mcp/core'));
+        self::assertCount(20, $this->tools('/mcp/core'));
 
         $listed = $this->callResult('context_read', ['action' => 'list', 'project_id' => 7, 'query' => 'runbook', 'task_id' => 9]);
         self::assertSame(['project_id' => 7, 'query' => 'runbook'], $listed);
@@ -98,7 +98,7 @@ final class ProvidersTest extends McpRequestTestCase
     public function testUnloadedPluginLeavesFrozenCountsUnchanged(): void
     {
         $this->writeManifest($this->manifest());
-        foreach (['/mcp' => 41, '/mcp/core' => 19, '/mcp/admin' => 43] as $path => $count) {
+        foreach (['/mcp' => 41, '/mcp/core' => 20, '/mcp/admin' => 43] as $path => $count) {
             $tools = $this->tools($path);
             self::assertCount($count, $tools);
             self::assertArrayNotHasKey('context_read', $tools);
