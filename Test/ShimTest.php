@@ -1,0 +1,219 @@
+<?php
+
+declare(strict_types=1);
+
+namespace McpServerTests;
+
+use PHPUnit\Framework\TestCase;
+
+final class ShimTest extends TestCase
+{
+    private const USERNAME = 'fixture.codex';
+    private const TOKEN_VAR = 'KANBOARD_TOKEN_FIXTURE_CODEX';
+    private const VERSION = '2025-11-25';
+
+    private string $home;
+    private string $tokenFile;
+    private string $token;
+    private $server = null;
+
+    protected function setUp(): void
+    {
+        $this->home = sys_get_temp_dir() . '/mcp-shim-' . bin2hex(random_bytes(8));
+        $dir = $this->home . '/.config/kanboard';
+        mkdir($dir, 0700, true);
+        $this->tokenFile = $dir . '/' . self::USERNAME . '.token';
+        $this->token = bin2hex(random_bytes(24));
+    }
+
+    protected function tearDown(): void
+    {
+        if (is_resource($this->server)) {
+            proc_terminate($this->server);
+            proc_close($this->server);
+        }
+        $entries = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($this->home, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        foreach ($entries as $entry) {
+            $entry->isDir() ? rmdir($entry->getPathname()) : unlink($entry->getPathname());
+        }
+        rmdir($this->home);
+    }
+
+    public function testReadsEnvironmentTokenBeforeCheckingTheTokenFile(): void
+    {
+        $this->startEndpoint();
+        file_put_contents($this->tokenFile, 'unused');
+        chmod($this->tokenFile, 0644);
+
+        [$status, $stdout, $stderr] = $this->runShim($this->rpc('ping', 1), $this->token);
+        self::assertSame(0, $status, $stderr);
+        self::assertTrue($this->response($stdout)['result']['authorized']);
+    }
+
+    public function testReadsPrivateTokenFile(): void
+    {
+        $this->startEndpoint();
+        file_put_contents($this->tokenFile, $this->token . "\n");
+        chmod($this->tokenFile, 0600);
+
+        [$status, $stdout, $stderr] = $this->runShim($this->rpc('ping', 1));
+        self::assertSame(0, $status, $stderr);
+        self::assertTrue($this->response($stdout)['result']['authorized']);
+    }
+
+    public function testRefusesTokenFileWithUnsafeModeWithoutExposingItsContents(): void
+    {
+        $this->startEndpoint();
+        file_put_contents($this->tokenFile, $this->token);
+        chmod($this->tokenFile, 0640);
+
+        [$status, $stdout, $stderr] = $this->runShim($this->rpc('ping', 1));
+        self::assertNotSame(0, $status);
+        self::assertSame('', $stdout);
+        self::assertTrue(str_contains($stderr, $this->tokenFile));
+        self::assertTrue(str_contains($stderr, '600'));
+        self::assertFalse(str_contains($stderr, $this->token));
+        self::assertFileDoesNotExist($this->home . '/methods');
+    }
+
+    public function testForwardsNegotiatedProtocolVersionOnSubsequentRequests(): void
+    {
+        $this->startEndpoint();
+        [$status, $stdout, $stderr] = $this->runShim(
+            $this->rpc('initialize', 1, ['protocolVersion' => '2025-06-18']) . $this->rpc('ping', 2),
+            $this->token,
+        );
+
+        self::assertSame(0, $status, $stderr);
+        [$initialize, $ping] = explode("\n", trim($stdout));
+        self::assertSame(self::VERSION, $this->response($initialize)['result']['protocolVersion']);
+        self::assertSame(self::VERSION, $this->response($ping)['result']['protocolHeader']);
+    }
+
+    public function testForwardsNotificationWithoutWritingAnythingToStdout(): void
+    {
+        $this->startEndpoint();
+        [$status, $stdout, $stderr] = $this->runShim($this->rpc('notifications/initialized'), $this->token);
+
+        self::assertSame(0, $status, $stderr);
+        self::assertSame('', $stdout);
+        self::assertSame("notifications/initialized\n", file_get_contents($this->home . '/methods'));
+    }
+
+    public function testInstallerReplacesTokenWithPrivateFileAndPrintsCredentialReferences(): void
+    {
+        file_put_contents($this->tokenFile, 'old token');
+        chmod($this->tokenFile, 0644);
+
+        [$status, $stdout, $stderr] = $this->runProcess(
+            [__DIR__ . '/../scripts/install-token.sh', self::USERNAME],
+            $this->token,
+        );
+
+        self::assertSame(0, $status, $stderr);
+        clearstatcache(true, $this->tokenFile);
+        self::assertSame(0600, fileperms($this->tokenFile) & 07777);
+        self::assertTrue(trim(file_get_contents($this->tokenFile)) === $this->token);
+        self::assertFalse(str_contains($stdout . $stderr, $this->token));
+        self::assertTrue(str_contains($stdout, '"mcpServers"'));
+        self::assertTrue(str_contains($stdout, '[mcp_servers.'));
+        self::assertSame(3, substr_count($stdout, self::TOKEN_VAR));
+    }
+
+    private function startEndpoint(): void
+    {
+        file_put_contents($this->home . '/endpoint.php', '<?php $expected = ' .
+            var_export(hash('sha256', 'Bearer ' . self::USERNAME . ':' . $this->token), true) .
+            '; $version = ' . var_export(self::VERSION, true) . ';' . <<<'STUB'
+
+        $message = json_decode(file_get_contents('php://input'), true, flags: JSON_THROW_ON_ERROR);
+        file_put_contents(__DIR__ . '/methods', $message['method'] . "\n", FILE_APPEND);
+        if (!array_key_exists('id', $message)) {
+            http_response_code(202);
+            echo 'Accepted';
+            return;
+        }
+        header('Content-Type: application/json');
+        echo json_encode([
+            'jsonrpc' => '2.0',
+            'id' => $message['id'],
+            'result' => $message['method'] === 'initialize' ? ['protocolVersion' => $version] : [
+                'authorized' => hash('sha256', $_SERVER['HTTP_AUTHORIZATION'] ?? '') === $expected,
+                'protocolHeader' => $_SERVER['HTTP_MCP_PROTOCOL_VERSION'] ?? null,
+            ],
+        ]);
+        STUB);
+
+        $listener = stream_socket_server('tcp://127.0.0.1:0');
+        self::assertIsResource($listener);
+        $address = stream_socket_get_name($listener, false);
+        fclose($listener);
+        $log = $this->home . '/server.log';
+        $this->server = proc_open(
+            [PHP_BINARY, '-S', $address, $this->home . '/endpoint.php'],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']],
+            $pipes,
+        );
+        self::assertIsResource($this->server);
+        for ($i = 0; $i < 100; ++$i) {
+            $socket = @stream_socket_client('tcp://' . $address, $errno, $error, 0.05);
+            if ($socket !== false) {
+                fclose($socket);
+                file_put_contents($this->home . '/config.json', json_encode([
+                    'url' => 'http://' . $address . '/mcp/core',
+                    'username' => self::USERNAME,
+                ], JSON_THROW_ON_ERROR));
+                return;
+            }
+            if (!proc_get_status($this->server)['running']) {
+                break;
+            }
+            usleep(20000);
+        }
+        self::fail('PHP stub did not start: ' . file_get_contents($log));
+    }
+
+    private function rpc(string $method, ?int $id = null, array $params = []): string
+    {
+        $message = ['jsonrpc' => '2.0', 'method' => $method, 'params' => (object) $params];
+        if ($id !== null) {
+            $message['id'] = $id;
+        }
+        return json_encode($message, JSON_THROW_ON_ERROR) . "\n";
+    }
+
+    private function response(string $stdout): array
+    {
+        return json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    private function runShim(string $input, ?string $token = null): array
+    {
+        return $this->runProcess(
+            [PHP_BINARY, __DIR__ . '/../shim/mcp-stdio.php', $this->home . '/config.json'],
+            $input,
+            $token === null ? [] : [self::TOKEN_VAR => $token],
+        );
+    }
+
+    private function runProcess(array $command, string $input, array $env = []): array
+    {
+        $process = proc_open(
+            $command,
+            [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']],
+            $pipes,
+            env_vars: $env + ['HOME' => $this->home, 'PATH' => getenv('PATH')],
+        );
+        self::assertIsResource($process);
+        fwrite($pipes[0], $input);
+        fclose($pipes[0]);
+        $stdout = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        return [proc_close($process), $stdout, $stderr];
+    }
+}
