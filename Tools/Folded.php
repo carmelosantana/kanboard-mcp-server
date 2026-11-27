@@ -47,6 +47,7 @@ final class Folded
                     }
                 }
 
+                ProcedureCaller::guardIds($params);
                 $result = is_string($target) ? $caller->call($target, $params) : $target($params, $context);
                 return $readOnly ? Scrub::secrets($result) : $result;
             },

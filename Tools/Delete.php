@@ -69,6 +69,7 @@ final class Delete
                     throw new ToolError('confirm_id must match id', -32602);
                 }
 
+                ProcedureCaller::guardIds($args);
                 $kind = $args['kind'];
                 [$procedure, $idParameter, $extra, $ownerModel] = $kinds[$kind] + [2 => null, 3 => null];
                 $params = [$idParameter => $args['id']];
