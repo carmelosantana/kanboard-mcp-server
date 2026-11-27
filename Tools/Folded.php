@@ -31,7 +31,7 @@ final class Folded
             $spec->name,
             $spec->description,
             $spec->inputSchema(),
-            static function (array $args, CallContext $context) use ($spec, $caller, $readOnly): mixed {
+            static function (array $args, CallContext $context) use ($spec, $caller): mixed {
                 $action = $args['action'];
                 [$target, $required, $optional, $renames] = $spec->actions[$action];
 
@@ -50,7 +50,7 @@ final class Folded
 
                 ProcedureCaller::guardIds($params);
                 $result = is_string($target) ? $caller->call($target, $params) : $target($params, $context);
-                return $readOnly ? Scrub::secrets($result) : $result;
+                return Scrub::secrets($result);
             },
             annotations: $annotations + $spec->annotations,
             profiles: $spec->profiles,
@@ -413,16 +413,14 @@ final class Folded
         array $actions,
     ): void {
         $session = $container['userSession'];
-        $scrubWrite = $name === 'user_write';
         foreach ($actions as $nameOfAction => $action) {
             $target = $action[0];
-            $actions[$nameOfAction][0] = static function (array $args, CallContext $context) use ($session, $caller, $target, $scrubWrite): mixed {
+            $actions[$nameOfAction][0] = static function (array $args, CallContext $context) use ($session, $caller, $target): mixed {
                 if (!$session->isLogged() || !$session->isAdmin()) {
                     throw new ToolError('Access denied');
                 }
 
-                $result = is_string($target) ? $caller->call($target, $args) : $target($args, $context);
-                return $scrubWrite ? Scrub::secrets($result) : $result;
+                return is_string($target) ? $caller->call($target, $args) : $target($args, $context);
             };
         }
         self::group($registry, $caller, $schemas, $name, $description, $actions, ['admin']);

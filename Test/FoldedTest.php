@@ -47,6 +47,11 @@ final class FoldedTest extends TestCase
                     static fn (array $params, CallContext $context): array => [
                         'params' => $params,
                         'caller' => $context->user['username'],
+                        'user' => [
+                            'username' => $context->user['username'],
+                            'token' => 'fixture-token',
+                            'api_access_token' => 'fixture-api-access-token',
+                        ],
                     ],
                     ['task_id', 'note'],
                     [],
@@ -99,10 +104,18 @@ final class FoldedTest extends TestCase
         $response = $this->call(['action' => 'annotate', 'task_id' => 42, 'note' => 'Check', 'title' => 'Unused']);
 
         self::assertFalse($response['result']['isError']);
-        self::assertSame(
-            ['params' => ['task_id' => 42, 'note' => 'Check'], 'caller' => 'fold-agent'],
-            json_decode($response['result']['content'][0]['text'], true, flags: JSON_THROW_ON_ERROR),
-        );
+        $result = json_decode($response['result']['content'][0]['text'], true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(['task_id' => 42, 'note' => 'Check'], $result['params']);
+        self::assertSame('fold-agent', $result['caller']);
+    }
+
+    public function testWriteActionScrubsUserCredentials(): void
+    {
+        $response = $this->call(['action' => 'annotate', 'task_id' => 42, 'note' => 'Check']);
+
+        self::assertFalse($response['result']['isError']);
+        $result = json_decode($response['result']['content'][0]['text'], true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(['username' => 'fold-agent'], $result['user']);
     }
 
     public function testUnknownActionIsRejected(): void
