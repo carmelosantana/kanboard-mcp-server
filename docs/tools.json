@@ -1,0 +1,2499 @@
+[
+ {
+  "name": "get_projects",
+  "domain": "project",
+  "rw": "read",
+  "admin": false,
+  "uses": 2,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "project_read action",
+   "Use project_read list for projects visible to the caller."
+  ]
+ },
+ {
+  "name": "create_project",
+  "domain": "project",
+  "rw": "write",
+  "admin": false,
+  "uses": 2,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "project_write action"
+  ]
+ },
+ {
+  "name": "get_tasks",
+  "domain": "task",
+  "rw": "read",
+  "admin": false,
+  "uses": 15,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "task_read action",
+   "Use task_read list with a required project scope."
+  ]
+ },
+ {
+  "name": "create_task",
+  "domain": "task",
+  "rw": "write",
+  "admin": false,
+  "uses": 726,
+  "claude_vote": "keep",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "very frequent write",
+   "726 calls. Ticket creation has its own inputs and returns the ID needed for follow-up work."
+  ]
+ },
+ {
+  "name": "create_test_task",
+  "domain": "task",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "debug RBAC bypass; security smell",
+   "Drop the RBAC bypass. Diagnose authorization failures with a permission check or server logs."
+  ]
+ },
+ {
+  "name": "update_task",
+  "domain": "task",
+  "rw": "write",
+  "admin": false,
+  "uses": 981,
+  "claude_vote": "keep",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "very frequent; distinct shape",
+   "852 Codex calls. Keep this common patch operation easy to discover."
+  ]
+ },
+ {
+  "name": "delete_task",
+  "domain": "task",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "keep",
+  "final": "fold",
+  "notes": [
+   "task_write action",
+   "Keep permanent ticket deletion separately permissioned from routine ticket edits and closure."
+  ]
+ },
+ {
+  "name": "get_task",
+  "domain": "task",
+  "rw": "read",
+  "admin": false,
+  "uses": 4492,
+  "claude_vote": "keep",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "hottest read; own tool",
+   "3,507 Codex calls. Direct ID lookup is the main entry point for ticket work."
+  ]
+ },
+ {
+  "name": "move_task_position",
+  "domain": "task",
+  "rw": "write",
+  "admin": false,
+  "uses": 195,
+  "claude_vote": "keep",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "frequent; board move, own shape",
+   "195 calls. Moving by column, swimlane, and position is distinct from editing ticket fields."
+  ]
+ },
+ {
+  "name": "get_users",
+  "domain": "user",
+  "rw": "read",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_read action"
+  ]
+ },
+ {
+  "name": "create_user",
+  "domain": "user",
+  "rw": "write",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_write action",
+   "Keep create in the admin lane with the existing account permissions."
+  ]
+ },
+ {
+  "name": "create_ldap_user",
+  "domain": "user",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "LDAP not used",
+   "Unused LDAP provisioning belongs with identity administration. This entry is outside the admin lane."
+  ]
+ },
+ {
+  "name": "get_user",
+  "domain": "user",
+  "rw": "read",
+  "admin": true,
+  "uses": 4,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_read action",
+   "Use admin user_read get with an ID selector."
+  ]
+ },
+ {
+  "name": "get_user_by_name",
+  "domain": "user",
+  "rw": "read",
+  "admin": true,
+  "uses": 3,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "fold into get_user lookup",
+   "Use admin user_read get with a username selector."
+  ]
+ },
+ {
+  "name": "update_user",
+  "domain": "user",
+  "rw": "write",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_write action"
+  ]
+ },
+ {
+  "name": "remove_user",
+  "domain": "user",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "admin lane only; unused",
+   "Unused permanent account deletion is outside the admin lane. Retain admin disable for access revocation."
+  ]
+ },
+ {
+  "name": "disable_user",
+  "domain": "user",
+  "rw": "write",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_write action"
+  ]
+ },
+ {
+  "name": "enable_user",
+  "domain": "user",
+  "rw": "write",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_write action"
+  ]
+ },
+ {
+  "name": "is_active_user",
+  "domain": "user",
+  "rw": "read",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "get_user has status",
+   "Expose the active flag in the existing admin user lookup."
+  ]
+ },
+ {
+  "name": "get_agents",
+  "domain": "user",
+  "rw": "read",
+  "admin": true,
+  "uses": 2,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_read action",
+   "Use admin user_read list_agents with the existing owner filter."
+  ]
+ },
+ {
+  "name": "disable_agent",
+  "domain": "user",
+  "rw": "write",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "keep",
+  "final": "fold",
+  "notes": [
+   "user_write action",
+   "Keep token revocation separately permissioned and preserve the agent-only guard."
+  ]
+ },
+ {
+  "name": "create_agent",
+  "domain": "user",
+  "rw": "write",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "keep",
+  "final": "fold",
+  "notes": [
+   "user_write action",
+   "Keep agent provisioning separately permissioned. It creates an account and writes a credential file."
+  ]
+ },
+ {
+  "name": "assign_task",
+  "domain": "task",
+  "rw": "write",
+  "admin": false,
+  "uses": 8,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "task_write action",
+   "Use task_write assign. Preserve assignment-specific authorization checks."
+  ]
+ },
+ {
+  "name": "set_task_due_date",
+  "domain": "task",
+  "rw": "write",
+  "admin": false,
+  "uses": 2,
+  "claude_vote": "fold",
+  "codex_vote": "deprecate",
+  "final": "fold",
+  "notes": [
+   "task_write action",
+   "Set the due date through update_task."
+  ]
+ },
+ {
+  "name": "create_comment",
+  "domain": "comment",
+  "rw": "write",
+  "admin": false,
+  "uses": 4183,
+  "claude_vote": "keep",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "most-called write; returns id",
+   "4,183 calls. Preserve the comment ID and ready-to-paste citation in the result."
+  ]
+ },
+ {
+  "name": "get_task_comments",
+  "domain": "comment",
+  "rw": "read",
+  "admin": false,
+  "uses": 1399,
+  "claude_vote": "keep",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "frequent; needs latest/limit paging",
+   "1,399 calls. Keep last and index_only visible so callers can control thread size."
+  ]
+ },
+ {
+  "name": "get_comment",
+  "domain": "comment",
+  "rw": "read",
+  "admin": false,
+  "uses": 2018,
+  "claude_vote": "keep",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "frequent; full-body read by id",
+   "2,018 calls. Direct lookup makes fetching a cited comment cheap."
+  ]
+ },
+ {
+  "name": "update_comment",
+  "domain": "comment",
+  "rw": "write",
+  "admin": false,
+  "uses": 33,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "comment_write action"
+  ]
+ },
+ {
+  "name": "remove_comment",
+  "domain": "comment",
+  "rw": "write",
+  "admin": false,
+  "uses": 1,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "comment_write action",
+   "Use a delete action with the existing author and moderator checks."
+  ]
+ },
+ {
+  "name": "assign_user_to_project",
+  "domain": "user",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "deprecate",
+  "final": "fold",
+  "notes": [
+   "user_write action",
+   "Use the same grant action as add_project_user, with an explicit role."
+  ]
+ },
+ {
+  "name": "get_me",
+  "domain": "me",
+  "rw": "read",
+  "admin": true,
+  "uses": 242,
+  "claude_vote": "fold",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "me_read action",
+   "242 calls. Identity verification belongs on both lanes even though this inventory marks it admin."
+  ]
+ },
+ {
+  "name": "get_my_dashboard",
+  "domain": "me",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "unused",
+   "Unused unbounded dashboard payload. Project and task reads cover the agent workflow."
+  ]
+ },
+ {
+  "name": "get_my_activity_stream",
+  "domain": "me",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused",
+   "Use me_read activity with a bounded result."
+  ]
+ },
+ {
+  "name": "create_my_private_project",
+  "domain": "me",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused"
+  ]
+ },
+ {
+  "name": "get_my_projects_list",
+  "domain": "me",
+  "rw": "read",
+  "admin": false,
+  "uses": 19,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "me_read action",
+   "Use me_read projects with optional detail."
+  ]
+ },
+ {
+  "name": "get_my_overdue_tasks",
+  "domain": "me",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused; search_tasks covers",
+   "Use task_read overdue with a current-user filter."
+  ]
+ },
+ {
+  "name": "get_my_projects",
+  "domain": "me",
+  "rw": "read",
+  "admin": false,
+  "uses": 3,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "duplicate of get_my_projects_list",
+   "Use one mine action with optional detail."
+  ]
+ },
+ {
+  "name": "get_external_task_link_types",
+  "domain": "link",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "external links unused"
+  ]
+ },
+ {
+  "name": "get_ext_link_provider_deps",
+  "domain": "link",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused"
+  ]
+ },
+ {
+  "name": "create_external_task_link",
+  "domain": "link",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused"
+  ]
+ },
+ {
+  "name": "update_external_task_link",
+  "domain": "link",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused"
+  ]
+ },
+ {
+  "name": "get_external_task_link_by_id",
+  "domain": "link",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused"
+  ]
+ },
+ {
+  "name": "get_all_external_task_links",
+  "domain": "link",
+  "rw": "read",
+  "admin": false,
+  "uses": 1,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused",
+   "Use link_read list_external scoped to a task."
+  ]
+ },
+ {
+  "name": "remove_external_task_link",
+  "domain": "link",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused"
+  ]
+ },
+ {
+  "name": "get_columns",
+  "domain": "board",
+  "rw": "read",
+  "admin": false,
+  "uses": 214,
+  "claude_vote": "fold",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "board_read action",
+   "132 Codex calls. A compact list of column IDs supports task moves without fetching the whole board."
+  ]
+ },
+ {
+  "name": "get_column",
+  "domain": "board",
+  "rw": "read",
+  "admin": false,
+  "uses": 1,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "get_columns covers"
+  ]
+ },
+ {
+  "name": "create_column",
+  "domain": "board",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_write action"
+  ]
+ },
+ {
+  "name": "update_column",
+  "domain": "board",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_write action"
+  ]
+ },
+ {
+  "name": "delete_column",
+  "domain": "board",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_write action"
+  ]
+ },
+ {
+  "name": "reorder_columns",
+  "domain": "board",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_write action"
+  ]
+ },
+ {
+  "name": "get_categories",
+  "domain": "board",
+  "rw": "read",
+  "admin": false,
+  "uses": 2,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_read action"
+  ]
+ },
+ {
+  "name": "create_category",
+  "domain": "board",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_write action"
+  ]
+ },
+ {
+  "name": "get_category",
+  "domain": "board",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "list covers"
+  ]
+ },
+ {
+  "name": "update_category",
+  "domain": "board",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused admin"
+  ]
+ },
+ {
+  "name": "delete_category",
+  "domain": "board",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused admin"
+  ]
+ },
+ {
+  "name": "get_swimlanes",
+  "domain": "board",
+  "rw": "read",
+  "admin": false,
+  "uses": 10,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_read action"
+  ]
+ },
+ {
+  "name": "get_active_swimlanes",
+  "domain": "board",
+  "rw": "read",
+  "admin": false,
+  "uses": 1,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_read action",
+   "Use board_read list_swimlanes with an enabled filter."
+  ]
+ },
+ {
+  "name": "get_swimlane",
+  "domain": "board",
+  "rw": "read",
+  "admin": false,
+  "uses": 2,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_read action",
+   "Use board_read get_swimlane with an ID or name selector."
+  ]
+ },
+ {
+  "name": "get_swimlane_by_id",
+  "domain": "board",
+  "rw": "read",
+  "admin": false,
+  "uses": 1,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "duplicate of get_swimlane",
+   "Consolidate this duplicate ID lookup into get_swimlane."
+  ]
+ },
+ {
+  "name": "get_swimlane_by_name",
+  "domain": "board",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "rare; filter get_swimlanes",
+   "Use board_read get_swimlane with a name selector."
+  ]
+ },
+ {
+  "name": "change_swimlane_position",
+  "domain": "board",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused"
+  ]
+ },
+ {
+  "name": "create_swimlane",
+  "domain": "board",
+  "rw": "write",
+  "admin": false,
+  "uses": 3,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_write action"
+  ]
+ },
+ {
+  "name": "update_swimlane",
+  "domain": "board",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_write action"
+  ]
+ },
+ {
+  "name": "remove_swimlane",
+  "domain": "board",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_write action"
+  ]
+ },
+ {
+  "name": "disable_swimlane",
+  "domain": "board",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_write action"
+  ]
+ },
+ {
+  "name": "enable_swimlane",
+  "domain": "board",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_write action"
+  ]
+ },
+ {
+  "name": "get_board",
+  "domain": "board",
+  "rw": "read",
+  "admin": false,
+  "uses": 11,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_read action"
+  ]
+ },
+ {
+  "name": "get_task_metadata",
+  "domain": "metadata",
+  "rw": "read",
+  "admin": false,
+  "uses": 9,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "metadata_read action",
+   "Use metadata_read list with task scope."
+  ]
+ },
+ {
+  "name": "get_task_metadata_by_name",
+  "domain": "metadata",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "filter get_task_metadata",
+   "Use metadata_read get with task scope and a key."
+  ]
+ },
+ {
+  "name": "save_task_metadata",
+  "domain": "metadata",
+  "rw": "write",
+  "admin": false,
+  "uses": 13,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "metadata_write action",
+   "Use metadata_write set with task scope."
+  ]
+ },
+ {
+  "name": "remove_task_metadata",
+  "domain": "metadata",
+  "rw": "write",
+  "admin": false,
+  "uses": 2,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "metadata_write action",
+   "Use metadata_write unset with task scope."
+  ]
+ },
+ {
+  "name": "create_group",
+  "domain": "user",
+  "rw": "write",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_write action"
+  ]
+ },
+ {
+  "name": "update_group",
+  "domain": "user",
+  "rw": "write",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_write action"
+  ]
+ },
+ {
+  "name": "remove_group",
+  "domain": "user",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "admin lane only; unused",
+   "Use an admin delete action so group deletion can be approved separately."
+  ]
+ },
+ {
+  "name": "get_group",
+  "domain": "user",
+  "rw": "read",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_read action"
+  ]
+ },
+ {
+  "name": "get_all_groups",
+  "domain": "user",
+  "rw": "read",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_read action"
+  ]
+ },
+ {
+  "name": "get_member_groups",
+  "domain": "user",
+  "rw": "read",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_read action"
+  ]
+ },
+ {
+  "name": "get_group_members",
+  "domain": "user",
+  "rw": "read",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_read action"
+  ]
+ },
+ {
+  "name": "add_group_member",
+  "domain": "user",
+  "rw": "write",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_write action"
+  ]
+ },
+ {
+  "name": "remove_group_member",
+  "domain": "user",
+  "rw": "write",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_write action"
+  ]
+ },
+ {
+  "name": "is_group_member",
+  "domain": "user",
+  "rw": "read",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "get_group_members covers",
+   "The admin group membership list already answers this."
+  ]
+ },
+ {
+  "name": "create_task_link",
+  "domain": "link",
+  "rw": "write",
+  "admin": false,
+  "uses": 732,
+  "claude_vote": "keep",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "very frequent write",
+   "732 calls. Linking needs two task IDs and a relation with a clear direction."
+  ]
+ },
+ {
+  "name": "update_task_link",
+  "domain": "link",
+  "rw": "write",
+  "admin": false,
+  "uses": 1,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "link_write action"
+  ]
+ },
+ {
+  "name": "get_task_link_by_id",
+  "domain": "link",
+  "rw": "read",
+  "admin": false,
+  "uses": 3,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "link_read action"
+  ]
+ },
+ {
+  "name": "get_all_task_links",
+  "domain": "link",
+  "rw": "read",
+  "admin": false,
+  "uses": 242,
+  "claude_vote": "keep",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "frequent read",
+   "242 calls. Direct access to a ticket\u2019s relations supports dependency checks and duplicate triage."
+  ]
+ },
+ {
+  "name": "remove_task_link",
+  "domain": "link",
+  "rw": "write",
+  "admin": false,
+  "uses": 12,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "link_write action"
+  ]
+ },
+ {
+  "name": "get_all_links",
+  "domain": "link",
+  "rw": "read",
+  "admin": false,
+  "uses": 15,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "link_read action",
+   "Use link_read list_relations for relation definitions."
+  ]
+ },
+ {
+  "name": "get_opposite_link_id",
+  "domain": "link",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "internal helper",
+   "Include the opposite relation ID in the relation definition."
+  ]
+ },
+ {
+  "name": "get_link_by_label",
+  "domain": "link",
+  "rw": "read",
+  "admin": false,
+  "uses": 11,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "link_read action",
+   "Use link_read get_relation with a label selector."
+  ]
+ },
+ {
+  "name": "get_link_by_id",
+  "domain": "link",
+  "rw": "read",
+  "admin": false,
+  "uses": 3,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "rare; list links and pick",
+   "Use link_read get_relation with an ID selector."
+  ]
+ },
+ {
+  "name": "create_link",
+  "domain": "link",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "link types are static",
+   "Use link_write create_relation so this is clearly distinct from linking two tasks."
+  ]
+ },
+ {
+  "name": "update_link",
+  "domain": "link",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "link types are static",
+   "Use link_write update_relation for relation definitions."
+  ]
+ },
+ {
+  "name": "remove_link",
+  "domain": "link",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "link types are static",
+   "Use link_write delete_relation with permissions scoped to editing relation definitions."
+  ]
+ },
+ {
+  "name": "get_project_by_id",
+  "domain": "project",
+  "rw": "read",
+  "admin": false,
+  "uses": 54,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "project_read action",
+   "Use project_read get with an ID selector."
+  ]
+ },
+ {
+  "name": "get_project_by_name",
+  "domain": "project",
+  "rw": "read",
+  "admin": false,
+  "uses": 14,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "project_read action",
+   "Use project_read get with a name selector."
+  ]
+ },
+ {
+  "name": "get_project_by_identifier",
+  "domain": "project",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "rare; lookup by any key in project get",
+   "Use project_read get with an identifier selector."
+  ]
+ },
+ {
+  "name": "get_project_by_email",
+  "domain": "project",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "rare",
+   "Unused mailbox lookup. ID, name, and identifier cover project discovery."
+  ]
+ },
+ {
+  "name": "get_all_projects",
+  "domain": "project",
+  "rw": "read",
+  "admin": true,
+  "uses": 11,
+  "claude_vote": "fold",
+  "codex_vote": "keep",
+  "final": "fold",
+  "notes": [
+   "project_read action",
+   "Keep the all-projects view separately permissioned in the admin lane."
+  ]
+ },
+ {
+  "name": "update_project",
+  "domain": "project",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "project_write action"
+  ]
+ },
+ {
+  "name": "remove_project",
+  "domain": "project",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "keep",
+  "final": "fold",
+  "notes": [
+   "project_write action",
+   "Keep permanent project deletion separately permissioned from routine project edits."
+  ]
+ },
+ {
+  "name": "enable_project",
+  "domain": "project",
+  "rw": "write",
+  "admin": false,
+  "uses": 1,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "project_write action"
+  ]
+ },
+ {
+  "name": "disable_project",
+  "domain": "project",
+  "rw": "write",
+  "admin": false,
+  "uses": 1,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "project_write action"
+  ]
+ },
+ {
+  "name": "enable_project_public_access",
+  "domain": "project",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "keep",
+  "final": "fold",
+  "notes": [
+   "project_write action",
+   "Publishing a project changes its audience. Keep that permission separate from ordinary project edits."
+  ]
+ },
+ {
+  "name": "disable_project_public_access",
+  "domain": "project",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "project_write action",
+   "Use a revoke_public_access action to restore restricted visibility."
+  ]
+ },
+ {
+  "name": "get_project_activity",
+  "domain": "project",
+  "rw": "read",
+  "admin": false,
+  "uses": 1,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "project_read action",
+   "Use project_read activity with a limit and cursor."
+  ]
+ },
+ {
+  "name": "get_project_activities",
+  "domain": "project",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "duplicate of get_project_activity",
+   "Use one activity action with project scope and a bounded result."
+  ]
+ },
+ {
+  "name": "create_project_file",
+  "domain": "file",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused",
+   "Use file_write upload with project scope."
+  ]
+ },
+ {
+  "name": "get_all_project_files",
+  "domain": "file",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "file_read action",
+   "Use file_read list with project scope."
+  ]
+ },
+ {
+  "name": "get_project_file",
+  "domain": "file",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused",
+   "Use file_read get for project attachment metadata."
+  ]
+ },
+ {
+  "name": "download_project_file",
+  "domain": "file",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused",
+   "Use file_read download with explicit project scope. Keep content transfer distinct from metadata."
+  ]
+ },
+ {
+  "name": "remove_project_file",
+  "domain": "file",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused",
+   "Use file deletion with project scope and one attachment ID."
+  ]
+ },
+ {
+  "name": "remove_all_project_files",
+  "domain": "file",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "dangerous bulk, unused",
+   "Unused bulk deletion. Deleting selected files covers the observed workflow."
+  ]
+ },
+ {
+  "name": "get_project_metadata",
+  "domain": "metadata",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "metadata_read action",
+   "Use metadata_read list with project scope."
+  ]
+ },
+ {
+  "name": "get_project_metadata_by_name",
+  "domain": "metadata",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "filter get_project_metadata",
+   "Use metadata_read get with project scope and a key."
+  ]
+ },
+ {
+  "name": "save_project_metadata",
+  "domain": "metadata",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "metadata_write action",
+   "Use metadata_write set with project scope."
+  ]
+ },
+ {
+  "name": "remove_project_metadata",
+  "domain": "metadata",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "metadata_write action",
+   "Use metadata_write unset with project scope."
+  ]
+ },
+ {
+  "name": "get_project_users",
+  "domain": "user",
+  "rw": "read",
+  "admin": false,
+  "uses": 7,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_read action",
+   "Move to project_read members. Preserve project-scoped visibility outside the admin lane."
+  ]
+ },
+ {
+  "name": "get_assignable_users",
+  "domain": "user",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "get_project_users covers",
+   "Move to project_read assignable_members. Excluding viewers matters for valid assignment."
+  ]
+ },
+ {
+  "name": "add_project_user",
+  "domain": "user",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_write action",
+   "Move to project_write grant_user with an explicit role."
+  ]
+ },
+ {
+  "name": "add_project_group",
+  "domain": "user",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_write action",
+   "Move to project_write grant_group with an explicit role."
+  ]
+ },
+ {
+  "name": "remove_project_user",
+  "domain": "user",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_write action",
+   "Move to project_write revoke_user."
+  ]
+ },
+ {
+  "name": "remove_project_group",
+  "domain": "user",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_write action",
+   "Move to project_write revoke_group."
+  ]
+ },
+ {
+  "name": "change_project_user_role",
+  "domain": "user",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_write action",
+   "Move to project_write set_user_role."
+  ]
+ },
+ {
+  "name": "change_project_group_role",
+  "domain": "user",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "user_write action",
+   "Move to project_write set_group_role."
+  ]
+ },
+ {
+  "name": "get_project_user_role",
+  "domain": "project",
+  "rw": "read",
+  "admin": false,
+  "uses": 1,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "project_read action",
+   "Use project_read member_role."
+  ]
+ },
+ {
+  "name": "create_subtask",
+  "domain": "subtask",
+  "rw": "write",
+  "admin": false,
+  "uses": 164,
+  "claude_vote": "keep",
+  "codex_vote": "fold",
+  "final": "keep",
+  "notes": [
+   "frequent write",
+   "Use subtask_write create. Keep its task ID and milestone fields visible in the schema."
+  ]
+ },
+ {
+  "name": "get_subtask",
+  "domain": "subtask",
+  "rw": "read",
+  "admin": false,
+  "uses": 3,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "subtask_read action"
+  ]
+ },
+ {
+  "name": "get_all_subtasks",
+  "domain": "subtask",
+  "rw": "read",
+  "admin": false,
+  "uses": 1807,
+  "claude_vote": "keep",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "very frequent; fold-able but hot",
+   "1,649 Codex calls. Listing milestones is a routine part of working a ticket."
+  ]
+ },
+ {
+  "name": "update_subtask",
+  "domain": "subtask",
+  "rw": "write",
+  "admin": false,
+  "uses": 847,
+  "claude_vote": "keep",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "very frequent (milestone ticking)",
+   "847 calls. Milestone status updates are a frequent standalone write."
+  ]
+ },
+ {
+  "name": "remove_subtask",
+  "domain": "subtask",
+  "rw": "write",
+  "admin": false,
+  "uses": 14,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "subtask_write action"
+  ]
+ },
+ {
+  "name": "has_subtask_timer",
+  "domain": "subtask",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "timer state, unused",
+   "Use subtask_read timer_status."
+  ]
+ },
+ {
+  "name": "set_subtask_start_time",
+  "domain": "subtask",
+  "rw": "write",
+  "admin": false,
+  "uses": 7,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "subtask_write action",
+   "Use subtask_write start_timer."
+  ]
+ },
+ {
+  "name": "set_subtask_end_time",
+  "domain": "subtask",
+  "rw": "write",
+  "admin": false,
+  "uses": 7,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "subtask_write action",
+   "Use subtask_write stop_timer."
+  ]
+ },
+ {
+  "name": "get_subtask_time_spent",
+  "domain": "subtask",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused",
+   "Use subtask_read time_spent."
+  ]
+ },
+ {
+  "name": "get_task_progress",
+  "domain": "progress",
+  "rw": "read",
+  "admin": false,
+  "uses": 1,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "progress_read action",
+   "Use progress_read task for aggregated milestone completion and estimates."
+  ]
+ },
+ {
+  "name": "get_project_progress",
+  "domain": "progress",
+  "rw": "read",
+  "admin": false,
+  "uses": 1,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "progress_read action",
+   "Use progress_read project for project completion and open milestones."
+  ]
+ },
+ {
+  "name": "get_milestone_progress",
+  "domain": "progress",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused; progress covers",
+   "Use progress_read milestone for linked milestone members and completion."
+  ]
+ },
+ {
+  "name": "get_user_xp",
+  "domain": "progress",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "gamification, unused",
+   "Use progress_read user_xp. Preserve the existing owner-only party detail."
+  ]
+ },
+ {
+  "name": "get_xp_leaderboard",
+  "domain": "progress",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "gamification, unused",
+   "Use progress_read leaderboard with project scope."
+  ]
+ },
+ {
+  "name": "get_all_tags",
+  "domain": "tag",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "tag_read action",
+   "Use tag_read list with the existing visibility rules and optional project scope."
+  ]
+ },
+ {
+  "name": "get_tags_by_project",
+  "domain": "tag",
+  "rw": "read",
+  "admin": false,
+  "uses": 10,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "tag_read action",
+   "Use tag_read list with project scope."
+  ]
+ },
+ {
+  "name": "create_tag",
+  "domain": "tag",
+  "rw": "write",
+  "admin": false,
+  "uses": 2,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "tag_write action"
+  ]
+ },
+ {
+  "name": "update_tag",
+  "domain": "tag",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "tag_write action"
+  ]
+ },
+ {
+  "name": "remove_tag",
+  "domain": "tag",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "tag_write action"
+  ]
+ },
+ {
+  "name": "set_task_tags",
+  "domain": "tag",
+  "rw": "write",
+  "admin": false,
+  "uses": 29,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "tag_write action",
+   "Use tag_write set_task_tags and make replacement semantics explicit."
+  ]
+ },
+ {
+  "name": "get_task_tags",
+  "domain": "tag",
+  "rw": "read",
+  "admin": false,
+  "uses": 143,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "keep",
+  "notes": [
+   "tag_read action",
+   "Use tag_read for_task."
+  ]
+ },
+ {
+  "name": "create_task_file",
+  "domain": "file",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "file_write action",
+   "Use file_write upload with task scope."
+  ]
+ },
+ {
+  "name": "get_all_task_files",
+  "domain": "file",
+  "rw": "read",
+  "admin": false,
+  "uses": 1,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "file_read action",
+   "Use file_read list with task scope."
+  ]
+ },
+ {
+  "name": "get_task_file",
+  "domain": "file",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused",
+   "Use file_read get for task attachment metadata."
+  ]
+ },
+ {
+  "name": "download_task_file",
+  "domain": "file",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused; base64 blob bad for context",
+   "Use file_read download with explicit task scope. Keep content transfer distinct from metadata."
+  ]
+ },
+ {
+  "name": "remove_task_file",
+  "domain": "file",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "file_write action",
+   "Use file deletion with task scope and one attachment ID."
+  ]
+ },
+ {
+  "name": "remove_all_task_files",
+  "domain": "file",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "dangerous bulk, unused",
+   "Unused bulk deletion. Deleting selected files covers the observed workflow."
+  ]
+ },
+ {
+  "name": "get_version",
+  "domain": "system",
+  "rw": "read",
+  "admin": false,
+  "uses": 4,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "system_read action",
+   "Use system_read version."
+  ]
+ },
+ {
+  "name": "get_timezone",
+  "domain": "system",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "unused",
+   "Return the time zone alongside the current session identity."
+  ]
+ },
+ {
+  "name": "get_default_task_colors",
+  "domain": "board",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "static data, unused",
+   "Include project defaults in the color catalog."
+  ]
+ },
+ {
+  "name": "get_default_task_color",
+  "domain": "board",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "static data, unused",
+   "Include the default ID in the color catalog response."
+  ]
+ },
+ {
+  "name": "get_color_list",
+  "domain": "board",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "static data, unused",
+   "Use board_read colors and include defaults."
+  ]
+ },
+ {
+  "name": "get_application_roles",
+  "domain": "user",
+  "rw": "read",
+  "admin": true,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "static, unused"
+  ]
+ },
+ {
+  "name": "get_project_roles",
+  "domain": "project",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "static, unused",
+   "Use project_read roles to resolve role values for membership edits."
+  ]
+ },
+ {
+  "name": "get_available_actions",
+  "domain": "board",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused",
+   "Use board_read automation_catalog for action types and events."
+  ]
+ },
+ {
+  "name": "get_available_action_events",
+  "domain": "board",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "unused",
+   "Return event types from the automation catalog, with an optional action filter."
+  ]
+ },
+ {
+  "name": "get_compatible_action_events",
+  "domain": "board",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused; admin UI concern",
+   "Use board_read automation_catalog with an action filter."
+  ]
+ },
+ {
+  "name": "get_actions",
+  "domain": "board",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_read action",
+   "Use board_read list_automations. These are installed project rules."
+  ]
+ },
+ {
+  "name": "create_action",
+  "domain": "board",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_write action",
+   "Use board_write create_automation. Preserve configuration permissions for persistent automation."
+  ]
+ },
+ {
+  "name": "remove_action",
+  "domain": "board",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "board_write action",
+   "Use board_write delete_automation with the same configuration permissions."
+  ]
+ },
+ {
+  "name": "get_task_by_reference",
+  "domain": "task",
+  "rw": "read",
+  "admin": false,
+  "uses": 2,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "rare",
+   "Use task_read by_reference for external ticket IDs."
+  ]
+ },
+ {
+  "name": "get_all_tasks",
+  "domain": "task",
+  "rw": "read",
+  "admin": false,
+  "uses": 49,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "task_read action",
+   "Use task_read list with pagination and optional project scope."
+  ]
+ },
+ {
+  "name": "get_overdue_tasks",
+  "domain": "task",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "search_tasks covers",
+   "Use task_read overdue with optional project scope."
+  ]
+ },
+ {
+  "name": "get_overdue_tasks_by_project",
+  "domain": "task",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "deprecate",
+  "final": "deprecate",
+  "notes": [
+   "search_tasks covers",
+   "Use one overdue action with an optional project ID."
+  ]
+ },
+ {
+  "name": "open_task",
+  "domain": "task",
+  "rw": "write",
+  "admin": false,
+  "uses": 4,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "task_write action",
+   "Use task_write reopen for the lifecycle transition."
+  ]
+ },
+ {
+  "name": "close_task",
+  "domain": "task",
+  "rw": "write",
+  "admin": false,
+  "uses": 280,
+  "claude_vote": "keep",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "frequent; simple status flip",
+   "280 calls. Closing is a frequent lifecycle transition with its own intent."
+  ]
+ },
+ {
+  "name": "move_task_to_project",
+  "domain": "task",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "task_write action",
+   "Use task_write transfer. Check permissions on both projects."
+  ]
+ },
+ {
+  "name": "duplicate_task_to_project",
+  "domain": "task",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "deprecate",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "unused; create_task+links",
+   "Use task_write copy. Return the new ticket ID."
+  ]
+ },
+ {
+  "name": "search_tasks",
+  "domain": "task",
+  "rw": "read",
+  "admin": false,
+  "uses": 771,
+  "claude_vote": "keep",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "frequent; search engine query shape",
+   "771 calls. Kanboard search syntax and query results deserve a discoverable entry point."
+  ]
+ },
+ {
+  "name": "send_message",
+  "domain": "chat",
+  "rw": "write",
+  "admin": false,
+  "uses": 967,
+  "claude_vote": "keep",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "chat write, own perms, very frequent",
+   "967 calls. Sending can wake an armed session, which deserves a clear permission and confirmation surface."
+  ]
+ },
+ {
+  "name": "read_inbox",
+  "domain": "chat",
+  "rw": "read",
+  "admin": false,
+  "uses": 411,
+  "claude_vote": "keep",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "chat read, frequent",
+   "411 calls. Reading can advance the cursor. Preserve ack=false and expose the side effect in annotations."
+  ]
+ },
+ {
+  "name": "reserve_paths",
+  "domain": "chat",
+  "rw": "write",
+  "admin": false,
+  "uses": 2,
+  "claude_vote": "keep",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "lease locking, distinct permission",
+   "Use chat_write reserve_paths. Preserve conflict responses and lease expiry."
+  ]
+ },
+ {
+  "name": "release_paths",
+  "domain": "chat",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "chat_write action",
+   "Use chat_write release_paths. This pairs with reserve_paths even at zero observed calls."
+  ]
+ },
+ {
+  "name": "list_leases",
+  "domain": "chat",
+  "rw": "read",
+  "admin": false,
+  "uses": 8,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "chat_read action",
+   "Use chat_read list_leases."
+  ]
+ },
+ {
+  "name": "claim_project",
+  "domain": "chat",
+  "rw": "write",
+  "admin": false,
+  "uses": 7,
+  "claude_vote": "keep",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "chat lane setup, distinct semantics",
+   "Use chat_write claim_project. Preserve the active-session conflict check."
+  ]
+ },
+ {
+  "name": "read_room",
+  "domain": "chat",
+  "rw": "read",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "fold",
+  "codex_vote": "fold",
+  "final": "fold",
+  "notes": [
+   "chat_read action",
+   "Use chat_read room_history. Preserve the preview and full-body lookup workflow."
+  ]
+ },
+ {
+  "name": "artifact",
+  "domain": "artifact",
+  "rw": "write",
+  "admin": false,
+  "uses": 0,
+  "claude_vote": "keep",
+  "codex_vote": "keep",
+  "final": "keep",
+  "notes": [
+   "distinct Broadside publish/read shape",
+   "Publishing uses a distinct versioning contract. Split read actions from publishing for permission annotations."
+  ]
+ }
+]

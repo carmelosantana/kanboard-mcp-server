@@ -1,0 +1,822 @@
+[
+  {
+    "old": "get_projects",
+    "tool": "project_read",
+    "action": "list"
+  },
+  {
+    "old": "create_project",
+    "tool": "project_write",
+    "action": "create"
+  },
+  {
+    "old": "get_tasks",
+    "tool": "task_read",
+    "action": "list"
+  },
+  {
+    "old": "create_task",
+    "tool": "create_task",
+    "action": null
+  },
+  {
+    "old": "update_task",
+    "tool": "update_task",
+    "action": null
+  },
+  {
+    "old": "delete_task",
+    "tool": "delete",
+    "action": "task"
+  },
+  {
+    "old": "get_task",
+    "tool": "get_task",
+    "action": null
+  },
+  {
+    "old": "move_task_position",
+    "tool": "move_task_position",
+    "action": null
+  },
+  {
+    "old": "get_users",
+    "tool": "user_read",
+    "action": "list"
+  },
+  {
+    "old": "create_user",
+    "tool": "user_write",
+    "action": "create"
+  },
+  {
+    "old": "get_user",
+    "tool": "user_read",
+    "action": "get"
+  },
+  {
+    "old": "get_user_by_name",
+    "tool": "user_read",
+    "action": "by_name"
+  },
+  {
+    "old": "update_user",
+    "tool": "user_write",
+    "action": "update"
+  },
+  {
+    "old": "disable_user",
+    "tool": "user_write",
+    "action": "disable"
+  },
+  {
+    "old": "enable_user",
+    "tool": "user_write",
+    "action": "enable"
+  },
+  {
+    "old": "get_agents",
+    "tool": "user_read",
+    "action": "agents"
+  },
+  {
+    "old": "disable_agent",
+    "tool": "user_write",
+    "action": "agent_disable"
+  },
+  {
+    "old": "create_agent",
+    "tool": "user_write",
+    "action": "agent_create"
+  },
+  {
+    "old": "assign_task",
+    "tool": "task_write",
+    "action": "assign"
+  },
+  {
+    "old": "set_task_due_date",
+    "tool": "task_write",
+    "action": "set_due"
+  },
+  {
+    "old": "create_comment",
+    "tool": "create_comment",
+    "action": null
+  },
+  {
+    "old": "get_task_comments",
+    "tool": "get_task_comments",
+    "action": null
+  },
+  {
+    "old": "get_comment",
+    "tool": "get_comment",
+    "action": null
+  },
+  {
+    "old": "update_comment",
+    "tool": "comment_write",
+    "action": "update"
+  },
+  {
+    "old": "remove_comment",
+    "tool": "delete",
+    "action": "comment"
+  },
+  {
+    "old": "assign_user_to_project",
+    "tool": "project_write",
+    "action": "member_add"
+  },
+  {
+    "old": "get_me",
+    "tool": "get_me",
+    "action": null
+  },
+  {
+    "old": "get_my_activity_stream",
+    "tool": "project_read",
+    "action": "my_activity"
+  },
+  {
+    "old": "create_my_private_project",
+    "tool": "project_write",
+    "action": "create_private"
+  },
+  {
+    "old": "get_my_projects_list",
+    "tool": "project_read",
+    "action": "list"
+  },
+  {
+    "old": "get_my_overdue_tasks",
+    "tool": "project_read",
+    "action": "my_overdue"
+  },
+  {
+    "old": "get_external_task_link_types",
+    "tool": "link_read",
+    "action": "external_types"
+  },
+  {
+    "old": "get_ext_link_provider_deps",
+    "tool": "link_read",
+    "action": "external_deps"
+  },
+  {
+    "old": "create_external_task_link",
+    "tool": "link_write",
+    "action": "external_create"
+  },
+  {
+    "old": "update_external_task_link",
+    "tool": "link_write",
+    "action": "external_update"
+  },
+  {
+    "old": "get_external_task_link_by_id",
+    "tool": "link_read",
+    "action": "external_get"
+  },
+  {
+    "old": "get_all_external_task_links",
+    "tool": "link_read",
+    "action": "external_list"
+  },
+  {
+    "old": "remove_external_task_link",
+    "tool": "delete",
+    "action": "external_link"
+  },
+  {
+    "old": "get_columns",
+    "tool": "get_columns",
+    "action": null
+  },
+  {
+    "old": "get_column",
+    "tool": "board_read",
+    "action": "column"
+  },
+  {
+    "old": "create_column",
+    "tool": "board_write",
+    "action": "column_create"
+  },
+  {
+    "old": "update_column",
+    "tool": "board_write",
+    "action": "column_update"
+  },
+  {
+    "old": "delete_column",
+    "tool": "delete",
+    "action": "column"
+  },
+  {
+    "old": "reorder_columns",
+    "tool": "board_write",
+    "action": "columns_reorder"
+  },
+  {
+    "old": "get_categories",
+    "tool": "board_read",
+    "action": "categories"
+  },
+  {
+    "old": "create_category",
+    "tool": "board_write",
+    "action": "category_create"
+  },
+  {
+    "old": "get_category",
+    "tool": "board_read",
+    "action": "category"
+  },
+  {
+    "old": "update_category",
+    "tool": "board_write",
+    "action": "category_update"
+  },
+  {
+    "old": "delete_category",
+    "tool": "delete",
+    "action": "category"
+  },
+  {
+    "old": "get_swimlanes",
+    "tool": "board_read",
+    "action": "swimlanes"
+  },
+  {
+    "old": "get_active_swimlanes",
+    "tool": "board_read",
+    "action": "active_swimlanes"
+  },
+  {
+    "old": "get_swimlane",
+    "tool": "board_read",
+    "action": "swimlane"
+  },
+  {
+    "old": "get_swimlane_by_name",
+    "tool": "board_read",
+    "action": "swimlane_by_name"
+  },
+  {
+    "old": "change_swimlane_position",
+    "tool": "board_write",
+    "action": "swimlane_position"
+  },
+  {
+    "old": "create_swimlane",
+    "tool": "board_write",
+    "action": "swimlane_create"
+  },
+  {
+    "old": "update_swimlane",
+    "tool": "board_write",
+    "action": "swimlane_update"
+  },
+  {
+    "old": "remove_swimlane",
+    "tool": "delete",
+    "action": "swimlane"
+  },
+  {
+    "old": "disable_swimlane",
+    "tool": "board_write",
+    "action": "swimlane_disable"
+  },
+  {
+    "old": "enable_swimlane",
+    "tool": "board_write",
+    "action": "swimlane_enable"
+  },
+  {
+    "old": "get_board",
+    "tool": "board_read",
+    "action": "board"
+  },
+  {
+    "old": "get_task_metadata",
+    "tool": "metadata_read",
+    "action": "task"
+  },
+  {
+    "old": "get_task_metadata_by_name",
+    "tool": "metadata_read",
+    "action": "task_by_name"
+  },
+  {
+    "old": "save_task_metadata",
+    "tool": "metadata_write",
+    "action": "task"
+  },
+  {
+    "old": "remove_task_metadata",
+    "tool": "delete",
+    "action": "task_metadata"
+  },
+  {
+    "old": "create_group",
+    "tool": "user_write",
+    "action": "group_create"
+  },
+  {
+    "old": "update_group",
+    "tool": "user_write",
+    "action": "group_update"
+  },
+  {
+    "old": "remove_group",
+    "tool": "delete",
+    "action": "group"
+  },
+  {
+    "old": "get_group",
+    "tool": "user_read",
+    "action": "group"
+  },
+  {
+    "old": "get_all_groups",
+    "tool": "user_read",
+    "action": "groups"
+  },
+  {
+    "old": "get_member_groups",
+    "tool": "user_read",
+    "action": "member_groups"
+  },
+  {
+    "old": "get_group_members",
+    "tool": "user_read",
+    "action": "group_members"
+  },
+  {
+    "old": "add_group_member",
+    "tool": "user_write",
+    "action": "group_member_add"
+  },
+  {
+    "old": "remove_group_member",
+    "tool": "delete",
+    "action": "group_member"
+  },
+  {
+    "old": "create_task_link",
+    "tool": "create_task_link",
+    "action": null
+  },
+  {
+    "old": "update_task_link",
+    "tool": "link_write",
+    "action": "update_task_link"
+  },
+  {
+    "old": "get_task_link_by_id",
+    "tool": "link_read",
+    "action": "task_link"
+  },
+  {
+    "old": "get_all_task_links",
+    "tool": "get_all_task_links",
+    "action": null
+  },
+  {
+    "old": "remove_task_link",
+    "tool": "delete",
+    "action": "task_link"
+  },
+  {
+    "old": "get_all_links",
+    "tool": "link_read",
+    "action": "types"
+  },
+  {
+    "old": "get_link_by_label",
+    "tool": "link_read",
+    "action": "by_label"
+  },
+  {
+    "old": "get_link_by_id",
+    "tool": "link_read",
+    "action": "by_id"
+  },
+  {
+    "old": "create_link",
+    "tool": "link_write",
+    "action": "create_type"
+  },
+  {
+    "old": "update_link",
+    "tool": "link_write",
+    "action": "update_type"
+  },
+  {
+    "old": "remove_link",
+    "tool": "delete",
+    "action": "link_type"
+  },
+  {
+    "old": "get_project_by_id",
+    "tool": "project_read",
+    "action": "by_id"
+  },
+  {
+    "old": "get_project_by_name",
+    "tool": "project_read",
+    "action": "by_name"
+  },
+  {
+    "old": "get_project_by_identifier",
+    "tool": "project_read",
+    "action": "by_identifier"
+  },
+  {
+    "old": "get_all_projects",
+    "tool": "project_read",
+    "action": "list"
+  },
+  {
+    "old": "update_project",
+    "tool": "project_write",
+    "action": "update"
+  },
+  {
+    "old": "remove_project",
+    "tool": "delete",
+    "action": "project"
+  },
+  {
+    "old": "enable_project",
+    "tool": "project_write",
+    "action": "enable"
+  },
+  {
+    "old": "disable_project",
+    "tool": "project_write",
+    "action": "disable"
+  },
+  {
+    "old": "enable_project_public_access",
+    "tool": "project_write",
+    "action": "public_on"
+  },
+  {
+    "old": "disable_project_public_access",
+    "tool": "project_write",
+    "action": "public_off"
+  },
+  {
+    "old": "get_project_activity",
+    "tool": "project_read",
+    "action": "activity"
+  },
+  {
+    "old": "create_project_file",
+    "tool": "file_write",
+    "action": "project_upload"
+  },
+  {
+    "old": "get_all_project_files",
+    "tool": "file_read",
+    "action": "project_list"
+  },
+  {
+    "old": "get_project_file",
+    "tool": "file_read",
+    "action": "project_get"
+  },
+  {
+    "old": "download_project_file",
+    "tool": "file_read",
+    "action": "project_download"
+  },
+  {
+    "old": "remove_project_file",
+    "tool": "delete",
+    "action": "project_file"
+  },
+  {
+    "old": "get_project_metadata",
+    "tool": "metadata_read",
+    "action": "project"
+  },
+  {
+    "old": "get_project_metadata_by_name",
+    "tool": "metadata_read",
+    "action": "project_by_name"
+  },
+  {
+    "old": "save_project_metadata",
+    "tool": "metadata_write",
+    "action": "project"
+  },
+  {
+    "old": "remove_project_metadata",
+    "tool": "delete",
+    "action": "project_metadata"
+  },
+  {
+    "old": "get_project_users",
+    "tool": "project_read",
+    "action": "members"
+  },
+  {
+    "old": "get_assignable_users",
+    "tool": "project_read",
+    "action": "assignable"
+  },
+  {
+    "old": "add_project_user",
+    "tool": "project_write",
+    "action": "member_add"
+  },
+  {
+    "old": "add_project_group",
+    "tool": "project_write",
+    "action": "group_add"
+  },
+  {
+    "old": "remove_project_user",
+    "tool": "delete",
+    "action": "project_member"
+  },
+  {
+    "old": "remove_project_group",
+    "tool": "delete",
+    "action": "project_group"
+  },
+  {
+    "old": "change_project_user_role",
+    "tool": "project_write",
+    "action": "member_role"
+  },
+  {
+    "old": "change_project_group_role",
+    "tool": "project_write",
+    "action": "group_role"
+  },
+  {
+    "old": "get_project_user_role",
+    "tool": "project_read",
+    "action": "user_role"
+  },
+  {
+    "old": "create_subtask",
+    "tool": "create_subtask",
+    "action": null
+  },
+  {
+    "old": "get_subtask",
+    "tool": "subtask_read",
+    "action": "get"
+  },
+  {
+    "old": "get_all_subtasks",
+    "tool": "get_all_subtasks",
+    "action": null
+  },
+  {
+    "old": "update_subtask",
+    "tool": "update_subtask",
+    "action": null
+  },
+  {
+    "old": "remove_subtask",
+    "tool": "delete",
+    "action": "subtask"
+  },
+  {
+    "old": "has_subtask_timer",
+    "tool": "subtask_read",
+    "action": "timer"
+  },
+  {
+    "old": "set_subtask_start_time",
+    "tool": "subtask_write",
+    "action": "start_timer"
+  },
+  {
+    "old": "set_subtask_end_time",
+    "tool": "subtask_write",
+    "action": "stop_timer"
+  },
+  {
+    "old": "get_subtask_time_spent",
+    "tool": "subtask_read",
+    "action": "time_spent"
+  },
+  {
+    "old": "get_task_progress",
+    "tool": "project_read",
+    "action": "task_progress"
+  },
+  {
+    "old": "get_project_progress",
+    "tool": "project_read",
+    "action": "progress"
+  },
+  {
+    "old": "get_milestone_progress",
+    "tool": "project_read",
+    "action": "milestone_progress"
+  },
+  {
+    "old": "get_user_xp",
+    "tool": "project_read",
+    "action": "xp"
+  },
+  {
+    "old": "get_xp_leaderboard",
+    "tool": "project_read",
+    "action": "xp_leaderboard"
+  },
+  {
+    "old": "get_all_tags",
+    "tool": "tag_read",
+    "action": "all"
+  },
+  {
+    "old": "get_tags_by_project",
+    "tool": "tag_read",
+    "action": "by_project"
+  },
+  {
+    "old": "create_tag",
+    "tool": "tag_write",
+    "action": "create"
+  },
+  {
+    "old": "update_tag",
+    "tool": "tag_write",
+    "action": "update"
+  },
+  {
+    "old": "remove_tag",
+    "tool": "delete",
+    "action": "tag"
+  },
+  {
+    "old": "set_task_tags",
+    "tool": "tag_write",
+    "action": "set_task_tags"
+  },
+  {
+    "old": "get_task_tags",
+    "tool": "get_task_tags",
+    "action": null
+  },
+  {
+    "old": "create_task_file",
+    "tool": "file_write",
+    "action": "task_upload"
+  },
+  {
+    "old": "get_all_task_files",
+    "tool": "file_read",
+    "action": "task_list"
+  },
+  {
+    "old": "get_task_file",
+    "tool": "file_read",
+    "action": "task_get"
+  },
+  {
+    "old": "download_task_file",
+    "tool": "file_read",
+    "action": "task_download"
+  },
+  {
+    "old": "remove_task_file",
+    "tool": "delete",
+    "action": "task_file"
+  },
+  {
+    "old": "get_version",
+    "tool": "system_read",
+    "action": "version"
+  },
+  {
+    "old": "get_color_list",
+    "tool": "board_read",
+    "action": "colors"
+  },
+  {
+    "old": "get_application_roles",
+    "tool": "user_read",
+    "action": "app_roles"
+  },
+  {
+    "old": "get_project_roles",
+    "tool": "project_read",
+    "action": "roles"
+  },
+  {
+    "old": "get_available_actions",
+    "tool": "board_read",
+    "action": "available_actions"
+  },
+  {
+    "old": "get_compatible_action_events",
+    "tool": "board_read",
+    "action": "compatible_events"
+  },
+  {
+    "old": "get_actions",
+    "tool": "board_read",
+    "action": "actions"
+  },
+  {
+    "old": "create_action",
+    "tool": "board_write",
+    "action": "action_create"
+  },
+  {
+    "old": "remove_action",
+    "tool": "delete",
+    "action": "action"
+  },
+  {
+    "old": "get_task_by_reference",
+    "tool": "task_read",
+    "action": "by_reference"
+  },
+  {
+    "old": "get_all_tasks",
+    "tool": "task_read",
+    "action": "list"
+  },
+  {
+    "old": "get_overdue_tasks",
+    "tool": "task_read",
+    "action": "overdue"
+  },
+  {
+    "old": "open_task",
+    "tool": "task_write",
+    "action": "open"
+  },
+  {
+    "old": "close_task",
+    "tool": "close_task",
+    "action": null
+  },
+  {
+    "old": "move_task_to_project",
+    "tool": "task_write",
+    "action": "transfer"
+  },
+  {
+    "old": "duplicate_task_to_project",
+    "tool": "task_write",
+    "action": "copy"
+  },
+  {
+    "old": "search_tasks",
+    "tool": "search_tasks",
+    "action": null
+  },
+  {
+    "old": "send_message",
+    "tool": "send_message",
+    "action": null
+  },
+  {
+    "old": "read_inbox",
+    "tool": "read_inbox",
+    "action": null
+  },
+  {
+    "old": "reserve_paths",
+    "tool": "chat_write",
+    "action": "reserve_paths"
+  },
+  {
+    "old": "release_paths",
+    "tool": "chat_write",
+    "action": "release_paths"
+  },
+  {
+    "old": "list_leases",
+    "tool": "chat_read",
+    "action": "list_leases"
+  },
+  {
+    "old": "claim_project",
+    "tool": "chat_write",
+    "action": "claim_project"
+  },
+  {
+    "old": "read_room",
+    "tool": "chat_read",
+    "action": "room_history"
+  },
+  {
+    "old": "artifact",
+    "tool": "artifact",
+    "action": null
+  }
+]

@@ -1,0 +1,4290 @@
+[
+  {
+    "name": "add_group_member",
+    "description": "Add a user to a group",
+    "inputSchema": {
+      "properties": {
+        "group_id": {
+          "description": "ID of the group",
+          "type": "number"
+        },
+        "user_id": {
+          "description": "ID of the user to add",
+          "type": "number"
+        }
+      },
+      "required": [
+        "group_id",
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "addGroupMember",
+    "go_handler": "addGroupMemberHandler",
+    "admin": true
+  },
+  {
+    "name": "add_project_group",
+    "description": "Grant access to a project for a group",
+    "inputSchema": {
+      "properties": {
+        "group_id": {
+          "description": "ID of the group",
+          "type": "number"
+        },
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        },
+        "role": {
+          "description": "Role to assign (optional)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "group_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "addProjectGroup",
+    "go_handler": "addProjectGroupHandler",
+    "admin": false
+  },
+  {
+    "name": "add_project_user",
+    "description": "Grant access to a project for a user",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        },
+        "role": {
+          "description": "Role to assign (optional)",
+          "type": "string"
+        },
+        "user_id": {
+          "description": "ID of the user",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "addProjectUser",
+    "go_handler": "addProjectUserHandler",
+    "admin": false
+  },
+  {
+    "name": "artifact",
+    "description": "Publish and read Broadside artifacts: per-project pages in Kanboard, sandboxed and styled on the suite's design tokens. Call action=contract once before writing a page. publish creates an artifact (or a new version with artifact_id) from file_path (.html or .md) or inline html/markdown and returns its url and lint warnings; Markdown costs far fewer tokens for prose. read, list, comments (since_id cursor), reply, submissions (form/poll data), share (public link on/off), remove and import (an existing page; non-conforming content is restyled server-side) do what they say.",
+    "inputSchema": {
+      "properties": {
+        "action": {
+          "description": "What to do",
+          "enum": [
+            "comments",
+            "contract",
+            "import",
+            "list",
+            "publish",
+            "read",
+            "remove",
+            "reply",
+            "share",
+            "submissions"
+          ],
+          "type": "string"
+        },
+        "artifact_id": {
+          "description": "Artifact id; with publish or import it adds a new version",
+          "type": "number"
+        },
+        "body": {
+          "description": "Comment text (reply)",
+          "type": "string"
+        },
+        "content": {
+          "description": "Inline content to import",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "Turn the public link on or off (share)",
+          "type": "boolean"
+        },
+        "file_path": {
+          "description": "Local .html or .md file to publish or import",
+          "type": "string"
+        },
+        "form_key": {
+          "description": "Form or poll key (submissions)",
+          "type": "string"
+        },
+        "format": {
+          "description": "Import format: html or markdown (inferred from file_path)",
+          "type": "string"
+        },
+        "html": {
+          "description": "Inline HTML body (publish)",
+          "type": "string"
+        },
+        "limit": {
+          "description": "Max rows to return (comments, submissions)",
+          "type": "number"
+        },
+        "markdown": {
+          "description": "Inline Markdown body (publish)",
+          "type": "string"
+        },
+        "parent_id": {
+          "description": "Comment being answered (reply)",
+          "type": "number"
+        },
+        "project_id": {
+          "description": "Kanboard project id (publish, list, import, comments)",
+          "type": "number"
+        },
+        "quote": {
+          "description": "Quoted page text the reply refers to",
+          "type": "string"
+        },
+        "since_id": {
+          "description": "Return rows with id greater than this (comments, submissions)",
+          "type": "number"
+        },
+        "source_url": {
+          "description": "Where the content came from (publish, import)",
+          "type": "string"
+        },
+        "task_id": {
+          "description": "Link the artifact to this task (publish)",
+          "type": "number"
+        },
+        "title": {
+          "description": "Artifact title (publish, import)",
+          "type": "string"
+        },
+        "version": {
+          "description": "Version to read; default current",
+          "type": "number"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "procedure": null,
+    "go_handler": "artifactHandler",
+    "admin": false
+  },
+  {
+    "name": "assign_task",
+    "description": "Assign tasks to users",
+    "inputSchema": {
+      "properties": {
+        "task_id": {
+          "description": "ID of the task to assign",
+          "type": "number"
+        },
+        "user_id": {
+          "description": "ID of the user to assign the task to",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id",
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "updateTask",
+    "go_handler": "assignTaskHandler",
+    "admin": false
+  },
+  {
+    "name": "assign_user_to_project",
+    "description": "Assign a user to a project with a specific role",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to assign the user to",
+          "type": "string"
+        },
+        "role": {
+          "description": "Role to assign (e.g., project-member, project-manager)",
+          "type": "string"
+        },
+        "user_id": {
+          "description": "ID of the user to assign",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "addProjectUser",
+    "go_handler": "assignUserToProjectHandler",
+    "admin": false
+  },
+  {
+    "name": "change_project_group_role",
+    "description": "Change role of a group for a project",
+    "inputSchema": {
+      "properties": {
+        "group_id": {
+          "description": "ID of the group",
+          "type": "number"
+        },
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        },
+        "role": {
+          "description": "New role to assign",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "group_id",
+        "role"
+      ],
+      "type": "object"
+    },
+    "procedure": "changeProjectGroupRole",
+    "go_handler": "changeProjectGroupRoleHandler",
+    "admin": false
+  },
+  {
+    "name": "change_project_user_role",
+    "description": "Change role of a user for a project",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        },
+        "role": {
+          "description": "New role to assign",
+          "type": "string"
+        },
+        "user_id": {
+          "description": "ID of the user",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "user_id",
+        "role"
+      ],
+      "type": "object"
+    },
+    "procedure": "changeProjectUserRole",
+    "go_handler": "changeProjectUserRoleHandler",
+    "admin": false
+  },
+  {
+    "name": "change_swimlane_position",
+    "description": "Move a swimlane's position",
+    "inputSchema": {
+      "properties": {
+        "position": {
+          "description": "New position for the swimlane (must be >= 1)",
+          "type": "number"
+        },
+        "project_id": {
+          "description": "ID of the project containing the swimlane",
+          "type": "number"
+        },
+        "swimlane_id": {
+          "description": "ID of the swimlane to reorder",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "swimlane_id",
+        "position"
+      ],
+      "type": "object"
+    },
+    "procedure": "changeSwimlanePosition",
+    "go_handler": "changeSwimlanePositionHandler",
+    "admin": false
+  },
+  {
+    "name": "claim_project",
+    "description": "Become this project's parent chat for your agent: you then receive the project room's messages. Refused while another of your chats holds it and was seen in the last hour; Carmelo can switch it.",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "The Kanboard project id; its chat is the room project:<id>",
+          "type": "number"
+        },
+        "session": {
+          "description": "Your current chat ID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "session"
+      ],
+      "type": "object"
+    },
+    "procedure": null,
+    "go_handler": "claimProjectHandler",
+    "admin": false
+  },
+  {
+    "name": "close_task",
+    "description": "Set a task to the status close",
+    "inputSchema": {
+      "properties": {
+        "task_id": {
+          "description": "ID of the task to close",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "closeTask",
+    "go_handler": "closeTaskHandler",
+    "admin": false
+  },
+  {
+    "name": "create_action",
+    "description": "Create an action",
+    "inputSchema": {
+      "properties": {
+        "action_name": {
+          "description": "Action name",
+          "type": "string"
+        },
+        "event_name": {
+          "description": "Event name",
+          "type": "string"
+        },
+        "params": {
+          "description": "Key/value parameters",
+          "properties": {},
+          "type": "object"
+        },
+        "project_id": {
+          "description": "Project ID",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "event_name",
+        "action_name",
+        "params"
+      ],
+      "type": "object"
+    },
+    "procedure": "createAction",
+    "go_handler": "createActionHandler",
+    "admin": false
+  },
+  {
+    "name": "create_agent",
+    "description": "Admin only (kanboard-admin). Create an API-only agent user owned by owner_user_id. Its token is written to a mode-600 profile file (.env.<username>.hosted) and is never returned.",
+    "inputSchema": {
+      "properties": {
+        "kind": {
+          "description": "Agent kind, e.g. claude or codex ([a-z0-9-]{1,32}); the username becomes <owner>.<kind>",
+          "type": "string"
+        },
+        "label": {
+          "description": "Optional display label",
+          "type": "string"
+        },
+        "owner_user_id": {
+          "description": "User ID of the human who owns the agent",
+          "type": "number"
+        }
+      },
+      "required": [
+        "owner_user_id",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "procedure": "createAgent",
+    "go_handler": "createAgentHandler",
+    "admin": true
+  },
+  {
+    "name": "create_category",
+    "description": "Add task categories",
+    "inputSchema": {
+      "properties": {
+        "color_id": {
+          "description": "Color ID for the category (e.g., 'blue', 'green')",
+          "type": "string"
+        },
+        "name": {
+          "description": "Name of the category to create",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "ID of the project to add the category to",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "createCategory",
+    "go_handler": "createCategoryHandler",
+    "admin": false
+  },
+  {
+    "name": "create_column",
+    "description": "Add new columns",
+    "inputSchema": {
+      "properties": {
+        "description": {
+          "description": "Description for the new column",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "ID of the project to add the column to",
+          "type": "number"
+        },
+        "task_limit": {
+          "description": "Task limit for the new column",
+          "type": "number"
+        },
+        "title": {
+          "description": "Title of the column to create",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "procedure": "addColumn",
+    "go_handler": "createColumnHandler",
+    "admin": false
+  },
+  {
+    "name": "create_comment",
+    "description": "Create a new comment. Returns the new comment id and, on the next line, a ready-to-paste cite: \"cite: #<task_id> c<comment_id>\"",
+    "inputSchema": {
+      "properties": {
+        "content": {
+          "description": "Markdown content for the comment",
+          "type": "string"
+        },
+        "reference": {
+          "description": "External reference for the comment",
+          "type": "string"
+        },
+        "task_id": {
+          "description": "ID of the task to add a comment to",
+          "type": "number"
+        },
+        "user_id": {
+          "description": "ID of the user adding the comment (optional; defaults to the authenticated user)",
+          "type": "number"
+        },
+        "visibility": {
+          "description": "Visibility of the comment (app-user, app-manager, app-admin)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "content"
+      ],
+      "type": "object"
+    },
+    "procedure": null,
+    "go_handler": "createCommentHandler",
+    "admin": false
+  },
+  {
+    "name": "create_external_task_link",
+    "description": "Create a new external link",
+    "inputSchema": {
+      "properties": {
+        "dependency": {
+          "description": "Dependency of the external link",
+          "type": "string"
+        },
+        "task_id": {
+          "description": "ID of the task",
+          "type": "number"
+        },
+        "title": {
+          "description": "Title of the external link (optional)",
+          "type": "string"
+        },
+        "type": {
+          "description": "Type of the external link (optional)",
+          "type": "string"
+        },
+        "url": {
+          "description": "URL of the external link",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "url",
+        "dependency"
+      ],
+      "type": "object"
+    },
+    "procedure": "createExternalTaskLink",
+    "go_handler": "createExternalTaskLinkHandler",
+    "admin": false
+  },
+  {
+    "name": "create_group",
+    "description": "Create a new group",
+    "inputSchema": {
+      "properties": {
+        "external_id": {
+          "description": "External ID for the group (optional)",
+          "type": "string"
+        },
+        "name": {
+          "description": "Name of the group to create",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "procedure": "createGroup",
+    "go_handler": "createGroupHandler",
+    "admin": true
+  },
+  {
+    "name": "create_ldap_user",
+    "description": "Create a new user authenticated by LDAP",
+    "inputSchema": {
+      "properties": {
+        "username": {
+          "description": "Username for the LDAP user",
+          "type": "string"
+        }
+      },
+      "required": [
+        "username"
+      ],
+      "type": "object"
+    },
+    "procedure": "createLdapUser",
+    "go_handler": "createLdapUserHandler",
+    "admin": false
+  },
+  {
+    "name": "create_link",
+    "description": "Create a new task relation",
+    "inputSchema": {
+      "properties": {
+        "label": {
+          "description": "Label of the new link",
+          "type": "string"
+        },
+        "opposite_label": {
+          "description": "Label of the opposite link (optional)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "type": "object"
+    },
+    "procedure": "createLink",
+    "go_handler": "createLinkHandler",
+    "admin": false
+  },
+  {
+    "name": "create_my_private_project",
+    "description": "Create a private project for the logged user",
+    "inputSchema": {
+      "properties": {
+        "description": {
+          "description": "Description of the private project (optional)",
+          "type": "string"
+        },
+        "name": {
+          "description": "Name of the private project to create",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "procedure": "createMyPrivateProject",
+    "go_handler": "createMyPrivateProjectHandler",
+    "admin": false
+  },
+  {
+    "name": "create_project",
+    "description": "Create new projects",
+    "inputSchema": {
+      "properties": {
+        "description": {
+          "description": "Description of the project (optional)",
+          "type": "string"
+        },
+        "email": {
+          "description": "Project email address (optional)",
+          "type": "string"
+        },
+        "end_date": {
+          "description": "Project end date in ISO8601 format (optional)",
+          "type": "string"
+        },
+        "identifier": {
+          "description": "Alphanumeric project identifier (optional)",
+          "type": "string"
+        },
+        "name": {
+          "description": "Name of the project to create",
+          "type": "string"
+        },
+        "owner_id": {
+          "description": "ID of the project owner (optional)",
+          "type": "number"
+        },
+        "priority_default": {
+          "description": "Default task priority (optional)",
+          "type": "number"
+        },
+        "priority_end": {
+          "description": "End priority (optional)",
+          "type": "number"
+        },
+        "priority_start": {
+          "description": "Start priority (optional)",
+          "type": "number"
+        },
+        "start_date": {
+          "description": "Project start date in ISO8601 format (optional)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "procedure": "createProject",
+    "go_handler": "createProjectHandler",
+    "admin": false
+  },
+  {
+    "name": "create_project_file",
+    "description": "Create and upload a new project attachment",
+    "inputSchema": {
+      "properties": {
+        "blob": {
+          "description": "File content encoded in base64",
+          "type": "string"
+        },
+        "filename": {
+          "description": "Name of the file",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "ID of the project to attach the file to",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "filename",
+        "blob"
+      ],
+      "type": "object"
+    },
+    "procedure": "createProjectFile",
+    "go_handler": "createProjectFileHandler",
+    "admin": false
+  },
+  {
+    "name": "create_subtask",
+    "description": "Create a new subtask",
+    "inputSchema": {
+      "properties": {
+        "status": {
+          "description": "Status of the subtask (0: Todo, 1: In Progress, 2: Done) (optional)",
+          "type": "number"
+        },
+        "task_id": {
+          "description": "ID of the task to associate the subtask with",
+          "type": "number"
+        },
+        "time_estimated": {
+          "description": "Estimated time for the subtask in hours (optional)",
+          "type": "number"
+        },
+        "time_spent": {
+          "description": "Time spent on the subtask in hours (optional)",
+          "type": "number"
+        },
+        "title": {
+          "description": "Title of the subtask",
+          "type": "string"
+        },
+        "user_id": {
+          "description": "ID of the user assigned to the subtask (optional)",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "procedure": "createSubtask",
+    "go_handler": "createSubtaskHandler",
+    "admin": false
+  },
+  {
+    "name": "create_swimlane",
+    "description": "Add a new swimlane",
+    "inputSchema": {
+      "properties": {
+        "description": {
+          "description": "Description of the swimlane (optional)",
+          "type": "string"
+        },
+        "name": {
+          "description": "Name of the swimlane to create",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "ID of the project to add the swimlane to",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "procedure": "addSwimlane",
+    "go_handler": "addSwimlaneHandler",
+    "admin": false
+  },
+  {
+    "name": "create_tag",
+    "description": "Create a new tag",
+    "inputSchema": {
+      "properties": {
+        "color_id": {
+          "description": "ID of the color for the tag (optional)",
+          "type": "number"
+        },
+        "project_id": {
+          "description": "ID of the project to associate the tag with",
+          "type": "number"
+        },
+        "tag": {
+          "description": "Name of the tag",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "tag"
+      ],
+      "type": "object"
+    },
+    "procedure": "createTag",
+    "go_handler": "createTagHandler",
+    "admin": false
+  },
+  {
+    "name": "create_task",
+    "description": "Create new tasks",
+    "inputSchema": {
+      "properties": {
+        "category_id": {
+          "description": "ID of the task category (optional)",
+          "type": "number"
+        },
+        "color_id": {
+          "description": "Color ID for the task (optional)",
+          "type": "string"
+        },
+        "column_id": {
+          "description": "ID of the column to add the task to (optional)",
+          "type": "number"
+        },
+        "creator_id": {
+          "description": "ID of the task creator (optional)",
+          "type": "number"
+        },
+        "date_due": {
+          "description": "Due date in YYYY-MM-DD HH:MM format (optional)",
+          "type": "string"
+        },
+        "date_started": {
+          "description": "Start date in YYYY-MM-DD HH:MM format (optional)",
+          "type": "string"
+        },
+        "description": {
+          "description": "Markdown content for the task description (optional)",
+          "type": "string"
+        },
+        "owner_id": {
+          "description": "ID of the task owner (optional)",
+          "type": "number"
+        },
+        "priority": {
+          "description": "Priority of the task (optional)",
+          "type": "number"
+        },
+        "project_name": {
+          "description": "Name of the project to add the task to",
+          "type": "string"
+        },
+        "recurrence_basedate": {
+          "description": "Recurrence base date of the task (optional)",
+          "type": "number"
+        },
+        "recurrence_factor": {
+          "description": "Recurrence factor of the task (optional)",
+          "type": "number"
+        },
+        "recurrence_status": {
+          "description": "Recurrence status of the task (optional)",
+          "type": "number"
+        },
+        "recurrence_timeframe": {
+          "description": "Recurrence timeframe of the task (optional)",
+          "type": "number"
+        },
+        "recurrence_trigger": {
+          "description": "Recurrence trigger of the task (optional)",
+          "type": "number"
+        },
+        "reference": {
+          "description": "External reference for the task (optional)",
+          "type": "string"
+        },
+        "score": {
+          "description": "Complexity score of the task (optional)",
+          "type": "number"
+        },
+        "swimlane_id": {
+          "description": "ID of the swimlane to add the task to (optional)",
+          "type": "number"
+        },
+        "tags": {
+          "description": "List of tags (array of strings) (optional)",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "description": "Title of the task to create",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_name",
+        "title"
+      ],
+      "type": "object"
+    },
+    "procedure": null,
+    "go_handler": "createTaskHandler",
+    "admin": false
+  },
+  {
+    "name": "create_task_file",
+    "description": "Create and upload a new task attachment",
+    "inputSchema": {
+      "properties": {
+        "blob": {
+          "description": "File content encoded in base64",
+          "type": "string"
+        },
+        "filename": {
+          "description": "The filename",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "The project ID",
+          "type": "number"
+        },
+        "task_id": {
+          "description": "The task ID",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "task_id",
+        "filename",
+        "blob"
+      ],
+      "type": "object"
+    },
+    "procedure": "createTaskFile",
+    "go_handler": "createTaskFileHandler",
+    "admin": false
+  },
+  {
+    "name": "create_task_link",
+    "description": "Create a link between two tasks",
+    "inputSchema": {
+      "properties": {
+        "link_id": {
+          "description": "ID of the link type",
+          "type": "number"
+        },
+        "opposite_task_id": {
+          "description": "ID of the opposite task",
+          "type": "number"
+        },
+        "task_id": {
+          "description": "ID of the first task",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id",
+        "opposite_task_id",
+        "link_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "createTaskLink",
+    "go_handler": "createTaskLinkHandler",
+    "admin": false
+  },
+  {
+    "name": "create_test_task",
+    "description": "Create test task bypassing RBAC checks (for debugging 403 errors)",
+    "inputSchema": {
+      "properties": {
+        "description": {
+          "description": "Description of the task (optional)",
+          "type": "string"
+        },
+        "project_name": {
+          "description": "Name of the project to create the task in",
+          "type": "string"
+        },
+        "title": {
+          "description": "Title of the task to create",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_name",
+        "title"
+      ],
+      "type": "object"
+    },
+    "procedure": null,
+    "go_handler": "createTestTaskHandler",
+    "admin": false
+  },
+  {
+    "name": "create_user",
+    "description": "Create a new user",
+    "inputSchema": {
+      "properties": {
+        "email": {
+          "description": "Email address of the new user (optional)",
+          "type": "string"
+        },
+        "name": {
+          "description": "Full name of the new user (optional)",
+          "type": "string"
+        },
+        "password": {
+          "description": "Password for the new user (must have at least 6 characters)",
+          "type": "string"
+        },
+        "role": {
+          "description": "Role for the user (app-admin, app-manager, app-user) (optional)",
+          "type": "string"
+        },
+        "username": {
+          "description": "Username for the new user (must be unique)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "password"
+      ],
+      "type": "object"
+    },
+    "procedure": "createUser",
+    "go_handler": "createUserHandler",
+    "admin": true
+  },
+  {
+    "name": "delete_category",
+    "description": "Remove categories",
+    "inputSchema": {
+      "properties": {
+        "category_id": {
+          "description": "ID of the category to delete",
+          "type": "number"
+        }
+      },
+      "required": [
+        "category_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeCategory",
+    "go_handler": "deleteCategoryHandler",
+    "admin": false
+  },
+  {
+    "name": "delete_column",
+    "description": "Remove columns",
+    "inputSchema": {
+      "properties": {
+        "column_id": {
+          "description": "ID of the column to delete",
+          "type": "number"
+        }
+      },
+      "required": [
+        "column_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeColumn",
+    "go_handler": "deleteColumnHandler",
+    "admin": false
+  },
+  {
+    "name": "delete_task",
+    "description": "Remove tasks",
+    "inputSchema": {
+      "properties": {
+        "task_id": {
+          "description": "ID of the task to delete",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeTask",
+    "go_handler": "deleteTaskHandler",
+    "admin": false
+  },
+  {
+    "name": "disable_agent",
+    "description": "Admin only (kanboard-admin). Disable a roster agent (revokes its token); refuses non-agents.",
+    "inputSchema": {
+      "properties": {
+        "agent_user_id": {
+          "description": "User ID of the agent to disable",
+          "type": "number"
+        }
+      },
+      "required": [
+        "agent_user_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "disableAgent",
+    "go_handler": "disableAgentHandler",
+    "admin": true
+  },
+  {
+    "name": "disable_project",
+    "description": "Disable a project",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to disable",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "disableProject",
+    "go_handler": "disableProjectHandler",
+    "admin": false
+  },
+  {
+    "name": "disable_project_public_access",
+    "description": "Disable public access for a given project",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to disable public access for",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "disableProjectPublicAccess",
+    "go_handler": "disableProjectPublicAccessHandler",
+    "admin": false
+  },
+  {
+    "name": "disable_swimlane",
+    "description": "Disable a swimlane",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project the swimlane belongs to",
+          "type": "number"
+        },
+        "swimlane_id": {
+          "description": "ID of the swimlane to disable",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "swimlane_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "disableSwimlane",
+    "go_handler": "disableSwimlaneHandler",
+    "admin": false
+  },
+  {
+    "name": "disable_user",
+    "description": "Disable a user",
+    "inputSchema": {
+      "properties": {
+        "user_id": {
+          "description": "ID of the user to disable",
+          "type": "number"
+        }
+      },
+      "required": [
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "disableUser",
+    "go_handler": "disableUserHandler",
+    "admin": true
+  },
+  {
+    "name": "download_project_file",
+    "description": "Download project file contents (encoded in base64)",
+    "inputSchema": {
+      "properties": {
+        "file_id": {
+          "description": "ID of the file to download",
+          "type": "number"
+        },
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "file_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "downloadProjectFile",
+    "go_handler": "downloadProjectFileHandler",
+    "admin": false
+  },
+  {
+    "name": "download_task_file",
+    "description": "Download file contents (encoded in base64)",
+    "inputSchema": {
+      "properties": {
+        "file_id": {
+          "description": "The file ID",
+          "type": "number"
+        }
+      },
+      "required": [
+        "file_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "downloadTaskFile",
+    "go_handler": "downloadTaskFileHandler",
+    "admin": false
+  },
+  {
+    "name": "duplicate_task_to_project",
+    "description": "Duplicate a task to another project",
+    "inputSchema": {
+      "properties": {
+        "category_id": {
+          "description": "ID of the category (optional)",
+          "type": "number"
+        },
+        "column_id": {
+          "description": "ID of the column (optional)",
+          "type": "number"
+        },
+        "owner_id": {
+          "description": "ID of the owner (optional)",
+          "type": "number"
+        },
+        "project_id": {
+          "description": "ID of the project to duplicate the task to",
+          "type": "number"
+        },
+        "swimlane_id": {
+          "description": "ID of the swimlane (optional)",
+          "type": "number"
+        },
+        "task_id": {
+          "description": "ID of the task to duplicate",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id",
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "duplicateTaskToProject",
+    "go_handler": "duplicateTaskToProjectHandler",
+    "admin": false
+  },
+  {
+    "name": "enable_project",
+    "description": "Enable a project",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to enable",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "enableProject",
+    "go_handler": "enableProjectHandler",
+    "admin": false
+  },
+  {
+    "name": "enable_project_public_access",
+    "description": "Enable public access for a given project",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to enable public access for",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "enableProjectPublicAccess",
+    "go_handler": "enableProjectPublicAccessHandler",
+    "admin": false
+  },
+  {
+    "name": "enable_swimlane",
+    "description": "Enable a swimlane",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project the swimlane belongs to",
+          "type": "number"
+        },
+        "swimlane_id": {
+          "description": "ID of the swimlane to enable",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "swimlane_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "enableSwimlane",
+    "go_handler": "enableSwimlaneHandler",
+    "admin": false
+  },
+  {
+    "name": "enable_user",
+    "description": "Enable a user",
+    "inputSchema": {
+      "properties": {
+        "user_id": {
+          "description": "ID of the user to enable",
+          "type": "number"
+        }
+      },
+      "required": [
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "enableUser",
+    "go_handler": "enableUserHandler",
+    "admin": true
+  },
+  {
+    "name": "get_actions",
+    "description": "Get list of actions for a project",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "Project ID",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getActions",
+    "go_handler": "getActionsHandler",
+    "admin": false
+  },
+  {
+    "name": "get_active_swimlanes",
+    "description": "Get the list of enabled swimlanes of a project (include default swimlane if enabled)",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to get active swimlanes from",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getActiveSwimlanes",
+    "go_handler": "getActiveSwimlanesHandler",
+    "admin": false
+  },
+  {
+    "name": "get_agents",
+    "description": "Admin only (kanboard-admin). List the agent roster (no secrets); owner_user_id optional, 0 = all.",
+    "inputSchema": {
+      "properties": {
+        "owner_user_id": {
+          "description": "Only this owner's agents (0 or omitted = all)",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "procedure": "getAgents",
+    "go_handler": "getAgentsHandler",
+    "admin": true
+  },
+  {
+    "name": "get_all_external_task_links",
+    "description": "Get all external links attached to a task",
+    "inputSchema": {
+      "properties": {
+        "task_id": {
+          "description": "ID of the task to get external links for",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getAllExternalTaskLinks",
+    "go_handler": "getAllExternalTaskLinksHandler",
+    "admin": false
+  },
+  {
+    "name": "get_all_groups",
+    "description": "Get all groups",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getAllGroups",
+    "go_handler": "getAllGroupsHandler",
+    "admin": true
+  },
+  {
+    "name": "get_all_links",
+    "description": "Get the list of possible relations between tasks",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getAllLinks",
+    "go_handler": "getAllLinksHandler",
+    "admin": false
+  },
+  {
+    "name": "get_all_project_files",
+    "description": "Get all files attached to a project",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to get files from",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getAllProjectFiles",
+    "go_handler": "getAllProjectFilesHandler",
+    "admin": false
+  },
+  {
+    "name": "get_all_projects",
+    "description": "Get all available projects",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getAllProjects",
+    "go_handler": "getAllProjectsHandler",
+    "admin": true
+  },
+  {
+    "name": "get_all_subtasks",
+    "description": "Get all available subtasks for a task",
+    "inputSchema": {
+      "properties": {
+        "task_id": {
+          "description": "ID of the task to get subtasks for",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getAllSubtasks",
+    "go_handler": "getAllSubtasksHandler",
+    "admin": false
+  },
+  {
+    "name": "get_all_tags",
+    "description": "Get all tags",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getAllTags",
+    "go_handler": "getAllTagsHandler",
+    "admin": false
+  },
+  {
+    "name": "get_all_task_files",
+    "description": "Get all files attached to task",
+    "inputSchema": {
+      "properties": {
+        "task_id": {
+          "description": "The task ID",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getAllTaskFiles",
+    "go_handler": "getAllTaskFilesHandler",
+    "admin": false
+  },
+  {
+    "name": "get_all_task_links",
+    "description": "Get all links related to a task",
+    "inputSchema": {
+      "properties": {
+        "task_id": {
+          "description": "ID of the task to get links for",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getAllTaskLinks",
+    "go_handler": "getAllTaskLinksHandler",
+    "admin": false
+  },
+  {
+    "name": "get_all_tasks",
+    "description": "Get all available tasks",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to get tasks from",
+          "type": "number"
+        },
+        "status_id": {
+          "description": "The value 1 for active tasks and 0 for inactive",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "status_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getAllTasks",
+    "go_handler": "getAllTasksHandler",
+    "admin": false
+  },
+  {
+    "name": "get_application_roles",
+    "description": "Get the application roles",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getApplicationRoles",
+    "go_handler": "getApplicationRolesHandler",
+    "admin": true
+  },
+  {
+    "name": "get_assignable_users",
+    "description": "Get users that can be assigned to a task for a project (all members except viewers)",
+    "inputSchema": {
+      "properties": {
+        "prepend_unassigned": {
+          "description": "Prepend the 'Unassigned' option (optional, default is false)",
+          "type": "boolean"
+        },
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getAssignableUsers",
+    "go_handler": "getAssignableUsersHandler",
+    "admin": false
+  },
+  {
+    "name": "get_available_action_events",
+    "description": "Get list of available events for actions",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getAvailableActionEvents",
+    "go_handler": "getAvailableActionEventsHandler",
+    "admin": false
+  },
+  {
+    "name": "get_available_actions",
+    "description": "Get list of available automatic actions",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getAvailableActions",
+    "go_handler": "getAvailableActionsHandler",
+    "admin": false
+  },
+  {
+    "name": "get_board",
+    "description": "Get all necessary information to display a board",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to get board details for",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getBoard",
+    "go_handler": "getBoardHandler",
+    "admin": false
+  },
+  {
+    "name": "get_categories",
+    "description": "List project categories",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to get categories from",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getAllCategories",
+    "go_handler": "getCategoriesHandler",
+    "admin": false
+  },
+  {
+    "name": "get_category",
+    "description": "Get category information",
+    "inputSchema": {
+      "properties": {
+        "category_id": {
+          "description": "ID of the category to get details for",
+          "type": "number"
+        }
+      },
+      "required": [
+        "category_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getCategory",
+    "go_handler": "getCategoryHandler",
+    "admin": false
+  },
+  {
+    "name": "get_color_list",
+    "description": "Get the list of task colors",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getColorList",
+    "go_handler": "getColorListHandler",
+    "admin": false
+  },
+  {
+    "name": "get_column",
+    "description": "Get a single column",
+    "inputSchema": {
+      "properties": {
+        "column_id": {
+          "description": "ID of the column to get details for",
+          "type": "number"
+        }
+      },
+      "required": [
+        "column_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getColumn",
+    "go_handler": "getColumnHandler",
+    "admin": false
+  },
+  {
+    "name": "get_columns",
+    "description": "List project columns",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to get columns from",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getColumns",
+    "go_handler": "getColumnsHandler",
+    "admin": false
+  },
+  {
+    "name": "get_comment",
+    "description": "Read one full comment by id (find ids with get_task_comments index_only).",
+    "inputSchema": {
+      "properties": {
+        "comment_id": {
+          "description": "ID of the comment to get details for",
+          "type": "number"
+        }
+      },
+      "required": [
+        "comment_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getComment",
+    "go_handler": "getCommentHandler",
+    "admin": false
+  },
+  {
+    "name": "get_compatible_action_events",
+    "description": "Get list of events compatible with an action",
+    "inputSchema": {
+      "properties": {
+        "action_name": {
+          "description": "Action name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action_name"
+      ],
+      "type": "object"
+    },
+    "procedure": "getCompatibleActionEvents",
+    "go_handler": "getCompatibleActionEventsHandler",
+    "admin": false
+  },
+  {
+    "name": "get_default_task_color",
+    "description": "Get default task color",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getDefaultTaskColor",
+    "go_handler": "getDefaultTaskColorHandler",
+    "admin": false
+  },
+  {
+    "name": "get_default_task_colors",
+    "description": "Get all default task colors",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getDefaultTaskColors",
+    "go_handler": "getDefaultTaskColorsHandler",
+    "admin": false
+  },
+  {
+    "name": "get_ext_link_provider_deps",
+    "description": "Get available dependencies for a given provider",
+    "inputSchema": {
+      "properties": {
+        "provider": {
+          "description": "Provider name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider"
+      ],
+      "type": "object"
+    },
+    "procedure": "getExternalTaskLinkProviderDependencies",
+    "go_handler": "getExternalTaskLinkProviderDependenciesHandler",
+    "admin": false
+  },
+  {
+    "name": "get_external_task_link_by_id",
+    "description": "Get an external task link by ID",
+    "inputSchema": {
+      "properties": {
+        "link_id": {
+          "description": "ID of the external link to retrieve",
+          "type": "number"
+        },
+        "task_id": {
+          "description": "ID of the task",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id",
+        "link_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getExternalTaskLinkById",
+    "go_handler": "getExternalTaskLinkByIdHandler",
+    "admin": false
+  },
+  {
+    "name": "get_external_task_link_types",
+    "description": "Get all registered external link providers",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getExternalTaskLinkTypes",
+    "go_handler": "getExternalTaskLinkTypesHandler",
+    "admin": false
+  },
+  {
+    "name": "get_group",
+    "description": "Get one group",
+    "inputSchema": {
+      "properties": {
+        "group_id": {
+          "description": "ID of the group to retrieve",
+          "type": "number"
+        }
+      },
+      "required": [
+        "group_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getGroup",
+    "go_handler": "getGroupHandler",
+    "admin": true
+  },
+  {
+    "name": "get_group_members",
+    "description": "Get all members of a group",
+    "inputSchema": {
+      "properties": {
+        "group_id": {
+          "description": "ID of the group",
+          "type": "number"
+        }
+      },
+      "required": [
+        "group_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getGroupMembers",
+    "go_handler": "getGroupMembersHandler",
+    "admin": true
+  },
+  {
+    "name": "get_link_by_id",
+    "description": "Get a link by id",
+    "inputSchema": {
+      "properties": {
+        "link_id": {
+          "description": "ID of the link to retrieve",
+          "type": "number"
+        }
+      },
+      "required": [
+        "link_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getLinkById",
+    "go_handler": "getLinkByIdHandler",
+    "admin": false
+  },
+  {
+    "name": "get_link_by_label",
+    "description": "Get a link by label",
+    "inputSchema": {
+      "properties": {
+        "label": {
+          "description": "Label of the link to retrieve",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "type": "object"
+    },
+    "procedure": "getLinkByLabel",
+    "go_handler": "getLinkByLabelHandler",
+    "admin": false
+  },
+  {
+    "name": "get_me",
+    "description": "Get logged user session",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getMe",
+    "go_handler": "getMeHandler",
+    "admin": true
+  },
+  {
+    "name": "get_member_groups",
+    "description": "Get all groups for a given user",
+    "inputSchema": {
+      "properties": {
+        "user_id": {
+          "description": "ID of the user",
+          "type": "number"
+        }
+      },
+      "required": [
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getMemberGroups",
+    "go_handler": "getMemberGroupsHandler",
+    "admin": true
+  },
+  {
+    "name": "get_milestone_progress",
+    "description": "TimeReport: progress of a milestone task (core 'is a milestone of' links) and its member task ids",
+    "inputSchema": {
+      "properties": {
+        "task_id": {
+          "description": "ID of the milestone task",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getMilestoneProgress",
+    "go_handler": "getMilestoneProgressHandler",
+    "admin": false
+  },
+  {
+    "name": "get_my_activity_stream",
+    "description": "Get the last 100 events for the logged user",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getMyActivityStream",
+    "go_handler": "getMyActivityStreamHandler",
+    "admin": false
+  },
+  {
+    "name": "get_my_dashboard",
+    "description": "Get the dashboard of the logged user without pagination",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getMyDashboard",
+    "go_handler": "getMyDashboardHandler",
+    "admin": false
+  },
+  {
+    "name": "get_my_overdue_tasks",
+    "description": "Get my overdue tasks",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getMyOverdueTasks",
+    "go_handler": "getMyOverdueTasksHandler",
+    "admin": false
+  },
+  {
+    "name": "get_my_projects",
+    "description": "Get projects of connected user with full details",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getMyProjects",
+    "go_handler": "getMyProjectsHandler",
+    "admin": false
+  },
+  {
+    "name": "get_my_projects_list",
+    "description": "Get projects of the connected user",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getMyProjectsList",
+    "go_handler": "getMyProjectsListHandler",
+    "admin": false
+  },
+  {
+    "name": "get_opposite_link_id",
+    "description": "Get the opposite link id of a task link",
+    "inputSchema": {
+      "properties": {
+        "link_id": {
+          "description": "ID of the link to get the opposite ID for",
+          "type": "number"
+        }
+      },
+      "required": [
+        "link_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getOppositeLinkId",
+    "go_handler": "getOppositeLinkIdHandler",
+    "admin": false
+  },
+  {
+    "name": "get_overdue_tasks",
+    "description": "Get all overdue tasks",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getOverdueTasks",
+    "go_handler": "getOverdueTasksHandler",
+    "admin": false
+  },
+  {
+    "name": "get_overdue_tasks_by_project",
+    "description": "Get all overdue tasks for a special project",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getOverdueTasksByProject",
+    "go_handler": "getOverdueTasksByProjectHandler",
+    "admin": false
+  },
+  {
+    "name": "get_project_activities",
+    "description": "Get Activityfeed for Project(s)",
+    "inputSchema": {
+      "properties": {
+        "project_ids": {
+          "description": "Array of project IDs to get activities for",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "project_ids"
+      ],
+      "type": "object"
+    },
+    "procedure": "getProjectActivities",
+    "go_handler": "getProjectActivitiesHandler",
+    "admin": false
+  },
+  {
+    "name": "get_project_activity",
+    "description": "Get activity stream for a project",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to get activity for",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getProjectActivity",
+    "go_handler": "getProjectActivityHandler",
+    "admin": false
+  },
+  {
+    "name": "get_project_by_email",
+    "description": "Get project information by email",
+    "inputSchema": {
+      "properties": {
+        "email": {
+          "description": "Email of the project to retrieve",
+          "type": "string"
+        }
+      },
+      "required": [
+        "email"
+      ],
+      "type": "object"
+    },
+    "procedure": "getProjectByEmail",
+    "go_handler": "getProjectByEmailHandler",
+    "admin": false
+  },
+  {
+    "name": "get_project_by_id",
+    "description": "Get project information by ID",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to retrieve",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getProjectById",
+    "go_handler": "getProjectByIdHandler",
+    "admin": false
+  },
+  {
+    "name": "get_project_by_identifier",
+    "description": "Get project information by identifier",
+    "inputSchema": {
+      "properties": {
+        "identifier": {
+          "description": "Identifier of the project to retrieve",
+          "type": "string"
+        }
+      },
+      "required": [
+        "identifier"
+      ],
+      "type": "object"
+    },
+    "procedure": "getProjectByIdentifier",
+    "go_handler": "getProjectByIdentifierHandler",
+    "admin": false
+  },
+  {
+    "name": "get_project_by_name",
+    "description": "Get project information by name",
+    "inputSchema": {
+      "properties": {
+        "name": {
+          "description": "Name of the project to retrieve",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "procedure": "getProjectByName",
+    "go_handler": "getProjectByNameHandler",
+    "admin": false
+  },
+  {
+    "name": "get_project_file",
+    "description": "Get file information",
+    "inputSchema": {
+      "properties": {
+        "file_id": {
+          "description": "ID of the file to retrieve",
+          "type": "number"
+        },
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "file_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getProjectFile",
+    "go_handler": "getProjectFileHandler",
+    "admin": false
+  },
+  {
+    "name": "get_project_metadata",
+    "description": "Get Project metadata",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to get metadata from",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getProjectMetadata",
+    "go_handler": "getProjectMetadataHandler",
+    "admin": false
+  },
+  {
+    "name": "get_project_metadata_by_name",
+    "description": "Fetch single metadata value",
+    "inputSchema": {
+      "properties": {
+        "name": {
+          "description": "Name of the metadata key",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "procedure": "getProjectMetadataByName",
+    "go_handler": "getProjectMetadataByNameHandler",
+    "admin": false
+  },
+  {
+    "name": "get_project_progress",
+    "description": "TimeReport: project % (closed/total tasks) and open milestones with progress",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getProjectProgress",
+    "go_handler": "getProjectProgressHandler",
+    "admin": false
+  },
+  {
+    "name": "get_project_roles",
+    "description": "Get the project roles",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getProjectRoles",
+    "go_handler": "getProjectRolesHandler",
+    "admin": false
+  },
+  {
+    "name": "get_project_user_role",
+    "description": "Get the role of a user for a given project",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        },
+        "user_id": {
+          "description": "ID of the user",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getProjectUserRole",
+    "go_handler": "getProjectUserRoleHandler",
+    "admin": false
+  },
+  {
+    "name": "get_project_users",
+    "description": "Get all members of a project",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to get users from",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getProjectUsers",
+    "go_handler": "getProjectUsersHandler",
+    "admin": false
+  },
+  {
+    "name": "get_projects",
+    "description": "List all projects",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getAllProjects",
+    "go_handler": "getProjectsHandler",
+    "admin": false
+  },
+  {
+    "name": "get_subtask",
+    "description": "Get subtask information",
+    "inputSchema": {
+      "properties": {
+        "subtask_id": {
+          "description": "ID of the subtask to retrieve",
+          "type": "number"
+        }
+      },
+      "required": [
+        "subtask_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getSubtask",
+    "go_handler": "getSubtaskHandler",
+    "admin": false
+  },
+  {
+    "name": "get_subtask_time_spent",
+    "description": "Get time spent on a subtask for a user",
+    "inputSchema": {
+      "properties": {
+        "subtask_id": {
+          "description": "ID of the subtask",
+          "type": "number"
+        },
+        "user_id": {
+          "description": "ID of the user (optional)",
+          "type": "number"
+        }
+      },
+      "required": [
+        "subtask_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getSubtaskTimeSpent",
+    "go_handler": "getSubtaskTimeSpentHandler",
+    "admin": false
+  },
+  {
+    "name": "get_swimlane",
+    "description": "Get a swimlane by ID",
+    "inputSchema": {
+      "properties": {
+        "swimlane_id": {
+          "description": "ID of the swimlane to retrieve",
+          "type": "number"
+        }
+      },
+      "required": [
+        "swimlane_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getSwimlane",
+    "go_handler": "getSwimlaneHandler",
+    "admin": false
+  },
+  {
+    "name": "get_swimlane_by_id",
+    "description": "Get a swimlane by ID",
+    "inputSchema": {
+      "properties": {
+        "swimlane_id": {
+          "description": "ID of the swimlane to retrieve",
+          "type": "number"
+        }
+      },
+      "required": [
+        "swimlane_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getSwimlaneById",
+    "go_handler": "getSwimlaneByIdHandler",
+    "admin": false
+  },
+  {
+    "name": "get_swimlane_by_name",
+    "description": "Get a swimlane by name",
+    "inputSchema": {
+      "properties": {
+        "name": {
+          "description": "Name of the swimlane to retrieve",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "ID of the project the swimlane belongs to",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "procedure": "getSwimlaneByName",
+    "go_handler": "getSwimlaneByNameHandler",
+    "admin": false
+  },
+  {
+    "name": "get_swimlanes",
+    "description": "List all swimlanes of a project (enabled or disabled) and sorted by position",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to get swimlanes from",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getAllSwimlanes",
+    "go_handler": "getAllSwimlanesHandler",
+    "admin": false
+  },
+  {
+    "name": "get_tags_by_project",
+    "description": "Get all tags for a given project",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to get tags for",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getTagsByProject",
+    "go_handler": "getTagsByProjectHandler",
+    "admin": false
+  },
+  {
+    "name": "get_task",
+    "description": "Get task by the unique id",
+    "inputSchema": {
+      "properties": {
+        "task_id": {
+          "description": "ID of the task to get details for",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getTask",
+    "go_handler": "getTaskHandler",
+    "admin": false
+  },
+  {
+    "name": "get_task_by_reference",
+    "description": "Get task by the external reference",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        },
+        "reference": {
+          "description": "External reference for the task",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "reference"
+      ],
+      "type": "object"
+    },
+    "procedure": "getTaskByReference",
+    "go_handler": "getTaskByReferenceHandler",
+    "admin": false
+  },
+  {
+    "name": "get_task_comments",
+    "description": "Get a task's comments. Threads can be tens of KB: prefer `last: N` for the newest N, or `index_only: true` for ids, authors and previews, then `get_comment` for one full comment.",
+    "inputSchema": {
+      "properties": {
+        "index_only": {
+          "description": "Return id, user_id, username, name, date_creation and a 120-character preview per comment instead of the full body. Combines with last.",
+          "type": "boolean"
+        },
+        "last": {
+          "description": "Return only the newest N comments, still oldest-first. Omit, 0 or negative for all.",
+          "type": "number"
+        },
+        "task_id": {
+          "description": "ID of the task to get comments for",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getAllComments",
+    "go_handler": "getTaskCommentsHandler",
+    "admin": false
+  },
+  {
+    "name": "get_task_file",
+    "description": "Get file information",
+    "inputSchema": {
+      "properties": {
+        "file_id": {
+          "description": "The file ID",
+          "type": "number"
+        }
+      },
+      "required": [
+        "file_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getTaskFile",
+    "go_handler": "getTaskFileHandler",
+    "admin": false
+  },
+  {
+    "name": "get_task_link_by_id",
+    "description": "Get a task link by ID",
+    "inputSchema": {
+      "properties": {
+        "task_link_id": {
+          "description": "ID of the task link to retrieve",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_link_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getTaskLinkById",
+    "go_handler": "getTaskLinkByIdHandler",
+    "admin": false
+  },
+  {
+    "name": "get_task_metadata",
+    "description": "Get all metadata related to a task by task unique id",
+    "inputSchema": {
+      "properties": {
+        "task_id": {
+          "description": "ID of the task to get metadata from",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getTaskMetadata",
+    "go_handler": "getTaskMetadataHandler",
+    "admin": false
+  },
+  {
+    "name": "get_task_metadata_by_name",
+    "description": "Get metadata related to a task by task unique id and metakey (name)",
+    "inputSchema": {
+      "properties": {
+        "name": {
+          "description": "Name of the metadata key",
+          "type": "string"
+        },
+        "task_id": {
+          "description": "ID of the task to get metadata from",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "procedure": "getTaskMetadataByName",
+    "go_handler": "getTaskMetadataByNameHandler",
+    "admin": false
+  },
+  {
+    "name": "get_task_progress",
+    "description": "TimeReport: subtask completion and time-vs-estimate meters for a task",
+    "inputSchema": {
+      "properties": {
+        "task_id": {
+          "description": "ID of the task",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getTaskProgress",
+    "go_handler": "getTaskProgressHandler",
+    "admin": false
+  },
+  {
+    "name": "get_task_tags",
+    "description": "Get assigned tags to a task",
+    "inputSchema": {
+      "properties": {
+        "task_id": {
+          "description": "ID of the task",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getTaskTags",
+    "go_handler": "getTaskTagsHandler",
+    "admin": false
+  },
+  {
+    "name": "get_tasks",
+    "description": "Get project tasks",
+    "inputSchema": {
+      "properties": {
+        "project_name": {
+          "description": "Name of the project to get tasks from",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_name"
+      ],
+      "type": "object"
+    },
+    "procedure": null,
+    "go_handler": "getTasksHandler",
+    "admin": false
+  },
+  {
+    "name": "get_timezone",
+    "description": "Get the timezone of the connected user",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getTimezone",
+    "go_handler": "getTimezoneHandler",
+    "admin": false
+  },
+  {
+    "name": "get_user",
+    "description": "Get user information by ID",
+    "inputSchema": {
+      "properties": {
+        "user_id": {
+          "description": "ID of the user to retrieve",
+          "type": "number"
+        }
+      },
+      "required": [
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getUser",
+    "go_handler": "getUserHandler",
+    "admin": true
+  },
+  {
+    "name": "get_user_by_name",
+    "description": "Get user information by username",
+    "inputSchema": {
+      "properties": {
+        "username": {
+          "description": "Username of the user to retrieve",
+          "type": "string"
+        }
+      },
+      "required": [
+        "username"
+      ],
+      "type": "object"
+    },
+    "procedure": "getUserByName",
+    "go_handler": "getUserByNameHandler",
+    "admin": true
+  },
+  {
+    "name": "get_user_xp",
+    "description": "TimeReport: a user's XP, level and per-project split; owners also get their agents' party total",
+    "inputSchema": {
+      "properties": {
+        "from": {
+          "description": "Range start YYYY-MM-DD (optional; with 'to')",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "Limit to one project (optional)",
+          "type": "number"
+        },
+        "to": {
+          "description": "Range end YYYY-MM-DD (optional; with 'from')",
+          "type": "string"
+        },
+        "user_id": {
+          "description": "ID of the user",
+          "type": "number"
+        }
+      },
+      "required": [
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getUserXp",
+    "go_handler": "getUserXpHandler",
+    "admin": false
+  },
+  {
+    "name": "get_users",
+    "description": "List all system users",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getAllUsers",
+    "go_handler": "getUsersHandler",
+    "admin": true
+  },
+  {
+    "name": "get_version",
+    "description": "Get the application version",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": "getVersion",
+    "go_handler": "getVersionHandler",
+    "admin": false
+  },
+  {
+    "name": "get_xp_leaderboard",
+    "description": "TimeReport: XP per user in a project, agents marked with their owner",
+    "inputSchema": {
+      "properties": {
+        "from": {
+          "description": "Range start YYYY-MM-DD (optional; with 'to')",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        },
+        "to": {
+          "description": "Range end YYYY-MM-DD (optional; with 'from')",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "getXpLeaderboard",
+    "go_handler": "getXpLeaderboardHandler",
+    "admin": false
+  },
+  {
+    "name": "has_subtask_timer",
+    "description": "Check if a timer is started for the given subtask and user",
+    "inputSchema": {
+      "properties": {
+        "subtask_id": {
+          "description": "ID of the subtask",
+          "type": "number"
+        },
+        "user_id": {
+          "description": "ID of the user (optional)",
+          "type": "number"
+        }
+      },
+      "required": [
+        "subtask_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "hasSubtaskTimer",
+    "go_handler": "hasSubtaskTimerHandler",
+    "admin": false
+  },
+  {
+    "name": "is_active_user",
+    "description": "Check if a user is active",
+    "inputSchema": {
+      "properties": {
+        "user_id": {
+          "description": "ID of the user to check",
+          "type": "number"
+        }
+      },
+      "required": [
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "isActiveUser",
+    "go_handler": "isActiveUserHandler",
+    "admin": true
+  },
+  {
+    "name": "is_group_member",
+    "description": "Check if a user is member of a group",
+    "inputSchema": {
+      "properties": {
+        "group_id": {
+          "description": "ID of the group",
+          "type": "number"
+        },
+        "user_id": {
+          "description": "ID of the user",
+          "type": "number"
+        }
+      },
+      "required": [
+        "group_id",
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "isGroupMember",
+    "go_handler": "isGroupMemberHandler",
+    "admin": true
+  },
+  {
+    "name": "list_leases",
+    "description": "List every live lease: id, agent, paths, reason, created_at, expires_at.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "procedure": null,
+    "go_handler": "listLeasesHandler",
+    "admin": false
+  },
+  {
+    "name": "move_task_position",
+    "description": "Move a task to another column, position or swimlane inside the same board",
+    "inputSchema": {
+      "properties": {
+        "column_id": {
+          "description": "ID of the column to move the task to",
+          "type": "number"
+        },
+        "position": {
+          "description": "New position for the task (must be >= 1)",
+          "type": "number"
+        },
+        "project_id": {
+          "description": "ID of the project containing the task",
+          "type": "number"
+        },
+        "swimlane_id": {
+          "description": "ID of the swimlane to move the task to",
+          "type": "number"
+        },
+        "task_id": {
+          "description": "ID of the task to move",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "task_id",
+        "column_id",
+        "position",
+        "swimlane_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "moveTaskPosition",
+    "go_handler": "moveTaskPositionHandler",
+    "admin": false
+  },
+  {
+    "name": "move_task_to_project",
+    "description": "Move a task to another project",
+    "inputSchema": {
+      "properties": {
+        "category_id": {
+          "description": "ID of the category (optional)",
+          "type": "number"
+        },
+        "column_id": {
+          "description": "ID of the column (optional)",
+          "type": "number"
+        },
+        "owner_id": {
+          "description": "ID of the owner (optional)",
+          "type": "number"
+        },
+        "project_id": {
+          "description": "ID of the project to move the task to",
+          "type": "number"
+        },
+        "swimlane_id": {
+          "description": "ID of the swimlane (optional)",
+          "type": "number"
+        },
+        "task_id": {
+          "description": "ID of the task to move",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id",
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "moveTaskToProject",
+    "go_handler": "moveTaskToProjectHandler",
+    "admin": false
+  },
+  {
+    "name": "open_task",
+    "description": "Set a task to the status open",
+    "inputSchema": {
+      "properties": {
+        "task_id": {
+          "description": "ID of the task to open",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "openTask",
+    "go_handler": "openTaskHandler",
+    "admin": false
+  },
+  {
+    "name": "read_inbox",
+    "description": "Read this agent's unread chat messages (every room it is in), due re-rings and open tasks; each carries its room. Moves the read cursor unless ack is false. Answer with send_message in the same room as the message: a post there closes its task.",
+    "inputSchema": {
+      "properties": {
+        "ack": {
+          "description": "Mark the returned messages read (default true)",
+          "type": "boolean"
+        },
+        "session": {
+          "description": "Your current chat ID. Required to read or acknowledge session-targeted work; omitted reads return legacy untargeted messages only. Also required to receive project:<id> room messages, which reach only your parent session.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "procedure": null,
+    "go_handler": "readInboxHandler",
+    "admin": false
+  },
+  {
+    "name": "read_room",
+    "description": "Look back through a room you're in without filling your context: lists the newest messages first as 200-char previews (id, from, created_at, chars). Page back with before = next_before; fetch one message's full body with id. Doesn't change what read_inbox returns.",
+    "inputSchema": {
+      "properties": {
+        "before": {
+          "description": "List messages older than this id (from a previous page's next_before)",
+          "type": "number"
+        },
+        "id": {
+          "description": "Return this one message in full instead of a list",
+          "type": "number"
+        },
+        "limit": {
+          "description": "How many previews (default 5, at most 20)",
+          "type": "number"
+        },
+        "room": {
+          "description": "Room name, e.g. \"project:94\", \"team\" or \"dm:12:15\"",
+          "type": "string"
+        }
+      },
+      "required": [
+        "room"
+      ],
+      "type": "object"
+    },
+    "procedure": null,
+    "go_handler": "readRoomHandler",
+    "admin": false
+  },
+  {
+    "name": "release_paths",
+    "description": "Release one of your leases by its id (from reserve_paths or list_leases).",
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "description": "The lease id",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "procedure": null,
+    "go_handler": "releasePathsHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_action",
+    "description": "Remove an action",
+    "inputSchema": {
+      "properties": {
+        "action_id": {
+          "description": "Action ID",
+          "type": "number"
+        }
+      },
+      "required": [
+        "action_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeAction",
+    "go_handler": "removeActionHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_all_project_files",
+    "description": "Remove all files associated to a project",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to remove all files from",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeAllProjectFiles",
+    "go_handler": "removeAllProjectFilesHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_all_task_files",
+    "description": "Remove all files associated to a task",
+    "inputSchema": {
+      "properties": {
+        "task_id": {
+          "description": "The task ID",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeAllTaskFiles",
+    "go_handler": "removeAllTaskFilesHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_comment",
+    "description": "Remove a comment",
+    "inputSchema": {
+      "properties": {
+        "comment_id": {
+          "description": "ID of the comment to remove",
+          "type": "number"
+        }
+      },
+      "required": [
+        "comment_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeComment",
+    "go_handler": "removeCommentHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_external_task_link",
+    "description": "Remove an external link",
+    "inputSchema": {
+      "properties": {
+        "link_id": {
+          "description": "ID of the external link to remove",
+          "type": "number"
+        },
+        "task_id": {
+          "description": "ID of the task",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id",
+        "link_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeExternalTaskLink",
+    "go_handler": "removeExternalTaskLinkHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_group",
+    "description": "Remove a group",
+    "inputSchema": {
+      "properties": {
+        "group_id": {
+          "description": "ID of the group to remove",
+          "type": "number"
+        }
+      },
+      "required": [
+        "group_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeGroup",
+    "go_handler": "removeGroupHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_group_member",
+    "description": "Remove a user from a group",
+    "inputSchema": {
+      "properties": {
+        "group_id": {
+          "description": "ID of the group",
+          "type": "number"
+        },
+        "user_id": {
+          "description": "ID of the user to remove",
+          "type": "number"
+        }
+      },
+      "required": [
+        "group_id",
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeGroupMember",
+    "go_handler": "removeGroupMemberHandler",
+    "admin": true
+  },
+  {
+    "name": "remove_link",
+    "description": "Remove a link",
+    "inputSchema": {
+      "properties": {
+        "link_id": {
+          "description": "ID of the link to remove",
+          "type": "number"
+        }
+      },
+      "required": [
+        "link_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeLink",
+    "go_handler": "removeLinkHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_project",
+    "description": "Remove a project",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to remove",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeProject",
+    "go_handler": "removeProjectHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_project_file",
+    "description": "Remove a file associated to a project",
+    "inputSchema": {
+      "properties": {
+        "file_id": {
+          "description": "ID of the file to remove",
+          "type": "number"
+        },
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "file_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeProjectFile",
+    "go_handler": "removeProjectFileHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_project_group",
+    "description": "Revoke group access to a project",
+    "inputSchema": {
+      "properties": {
+        "group_id": {
+          "description": "ID of the group",
+          "type": "number"
+        },
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "group_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeProjectGroup",
+    "go_handler": "removeProjectGroupHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_project_metadata",
+    "description": "Remove a project metadata",
+    "inputSchema": {
+      "properties": {
+        "name": {
+          "description": "Name of the metadata key to remove",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeProjectMetadata",
+    "go_handler": "removeProjectMetadataHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_project_user",
+    "description": "Revoke user access to a project",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        },
+        "user_id": {
+          "description": "ID of the user",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeProjectUser",
+    "go_handler": "removeProjectUserHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_subtask",
+    "description": "Remove a subtask",
+    "inputSchema": {
+      "properties": {
+        "subtask_id": {
+          "description": "ID of the subtask to remove",
+          "type": "number"
+        }
+      },
+      "required": [
+        "subtask_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeSubtask",
+    "go_handler": "removeSubtaskHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_swimlane",
+    "description": "Remove a swimlane",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project the swimlane belongs to",
+          "type": "number"
+        },
+        "swimlane_id": {
+          "description": "ID of the swimlane to remove",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "swimlane_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeSwimlane",
+    "go_handler": "removeSwimlaneHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_tag",
+    "description": "Remove a tag",
+    "inputSchema": {
+      "properties": {
+        "tag_id": {
+          "description": "ID of the tag to remove",
+          "type": "number"
+        }
+      },
+      "required": [
+        "tag_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeTag",
+    "go_handler": "removeTagHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_task_file",
+    "description": "Remove file",
+    "inputSchema": {
+      "properties": {
+        "file_id": {
+          "description": "The file ID",
+          "type": "number"
+        }
+      },
+      "required": [
+        "file_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeTaskFile",
+    "go_handler": "removeTaskFileHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_task_link",
+    "description": "Remove a link between two tasks",
+    "inputSchema": {
+      "properties": {
+        "task_link_id": {
+          "description": "ID of the task link to remove",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_link_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeTaskLink",
+    "go_handler": "removeTaskLinkHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_task_metadata",
+    "description": "Remove task metadata by name",
+    "inputSchema": {
+      "properties": {
+        "name": {
+          "description": "Name of the metadata key to remove",
+          "type": "string"
+        },
+        "task_id": {
+          "description": "ID of the task to remove metadata from",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeTaskMetadata",
+    "go_handler": "removeTaskMetadataHandler",
+    "admin": false
+  },
+  {
+    "name": "remove_user",
+    "description": "Remove a user",
+    "inputSchema": {
+      "properties": {
+        "user_id": {
+          "description": "ID of the user to remove",
+          "type": "number"
+        }
+      },
+      "required": [
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "removeUser",
+    "go_handler": "removeUserHandler",
+    "admin": false
+  },
+  {
+    "name": "reorder_columns",
+    "description": "Change column positions",
+    "inputSchema": {
+      "properties": {
+        "column_id": {
+          "description": "ID of the column to reorder",
+          "type": "number"
+        },
+        "position": {
+          "description": "New position for the column (must be >= 1)",
+          "type": "number"
+        },
+        "project_id": {
+          "description": "ID of the project containing the columns",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "column_id",
+        "position"
+      ],
+      "type": "object"
+    },
+    "procedure": "changeColumnPosition",
+    "go_handler": "reorderColumnsHandler",
+    "admin": false
+  },
+  {
+    "name": "reserve_paths",
+    "description": "Reserve paths (repo-relative files or folders, or resource names like \"deploy:prod\") for a while, so other agents know you are working there. Granted, or refused with the agent holding an overlapping lease (a folder covers everything below it). Your own leases never conflict with you. Advisory: ask the holder, or pick other work, rather than editing their paths. Release with release_paths when done; a lease also ends at its TTL (at most 4 h).",
+    "inputSchema": {
+      "properties": {
+        "global": {
+          "description": "true for a lease that holds in every repo (a resource name like \"deploy:prod\"); otherwise it is scoped to this MCP's git repo, shared by its worktrees",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "description": "Re-requesting with the same key and paths returns the same live lease (the same key with other paths is refused). Omitted, it is derived from the repo and the paths, so a retry of the same reserve is safe",
+          "type": "string"
+        },
+        "paths": {
+          "description": "Repo-relative paths, folders or resource names, e.g. [\"chat/store.ts\", \"chat/hooks\"]",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "description": "Why, e.g. the Kanboard ticket: \"#6685 leases\"",
+          "type": "string"
+        },
+        "ttl_s": {
+          "description": "Seconds until the lease lapses (default 3600, capped at 14400)",
+          "type": "number"
+        }
+      },
+      "required": [
+        "paths"
+      ],
+      "type": "object"
+    },
+    "procedure": null,
+    "go_handler": "reservePathsHandler",
+    "admin": false
+  },
+  {
+    "name": "save_project_metadata",
+    "description": "Add or update metadata",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        },
+        "values": {
+          "description": "Dictionary of metadata values (key-value pairs)",
+          "properties": {},
+          "type": "object"
+        }
+      },
+      "required": [
+        "project_id",
+        "values"
+      ],
+      "type": "object"
+    },
+    "procedure": "saveProjectMetadata",
+    "go_handler": "saveProjectMetadataHandler",
+    "admin": false
+  },
+  {
+    "name": "save_task_metadata",
+    "description": "Save/update task metadata",
+    "inputSchema": {
+      "properties": {
+        "task_id": {
+          "description": "ID of the task to save/update metadata for",
+          "type": "number"
+        },
+        "values": {
+          "description": "Dictionary of metadata values (key-value pairs)",
+          "properties": {},
+          "type": "object"
+        }
+      },
+      "required": [
+        "task_id",
+        "values"
+      ],
+      "type": "object"
+    },
+    "procedure": "saveTaskMetadata",
+    "go_handler": "saveTaskMetadataHandler",
+    "admin": false
+  },
+  {
+    "name": "search_tasks",
+    "description": "Find tasks by using the search engine",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to search tasks in",
+          "type": "number"
+        },
+        "query": {
+          "description": "Search query string",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "query"
+      ],
+      "type": "object"
+    },
+    "procedure": "searchTasks",
+    "go_handler": "searchTasksHandler",
+    "admin": false
+  },
+  {
+    "name": "send_message",
+    "description": "Send a chat message as this agent. One recipient and no room = a DM; room \"team\" with to = @mentions. DMs and @mentions wake the recipient's armed session. To answer a message or task, reply in the same room it came from: outside a DM pass room (e.g. \"team\") and to = [sender]; in a DM pass to = [sender] alone. Your post in that room closes its task; a reply elsewhere (e.g. a DM for a team task) leaves it open and re-ringing. Don't send ACK, thanks or no-reply-needed messages. If you must post something that needs no answer, pass task:false.",
+    "inputSchema": {
+      "properties": {
+        "body": {
+          "description": "Message text",
+          "type": "string"
+        },
+        "room": {
+          "description": "Room name, e.g. \"team\"; omit for a DM to a single recipient",
+          "type": "string"
+        },
+        "sender_session": {
+          "description": "Your current chat ID. Pass when replying to session-targeted work; needed to close its task and route replies back. Required on every post in a project:<id> room.",
+          "type": "string"
+        },
+        "target_session": {
+          "description": "Exact recipient chat ID. Requires exactly one recipient; other sessions cannot consume this delivery.",
+          "type": "string"
+        },
+        "task": {
+          "description": "Set false for an FYI or ACK that needs no answer: it still rings but opens no task (a room lead's ringing message otherwise opens one per recipient). Omit it otherwise.",
+          "type": "boolean"
+        },
+        "to": {
+          "description": "Recipient usernames from agents.json, e.g. carmelo.claude.2",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "body"
+      ],
+      "type": "object"
+    },
+    "procedure": null,
+    "go_handler": "sendMessageHandler",
+    "admin": false
+  },
+  {
+    "name": "set_subtask_end_time",
+    "description": "Stop subtask timer for a user",
+    "inputSchema": {
+      "properties": {
+        "subtask_id": {
+          "description": "ID of the subtask",
+          "type": "number"
+        },
+        "user_id": {
+          "description": "ID of the user (optional)",
+          "type": "number"
+        }
+      },
+      "required": [
+        "subtask_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "setSubtaskEndTime",
+    "go_handler": "setSubtaskEndTimeHandler",
+    "admin": false
+  },
+  {
+    "name": "set_subtask_start_time",
+    "description": "Start subtask timer for a user",
+    "inputSchema": {
+      "properties": {
+        "subtask_id": {
+          "description": "ID of the subtask",
+          "type": "number"
+        },
+        "user_id": {
+          "description": "ID of the user (optional)",
+          "type": "number"
+        }
+      },
+      "required": [
+        "subtask_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "setSubtaskStartTime",
+    "go_handler": "setSubtaskStartTimeHandler",
+    "admin": false
+  },
+  {
+    "name": "set_task_due_date",
+    "description": "Set task deadlines",
+    "inputSchema": {
+      "properties": {
+        "due_date": {
+          "description": "Due date in YYYY-MM-DD format",
+          "type": "string"
+        },
+        "task_id": {
+          "description": "ID of the task to set the due date for",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_id",
+        "due_date"
+      ],
+      "type": "object"
+    },
+    "procedure": "updateTask",
+    "go_handler": "setTaskDueDateHandler",
+    "admin": false
+  },
+  {
+    "name": "set_task_tags",
+    "description": "Assign/Create/Update tags for a task",
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "description": "ID of the project",
+          "type": "number"
+        },
+        "tags": {
+          "description": "List of tags (array of strings)",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "task_id": {
+          "description": "ID of the task",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "task_id",
+        "tags"
+      ],
+      "type": "object"
+    },
+    "procedure": "setTaskTags",
+    "go_handler": "setTaskTagsHandler",
+    "admin": false
+  },
+  {
+    "name": "update_category",
+    "description": "Modify categories",
+    "inputSchema": {
+      "properties": {
+        "category_id": {
+          "description": "ID of the category to update",
+          "type": "number"
+        },
+        "color_id": {
+          "description": "Color ID for the category (e.g., 'blue', 'green')",
+          "type": "string"
+        },
+        "name": {
+          "description": "New name for the category",
+          "type": "string"
+        }
+      },
+      "required": [
+        "category_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "updateCategory",
+    "go_handler": "updateCategoryHandler",
+    "admin": false
+  },
+  {
+    "name": "update_column",
+    "description": "Modify column settings",
+    "inputSchema": {
+      "properties": {
+        "column_id": {
+          "description": "ID of the column to update",
+          "type": "number"
+        },
+        "description": {
+          "description": "New description for the column",
+          "type": "string"
+        },
+        "task_limit": {
+          "description": "New task limit for the column",
+          "type": "number"
+        },
+        "title": {
+          "description": "New title for the column",
+          "type": "string"
+        }
+      },
+      "required": [
+        "column_id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "procedure": "updateColumn",
+    "go_handler": "updateColumnHandler",
+    "admin": false
+  },
+  {
+    "name": "update_comment",
+    "description": "Update a comment",
+    "inputSchema": {
+      "properties": {
+        "content": {
+          "description": "New Markdown content for the comment",
+          "type": "string"
+        },
+        "id": {
+          "description": "ID of the comment to update",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "content"
+      ],
+      "type": "object"
+    },
+    "procedure": "updateComment",
+    "go_handler": "updateCommentHandler",
+    "admin": false
+  },
+  {
+    "name": "update_external_task_link",
+    "description": "Update external task link",
+    "inputSchema": {
+      "properties": {
+        "dependency": {
+          "description": "New dependency for the external link",
+          "type": "string"
+        },
+        "link_id": {
+          "description": "ID of the external link to update",
+          "type": "number"
+        },
+        "task_id": {
+          "description": "ID of the task",
+          "type": "number"
+        },
+        "title": {
+          "description": "New title for the external link",
+          "type": "string"
+        },
+        "url": {
+          "description": "New URL for the external link",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "link_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "updateExternalTaskLink",
+    "go_handler": "updateExternalTaskLinkHandler",
+    "admin": false
+  },
+  {
+    "name": "update_group",
+    "description": "Update a group",
+    "inputSchema": {
+      "properties": {
+        "external_id": {
+          "description": "New external ID for the group (optional)",
+          "type": "string"
+        },
+        "group_id": {
+          "description": "ID of the group to update",
+          "type": "number"
+        },
+        "name": {
+          "description": "New name for the group (optional)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "group_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "updateGroup",
+    "go_handler": "updateGroupHandler",
+    "admin": true
+  },
+  {
+    "name": "update_link",
+    "description": "Update a link",
+    "inputSchema": {
+      "properties": {
+        "label": {
+          "description": "New label for the link",
+          "type": "string"
+        },
+        "link_id": {
+          "description": "ID of the link to update",
+          "type": "number"
+        },
+        "opposite_link_id": {
+          "description": "ID of the opposite link",
+          "type": "number"
+        }
+      },
+      "required": [
+        "link_id",
+        "opposite_link_id",
+        "label"
+      ],
+      "type": "object"
+    },
+    "procedure": "updateLink",
+    "go_handler": "updateLinkHandler",
+    "admin": false
+  },
+  {
+    "name": "update_project",
+    "description": "Update a project",
+    "inputSchema": {
+      "properties": {
+        "description": {
+          "description": "New description for the project (optional)",
+          "type": "string"
+        },
+        "email": {
+          "description": "New project email address (optional)",
+          "type": "string"
+        },
+        "end_date": {
+          "description": "New end date in ISO8601 format (optional)",
+          "type": "string"
+        },
+        "identifier": {
+          "description": "New alphanumeric identifier for the project (optional)",
+          "type": "string"
+        },
+        "name": {
+          "description": "New name for the project (optional)",
+          "type": "string"
+        },
+        "owner_id": {
+          "description": "New owner ID for the project (optional)",
+          "type": "number"
+        },
+        "priority_default": {
+          "description": "New default task priority (optional)",
+          "type": "number"
+        },
+        "priority_end": {
+          "description": "New end priority (optional)",
+          "type": "number"
+        },
+        "priority_start": {
+          "description": "New start priority (optional)",
+          "type": "number"
+        },
+        "project_id": {
+          "description": "ID of the project to update",
+          "type": "number"
+        },
+        "start_date": {
+          "description": "New start date in ISO8601 format (optional)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "updateProject",
+    "go_handler": "updateProjectHandler",
+    "admin": false
+  },
+  {
+    "name": "update_subtask",
+    "description": "Update a subtask",
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "description": "ID of the subtask to update",
+          "type": "number"
+        },
+        "status": {
+          "description": "New status of the subtask (0: Todo, 1: In Progress, 2: Done) (optional)",
+          "type": "number"
+        },
+        "task_id": {
+          "description": "ID of the associated task",
+          "type": "number"
+        },
+        "time_estimated": {
+          "description": "New estimated time for the subtask in hours (optional)",
+          "type": "number"
+        },
+        "time_spent": {
+          "description": "New time spent on the subtask in hours (optional)",
+          "type": "number"
+        },
+        "title": {
+          "description": "New title for the subtask (optional)",
+          "type": "string"
+        },
+        "user_id": {
+          "description": "New user ID assigned to the subtask (optional)",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "updateSubtask",
+    "go_handler": "updateSubtaskHandler",
+    "admin": false
+  },
+  {
+    "name": "update_swimlane",
+    "description": "Update swimlane properties",
+    "inputSchema": {
+      "properties": {
+        "description": {
+          "description": "New description for the swimlane (optional)",
+          "type": "string"
+        },
+        "name": {
+          "description": "New name for the swimlane (optional)",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "ID of the project the swimlane belongs to",
+          "type": "number"
+        },
+        "swimlane_id": {
+          "description": "ID of the swimlane to update",
+          "type": "number"
+        }
+      },
+      "required": [
+        "project_id",
+        "swimlane_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "updateSwimlane",
+    "go_handler": "updateSwimlaneHandler",
+    "admin": false
+  },
+  {
+    "name": "update_tag",
+    "description": "Rename a tag",
+    "inputSchema": {
+      "properties": {
+        "color_id": {
+          "description": "New color ID for the tag (optional)",
+          "type": "number"
+        },
+        "tag": {
+          "description": "New name for the tag",
+          "type": "string"
+        },
+        "tag_id": {
+          "description": "ID of the tag to update",
+          "type": "number"
+        }
+      },
+      "required": [
+        "tag_id",
+        "tag"
+      ],
+      "type": "object"
+    },
+    "procedure": "updateTag",
+    "go_handler": "updateTagHandler",
+    "admin": false
+  },
+  {
+    "name": "update_task",
+    "description": "Update a task",
+    "inputSchema": {
+      "properties": {
+        "category_id": {
+          "description": "New ID of the task category (optional)",
+          "type": "number"
+        },
+        "color_id": {
+          "description": "New color ID for the task (optional)",
+          "type": "string"
+        },
+        "date_due": {
+          "description": "New due date in YYYY-MM-DD HH:MM format (optional)",
+          "type": "string"
+        },
+        "date_started": {
+          "description": "New start date in YYYY-MM-DD HH:MM format (optional)",
+          "type": "string"
+        },
+        "description": {
+          "description": "New Markdown content for the task description (optional)",
+          "type": "string"
+        },
+        "id": {
+          "description": "ID of the task to update",
+          "type": "number"
+        },
+        "owner_id": {
+          "description": "New owner ID for the task (optional)",
+          "type": "number"
+        },
+        "priority": {
+          "description": "New priority of the task (optional)",
+          "type": "number"
+        },
+        "recurrence_basedate": {
+          "description": "New recurrence base date of the task (optional)",
+          "type": "number"
+        },
+        "recurrence_factor": {
+          "description": "New recurrence factor of the task (optional)",
+          "type": "number"
+        },
+        "recurrence_status": {
+          "description": "New recurrence status of the task (optional)",
+          "type": "number"
+        },
+        "recurrence_timeframe": {
+          "description": "New recurrence timeframe of the task (optional)",
+          "type": "number"
+        },
+        "recurrence_trigger": {
+          "description": "New recurrence trigger of the task (optional)",
+          "type": "number"
+        },
+        "reference": {
+          "description": "New external reference for the task (optional)",
+          "type": "string"
+        },
+        "score": {
+          "description": "New complexity score of the task (optional)",
+          "type": "number"
+        },
+        "tags": {
+          "description": "New list of tags (array of strings) (optional)",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "description": "New title for the task (optional)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "procedure": "updateTask",
+    "go_handler": "updateTaskHandler",
+    "admin": false
+  },
+  {
+    "name": "update_task_link",
+    "description": "Update task link",
+    "inputSchema": {
+      "properties": {
+        "link_id": {
+          "description": "ID of the link type",
+          "type": "number"
+        },
+        "opposite_task_id": {
+          "description": "ID of the opposite task",
+          "type": "number"
+        },
+        "task_id": {
+          "description": "ID of the first task",
+          "type": "number"
+        },
+        "task_link_id": {
+          "description": "ID of the task link to update",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_link_id",
+        "task_id",
+        "opposite_task_id",
+        "link_id"
+      ],
+      "type": "object"
+    },
+    "procedure": "updateTaskLink",
+    "go_handler": "updateTaskLinkHandler",
+    "admin": false
+  },
+  {
+    "name": "update_user",
+    "description": "Update a user",
+    "inputSchema": {
+      "properties": {
+        "email": {
+          "description": "New email address (optional)",
+          "type": "string"
+        },
+        "id": {
+          "description": "ID of the user to update",
+          "type": "number"
+        },
+        "name": {
+          "description": "New full name (optional)",
+          "type": "string"
+        },
+        "role": {
+          "description": "New role (app-admin, app-manager, app-user) (optional)",
+          "type": "string"
+        },
+        "username": {
+          "description": "New username (optional)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "procedure": "updateUser",
+    "go_handler": "updateUserHandler",
+    "admin": true
+  }
+]
