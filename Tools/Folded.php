@@ -12,6 +12,7 @@ use Closure;
 use JsonRPC\Exception\AccessDeniedException;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Mcp\Scrub;
+use Kanboard\Plugin\McpServer\Ops\Metrics;
 use Pimple\Container;
 
 final class Folded
@@ -581,6 +582,7 @@ final class Folded
         }
         $size = intdiv(strlen($base64), 4) * 3 - strspn(strrev(substr($base64, -2)), '=');
         self::checkFileSize($size, $limit);
+        (new Metrics($container['db']))->recordFileDownloadSize($size);
         return array_replace($file, ['size' => $size, 'base64' => $base64]);
     }
 

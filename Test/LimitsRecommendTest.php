@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace McpServerTests;
 
+use CarmeloSantana\PHPAgents\Mcp\Server\CallContext;
+use CarmeloSantana\PHPAgents\Mcp\Server\Server;
+use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
 use DOMDocument;
 use DOMXPath;
 use Kanboard\Core\Controller\Runner;
 use Kanboard\Core\Http\Request;
 use Kanboard\Core\Http\Response;
+use Kanboard\Core\ObjectStorage\ObjectStorageInterface;
 use Kanboard\Core\Plugin\SchemaHandler;
+use Kanboard\Core\Security\Role;
 use Kanboard\Core\Session\FlashMessage;
 use Kanboard\Core\Session\SessionManager;
 use Kanboard\Plugin\McpServer\Ops\Limits;
@@ -99,6 +104,51 @@ final class LimitsRecommendTest extends TestCase
         self::assertSame('60', $this->container['configModel']->getOption(Limits::USER));
         self::assertSame('observe', $this->container['configModel']->getOption(Limits::MODE));
         self::assertSame((string) Limits::DEFAULTS[Limits::MAX_FILE], $this->container['configModel']->getOption(Limits::MAX_FILE));
+    }
+
+    public function testFileDownloadRecommendsCapFromReturnedBytes(): void
+    {
+        $storage = $this->createStub(ObjectStorageInterface::class);
+        $contents = "file\0contents!";
+        $storage->method('get')->willReturn($contents);
+        $this->container['objectStorage'] = $storage;
+        $user = $this->container['userModel']->getById(1);
+        $this->container['userSession']->initialize($user);
+        $projectId = (int) $this->container['projectModel']->create(['name' => 'Download metrics']);
+        $this->container['projectUserRoleModel']->addUser($projectId, (int) $user['id'], Role::PROJECT_MANAGER);
+        $fileId = (int) $this->container['projectFileModel']->uploadContent($projectId, 'attachment.txt', 'x', false);
+
+        $registry = new ToolRegistry();
+        ($this->container['mcpServerRegisterTools'])($registry, 'full');
+        $server = new Server($registry);
+        $context = new CallContext($user, 'full');
+        $request = [
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'method' => 'tools/call',
+            'params' => [
+                'name' => 'file_read',
+                'arguments' => ['action' => 'project_download', 'project_id' => $projectId, 'file_id' => $fileId],
+            ],
+        ];
+
+        $config = $this->container['configModel'];
+        $limits = new Limits($this->container['db'], $config);
+        $config->save([Limits::MAX_FILE => 13]);
+        $this->container['memoryCache']->flush();
+        $refusal = $server->dispatch($request, $context)['result'];
+        self::assertTrue($refusal['isError']);
+        self::assertSame(['size' => 14, 'limit' => 13], $refusal['structuredContent']['data']);
+        self::assertSame([], $limits->recommendations());
+
+        $config->save([Limits::MAX_FILE => 14]);
+        $this->container['memoryCache']->flush();
+        $result = $server->dispatch($request, $context)['result'];
+        self::assertFalse($result['isError'], $result['content'][0]['text']);
+        $download = json_decode($result['content'][0]['text'], true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame($contents, base64_decode($download['base64'], true));
+        self::assertSame([Limits::MAX_FILE => 50], $limits->recommendations());
+        self::assertStringContainsString('Recommended value 50', $this->settingsRequest('show')->body);
     }
 
     private function settingsRequest(string $action, array $values = []): Response

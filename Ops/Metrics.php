@@ -5,15 +5,60 @@ declare(strict_types=1);
 namespace Kanboard\Plugin\McpServer\Ops;
 
 use PDO;
+use PDOException;
+use PDOStatement;
 use PicoDb\Database;
 
 final readonly class Metrics
 {
+    public const BODY_SIZE_PREFIX = 'body:';
+    public const FILE_SIZE_PREFIX = 'file:';
+    public const LIMIT_SAMPLE_RETENTION = 86400;
+
     private const SAMPLE_SIZE = 1000;
     private const WINDOW_SECONDS = 86400;
 
     public function __construct(private Database $db)
     {
+    }
+
+    public function recordBodySize(int $bytes): void
+    {
+        if ($bytes > 0) {
+            $this->recordSize(self::BODY_SIZE_PREFIX, $bytes);
+        }
+    }
+
+    public function recordFileDownloadSize(int $bytes): void
+    {
+        try {
+            $this->recordSize(self::FILE_SIZE_PREFIX, $bytes);
+        } catch (PDOException) {
+            // Metrics storage failures must leave successful downloads intact.
+        }
+    }
+
+    private function recordSize(string $prefix, int $bytes): void
+    {
+        // Count sizes by hour to retain a histogram without a row per observation.
+        $now = time();
+        $hour = intdiv($now, 3600);
+        $bucket = $prefix . $bytes . ':' . $hour;
+        $expires = ($hour + 1) * 3600 + self::LIMIT_SAMPLE_RETENTION;
+        self::limitBucketIncrement($this->db->getConnection())->execute([$bucket, $expires, $now, $now]);
+    }
+
+    public static function limitBucketIncrement(PDO $pdo): PDOStatement
+    {
+        $sql = 'INSERT INTO mcpserver_limit_windows (bucket, expires_at, hits) VALUES (?, ?, 1) ';
+        $sql .= $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+            ? 'ON DUPLICATE KEY UPDATE
+                hits = CASE WHEN expires_at <= ? THEN 1 ELSE hits + 1 END,
+                expires_at = CASE WHEN expires_at <= ? THEN VALUES(expires_at) ELSE expires_at END'
+            : 'ON CONFLICT (bucket) DO UPDATE SET
+                hits = CASE WHEN mcpserver_limit_windows.expires_at <= ? THEN 1 ELSE mcpserver_limit_windows.hits + 1 END,
+                expires_at = CASE WHEN mcpserver_limit_windows.expires_at <= ? THEN excluded.expires_at ELSE mcpserver_limit_windows.expires_at END';
+        return $pdo->prepare($sql);
     }
 
     public function snapshot(): array

@@ -6,7 +6,6 @@ namespace Kanboard\Plugin\McpServer\Ops;
 
 use Kanboard\Model\ConfigModel;
 use PDO;
-use PDOStatement;
 use PicoDb\Database;
 use Throwable;
 
@@ -30,13 +29,13 @@ final class Limits
         self::MAX_FILE => 1_048_576,
     ];
 
-    private const SAMPLE_RETENTION = 86400;
     private const SAMPLE_PREFIXES = [
         self::USER => 'user:',
         self::UNAUTH_IP => 'unauth-ip:',
         self::FAILED_IP => 'failed-ip:',
         self::FAILED_IP_USER => 'failed-ip-user:',
-        self::MAX_BODY => 'body:',
+        self::MAX_BODY => Metrics::BODY_SIZE_PREFIX,
+        self::MAX_FILE => Metrics::FILE_SIZE_PREFIX,
     ];
 
     private readonly array $settings;
@@ -90,16 +89,16 @@ final class Limits
         $rates = $pdo->prepare(
             'SELECT hits, COUNT(*) FROM mcpserver_limit_windows WHERE expires_at > ? AND bucket LIKE ? GROUP BY hits',
         );
-        $bodySizes = $pdo->prepare(
+        $sizes = $pdo->prepare(
             'SELECT bucket, hits FROM mcpserver_limit_windows WHERE expires_at > ? AND bucket LIKE ?',
         );
         $now = time();
         $recommendations = [];
         foreach (self::SAMPLE_PREFIXES as $setting => $prefix) {
             $frequencies = [];
-            if ($setting === self::MAX_BODY) {
-                $bodySizes->execute([$now, $prefix . '%']);
-                while ([$bucket, $hits] = $bodySizes->fetch(PDO::FETCH_NUM)) {
+            if ($setting === self::MAX_BODY || $setting === self::MAX_FILE) {
+                $sizes->execute([$now, $prefix . '%']);
+                while ([$bucket, $hits] = $sizes->fetch(PDO::FETCH_NUM)) {
                     [, $size] = explode(':', $bucket, 3);
                     $frequencies[$size] = ($frequencies[$size] ?? 0) + (int) $hits;
                 }
@@ -168,14 +167,7 @@ final class Limits
 
     public function checkBody(int $bytes): void
     {
-        if ($bytes > 0) {
-            // Count sizes by hour to retain a histogram without a row per request.
-            $now = time();
-            $hour = intdiv($now, 3600);
-            $bucket = self::SAMPLE_PREFIXES[self::MAX_BODY] . $bytes . ':' . $hour;
-            $expires = ($hour + 1) * 3600 + self::SAMPLE_RETENTION;
-            $this->bucketIncrement($this->db->getConnection())->execute([$bucket, $expires, $now, $now]);
-        }
+        (new Metrics($this->db))->recordBodySize($bytes);
         if ($bytes > $this->settings[self::MAX_BODY]) {
             $this->violations['max_body_bytes'] = true;
         }
@@ -213,7 +205,7 @@ final class Limits
         // dispatching a tool, which may open a transaction of its own.
         $pdo->beginTransaction();
         try {
-            $increment = $this->bucketIncrement($pdo);
+            $increment = Metrics::limitBucketIncrement($pdo);
             $increment->execute([$bucket, $now + $window, $now, $now]);
             $query = $pdo->prepare('SELECT hits, expires_at FROM mcpserver_limit_windows WHERE bucket = ?');
             $query->execute([$bucket]);
@@ -223,7 +215,7 @@ final class Limits
             // Preserve each charged window as one sample. The prefix separates
             // observations from enforcement buckets, and the identity stays hashed.
             $sample = self::SAMPLE_PREFIXES[$setting] . substr(hash('sha256', $bucket . ':' . $expires), 0, 48);
-            $increment->execute([$sample, $expires + self::SAMPLE_RETENTION, $now, $now]);
+            $increment->execute([$sample, $expires + Metrics::LIMIT_SAMPLE_RETENTION, $now, $now]);
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) {
@@ -235,19 +227,6 @@ final class Limits
         if ($hits > $this->settings[$setting]) {
             $this->violate(self::reason($setting), $expires - $now);
         }
-    }
-
-    private function bucketIncrement(PDO $pdo): PDOStatement
-    {
-        $sql = 'INSERT INTO mcpserver_limit_windows (bucket, expires_at, hits) VALUES (?, ?, 1) ';
-        $sql .= $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
-            ? 'ON DUPLICATE KEY UPDATE
-                hits = CASE WHEN expires_at <= ? THEN 1 ELSE hits + 1 END,
-                expires_at = CASE WHEN expires_at <= ? THEN VALUES(expires_at) ELSE expires_at END'
-            : 'ON CONFLICT (bucket) DO UPDATE SET
-                hits = CASE WHEN mcpserver_limit_windows.expires_at <= ? THEN 1 ELSE mcpserver_limit_windows.hits + 1 END,
-                expires_at = CASE WHEN mcpserver_limit_windows.expires_at <= ? THEN excluded.expires_at ELSE mcpserver_limit_windows.expires_at END';
-        return $pdo->prepare($sql);
     }
 
     private function violate(string $reason, int $retryAfter): void
