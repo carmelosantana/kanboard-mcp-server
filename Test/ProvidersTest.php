@@ -36,6 +36,9 @@ final class ProvidersTest extends McpRequestTestCase
                     {
                         $handler = $this->api->getProcedureHandler();
                         $handler->withCallback('contextGet', static function (int $task_id = 0, int $budget = 100): array {
+                            if ($budget === 0) {
+                                throw new ResponseException('internal failure', -32099, null, ['debug' => 'private']);
+                            }
                             if ($budget < 100) {
                                 throw new ResponseException('context_overflow', -32001, null, ['needed' => 100, 'budget' => $budget]);
                             }
@@ -44,9 +47,12 @@ final class ProvidersTest extends McpRequestTestCase
                         $handler->withCallback('contextDocList', static fn (int $project_id, string $query = ''): array => [
                             'project_id' => $project_id, 'query' => $query,
                         ]);
-                        $handler->withCallback('contextNoteAppend', static fn (string $scope_type, int $scope_id, string $body): array => [
-                            'body' => $body,
-                        ]);
+                        $handler->withCallback('contextNoteAppend', static function (string $scope_type, int $scope_id, string $body): array {
+                            if ($body === '') {
+                                throw new ResponseException('context_overflow', -32001, null, ['debug' => 'private']);
+                            }
+                            return ['body' => $body];
+                        });
                     }
                 };
             }
@@ -116,6 +122,29 @@ final class ProvidersTest extends McpRequestTestCase
         self::assertStringContainsString('destructive', implode('\n', $this->logger->messages));
     }
 
+    public static function destructiveActionNames(): array
+    {
+        return [
+            ['delete_note'],
+            ['note_remove'],
+            ['purgeNotes'],
+            ['noteClearAll'],
+            ['destroy'],
+            ['DROP_notes'],
+        ];
+    }
+
+    /** @dataProvider destructiveActionNames */
+    public function testDestructiveActionNameRefusesTheWholeProvider(string $name): void
+    {
+        $manifest = $this->manifest();
+        $manifest->tools[1]->actions[0]->name = $name;
+        $this->install($manifest);
+
+        self::assertCount(41, $this->tools('/mcp'));
+        self::assertStringContainsString('destructive', implode('\n', $this->logger->messages));
+    }
+
     public function testCollisionWithAnAdminToolRefusesTheProviderOnTheFullRoute(): void
     {
         $manifest = $this->manifest();
@@ -138,6 +167,43 @@ final class ProvidersTest extends McpRequestTestCase
 
         self::assertCount(41, $this->tools('/mcp'));
         self::assertStringContainsString('parameters', implode('\n', $this->logger->messages));
+    }
+
+    public static function reservedChatNames(): array
+    {
+        return [['chat_read'], ['chat_write'], ['send_message'], ['read_inbox']];
+    }
+
+    /** @dataProvider reservedChatNames */
+    public function testReservedChatNameRefusesTheWholeProvider(string $name): void
+    {
+        $manifest = $this->manifest();
+        $manifest->tools[1]->name = $name;
+        $this->install($manifest);
+
+        $tools = $this->tools('/mcp');
+        self::assertArrayNotHasKey('context_read', $tools);
+        self::assertArrayNotHasKey($name, $tools);
+        self::assertStringContainsString($name, implode('\n', $this->logger->messages));
+    }
+
+    public static function undeclaredErrors(): array
+    {
+        return [
+            'unknown code' => ['context_read', ['action' => 'get', 'budget' => 0]],
+            'code declared by a different action' => ['context_write', [
+                'action' => 'note_append', 'scope_type' => 'task', 'scope_id' => 7, 'body' => '',
+            ]],
+        ];
+    }
+
+    /** @dataProvider undeclaredErrors */
+    public function testUndeclaredErrorsReturnOnlyGenericText(string $tool, array $arguments): void
+    {
+        $this->install();
+        $genericError = ['content' => [['type' => 'text', 'text' => 'tool failed']], 'isError' => true];
+
+        self::assertSame($genericError, $this->call($tool, $arguments));
     }
 
     private function manifest(): object

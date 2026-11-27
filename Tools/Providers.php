@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace Kanboard\Plugin\McpServer\Tools;
 
+use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
 use InvalidArgumentException;
 use JsonException;
+use JsonRPC\Exception\ResponseException;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
-use Kanboard\Plugin\McpServer\Mcp\Scrub;
 use Pimple\Container;
 use stdClass;
 
 final class Providers
 {
+    private const RESERVED_CHAT_NAMES = ['chat_read', 'chat_write', 'send_message', 'read_inbox'];
+
     public static function register(ToolRegistry $registry, ProcedureCaller $caller, Container $container): void
     {
         if (!isset($container['pluginLoader'])) {
@@ -79,6 +82,9 @@ final class Providers
             }
 
             $name = $tool->name;
+            if (in_array($name, self::RESERVED_CHAT_NAMES, true)) {
+                throw new InvalidArgumentException("tool name $name is reserved");
+            }
             if ($registry->find($name) !== null || isset($specs[$name])) {
                 throw new InvalidArgumentException("tool name $name is already registered");
             }
@@ -89,14 +95,14 @@ final class Providers
                 throw new InvalidArgumentException('invalid tool profiles');
             }
 
-            $actions = self::actions($tool->actions, $errors, $caller, str_ends_with($name, '_read'));
+            $actions = self::actions($tool->actions, $errors, $caller);
             $specs[$name] = new FoldSpec($name, $tool->description, $actions, annotations: (array) $tool->annotations, profiles: $profiles);
         }
 
         return array_values($specs);
     }
 
-    private static function actions(array $declarations, array $errors, ProcedureCaller $caller, bool $scrubbedByFold): array
+    private static function actions(array $declarations, array $errors, ProcedureCaller $caller): array
     {
         $actions = [];
         foreach ($declarations as $action) {
@@ -107,7 +113,9 @@ final class Providers
                 throw new InvalidArgumentException('invalid or duplicate action name or procedure');
             }
             self::refuseDestructive($action);
-            if (preg_match('/(?:^|_)(?:delete|remove)(?:$|_|[A-Z])/', $action->name)
+            // Normalize camelCase and acronym boundaries so the same check covers snake_case.
+            $actionName = preg_replace('/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/', '_', $action->name);
+            if (preg_match('/(?:^|_)(?:delete|remove|purge|clear|destroy|drop)(?:$|_)/i', $actionName)
                 || preg_match('/^(?:delete|remove)(?:$|_|[A-Z])/', $action->procedure)) {
                 throw new InvalidArgumentException('destructive actions belong in delete');
             }
@@ -125,7 +133,17 @@ final class Providers
             }
 
             $procedure = $action->procedure;
-            $target = $scrubbedByFold ? $procedure : static fn (array $args): mixed => Scrub::secrets($caller->call($procedure, $args));
+            $allowedCodes = $action->errors;
+            $target = static function (array $args) use ($caller, $procedure, $allowedCodes): mixed {
+                try {
+                    return $caller->call($procedure, $args);
+                } catch (ToolError $error) {
+                    if ($error->getPrevious() instanceof ResponseException && !in_array($error->errorCode, $allowedCodes, true)) {
+                        throw new ToolError('tool failed', previous: $error);
+                    }
+                    throw $error;
+                }
+            };
             $actions[$action->name] = [$target, $required, $optional, []];
         }
 
