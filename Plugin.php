@@ -2,13 +2,72 @@
 
 namespace Kanboard\Plugin\McpServer;
 
+use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Core\Plugin\Base;
+use Kanboard\Core\Security\Role;
+use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
+use Kanboard\Plugin\McpServer\Tools\Composite;
+use Kanboard\Plugin\McpServer\Tools\Delete;
+use Kanboard\Plugin\McpServer\Tools\Folded;
+use Kanboard\Plugin\McpServer\Tools\Hot;
 
 class Plugin extends Base
 {
+    public const VERSION = '0.1.0';
+
     public function initialize()
     {
         require_once __DIR__ . '/vendor-mcp-server/autoload.php';
+
+        $routes = [
+            '/mcp' => 'full',
+            '/mcp/core' => 'core',
+            '/mcp/admin' => 'admin',
+            '/mcp/health' => 'health',
+            '/mcp/:unmatched' => 'unknownPath',
+        ];
+        $this->applicationAccessMap->add('McpController', array_values($routes), Role::APP_PUBLIC);
+        foreach ($routes as $path => $action) {
+            $this->route->addRoute($path, 'McpController', $action, 'McpServer');
+        }
+
+        // Bootstrap opens the browser session before authentication middleware runs.
+        $this->on('app.bootstrap', static function ($container): void {
+            $router = $container['router'];
+            if ($router->getPlugin() === 'McpServer' && $router->getController() === 'McpController') {
+                if (session_status() === PHP_SESSION_ACTIVE) {
+                    session_abort();
+                }
+                $_SESSION = [];
+            }
+        });
+
+        $this->container['mcpServerRegisterTools'] = $this->container->protect(
+            function (ToolRegistry $registry, string $profile): void {
+                $caller = new ProcedureCaller($this->container);
+                Hot::register($registry, $caller);
+                if ($profile !== 'core') {
+                    Folded::registerReads($registry, $caller, $this->container);
+                    Folded::registerWrites($registry, $caller, $this->container);
+                    Delete::register($registry, $caller, $this->container, $profile);
+                }
+                if ($profile === 'admin') {
+                    Folded::registerAdmin($registry, $caller, $this->container);
+                }
+
+                foreach ([
+                    Composite\SeedPlan::class,
+                    Composite\Promote::class,
+                    Composite\CreateBoard::class,
+                    Composite\Wip::class,
+                    Composite\Whoami::class,
+                ] as $composite) {
+                    if (class_exists($composite)) {
+                        $composite::register($registry, $caller, $this->container);
+                    }
+                }
+            },
+        );
     }
 
     public function getPluginName()
@@ -23,7 +82,7 @@ class Plugin extends Base
 
     public function getPluginVersion()
     {
-        return '0.1.0';
+        return self::VERSION;
     }
 
     public function getPluginAuthor()
