@@ -40,10 +40,15 @@ final readonly class Metrics
 
     private function recordSize(string $prefix, int $bytes): void
     {
-        // Count sizes by hour to retain a histogram without a row per observation.
+        // Count sizes by their power-of-two upper bound within each hour.
+        $upperBound = $bytes === 0 ? 0 : 1;
+        while ($upperBound < $bytes) {
+            $upperBound *= 2;
+        }
+
         $now = time();
         $hour = intdiv($now, 3600);
-        $bucket = $prefix . $bytes . ':' . $hour;
+        $bucket = sprintf('%s%.0f:%d', $prefix, $upperBound, $hour);
         $expires = ($hour + 1) * 3600 + self::LIMIT_SAMPLE_RETENTION;
         self::limitBucketIncrement($this->db->getConnection())->execute([$bucket, $expires, $now, $now]);
     }

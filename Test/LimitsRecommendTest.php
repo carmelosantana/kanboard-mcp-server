@@ -18,6 +18,7 @@ use Kanboard\Core\Security\Role;
 use Kanboard\Core\Session\FlashMessage;
 use Kanboard\Core\Session\SessionManager;
 use Kanboard\Plugin\McpServer\Ops\Limits;
+use Kanboard\Plugin\McpServer\Ops\Metrics;
 use Kanboard\Plugin\McpServer\Plugin;
 use PHPUnit\Framework\TestCase;
 use Pimple\Container;
@@ -74,8 +75,25 @@ final class LimitsRecommendTest extends TestCase
             Limits::UNAUTH_IP => 40,
             Limits::FAILED_IP => 30,
             Limits::FAILED_IP_USER => 20,
-            Limits::MAX_BODY => 70,
+            Limits::MAX_BODY => 100,
         ], $limits->recommendations());
+    }
+
+    public function testFileSizesInTheSamePowerOfTwoBandShareOneRow(): void
+    {
+        $db = $this->container['db'];
+        $metrics = new Metrics($db);
+        $metrics->recordFileDownloadSize(9);
+        $metrics->recordFileDownloadSize(10);
+        $metrics->recordFileDownloadSize(16);
+
+        $rows = $db->getConnection()->query("SELECT bucket, hits FROM mcpserver_limit_windows WHERE bucket LIKE 'file:%'")->fetchAll();
+        self::assertCount(1, $rows);
+        self::assertStringStartsWith('file:16:', $rows[0]['bucket']);
+        self::assertSame(3, (int) $rows[0]['hits']);
+
+        $limits = new Limits($db, $this->container['configModel']);
+        self::assertSame([Limits::MAX_FILE => 50], $limits->recommendations());
     }
 
     public function testAdminCanApplyRecommendationsWithoutChangingModeOrUnsampledLimits(): void
