@@ -11,6 +11,7 @@ use Kanboard\Plugin\McpServer\Tools\Composite;
 use Kanboard\Plugin\McpServer\Tools\Delete;
 use Kanboard\Plugin\McpServer\Tools\Folded;
 use Kanboard\Plugin\McpServer\Tools\Hot;
+use Kanboard\Plugin\McpServer\Tools\Providers;
 
 class Plugin extends Base
 {
@@ -55,14 +56,11 @@ class Plugin extends Base
             function (ToolRegistry $registry, string $profile): void {
                 $caller = new ProcedureCaller($this->container);
                 Hot::register($registry, $caller);
-                if ($profile !== 'core') {
-                    Folded::registerReads($registry, $caller, $this->container);
-                    Folded::registerWrites($registry, $caller, $this->container);
-                    Delete::register($registry, $caller, $this->container, $profile);
-                }
-                if ($profile === 'admin') {
-                    Folded::registerAdmin($registry, $caller, $this->container);
-                }
+                // Reserve built-in names across all profiles. The server filters visibility on dispatch.
+                Folded::registerReads($registry, $caller, $this->container);
+                Folded::registerWrites($registry, $caller, $this->container);
+                Delete::register($registry, $caller, $this->container, $profile === 'admin' ? 'admin' : 'full');
+                Folded::registerAdmin($registry, $caller, $this->container);
 
                 foreach ([
                     Composite\SeedPlan::class,
@@ -75,6 +73,7 @@ class Plugin extends Base
                         $composite::register($registry, $caller, $this->container);
                     }
                 }
+                Providers::register($registry, $caller, $this->container);
             },
         );
     }

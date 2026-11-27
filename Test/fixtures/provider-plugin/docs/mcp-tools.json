@@ -1,0 +1,42 @@
+{
+    "plugin": "Primer",
+    "version": "1.0.0",
+    "tools": [
+        {
+            "name": "context_read",
+            "description": "Read a context bundle or list context documents.",
+            "annotations": {"readOnlyHint": true, "idempotentHint": true},
+            "actions": [
+                {
+                    "name": "get",
+                    "procedure": "contextGet",
+                    "params": {"required": [], "optional": ["task_id", "budget"]},
+                    "errors": [-32001]
+                },
+                {
+                    "name": "list",
+                    "procedure": "contextDocList",
+                    "params": {"required": ["project_id"], "optional": ["query"]},
+                    "errors": []
+                }
+            ]
+        },
+        {
+            "name": "context_write",
+            "description": "Append to a context note.",
+            "annotations": {},
+            "profiles": ["full", "admin"],
+            "actions": [
+                {
+                    "name": "note_append",
+                    "procedure": "contextNoteAppend",
+                    "params": {"required": ["scope_type", "scope_id", "body"], "optional": ["expected_revision"]},
+                    "errors": []
+                }
+            ]
+        }
+    ],
+    "errors": {
+        "-32001": {"message": "context_overflow", "data": ["needed", "budget"]}
+    }
+}

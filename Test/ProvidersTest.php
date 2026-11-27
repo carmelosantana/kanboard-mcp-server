@@ -1,0 +1,180 @@
+<?php
+
+declare(strict_types=1);
+
+namespace McpServerTests;
+
+use JsonRPC\Exception\ResponseException;
+use Kanboard\Core\Log\Logger;
+use Kanboard\Core\Plugin\Base;
+use Kanboard\Core\Plugin\Loader;
+
+require_once __DIR__ . '/ControllerTest.php';
+
+final class ProvidersTest extends McpRequestTestCase
+{
+    private string $pluginDir;
+    private Logger $logger;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->logger = new class extends Logger {
+            public array $messages = [];
+
+            public function log($level, $message, array $context = [])
+            {
+                $this->messages[] = $message;
+            }
+        };
+        $this->container['logger'] = $this->logger;
+        $this->container['pluginLoader'] = new class($this->container) extends Loader {
+            public function loadPlugin($pluginName)
+            {
+                return new class($this->container) extends Base {
+                    public function initialize()
+                    {
+                        $handler = $this->api->getProcedureHandler();
+                        $handler->withCallback('contextGet', static function (int $task_id = 0, int $budget = 100): array {
+                            if ($budget < 100) {
+                                throw new ResponseException('context_overflow', -32001, null, ['needed' => 100, 'budget' => $budget]);
+                            }
+                            return ['task_id' => $task_id, 'api_access_token' => 'fixture-secret'];
+                        });
+                        $handler->withCallback('contextDocList', static fn (int $project_id, string $query = ''): array => [
+                            'project_id' => $project_id, 'query' => $query,
+                        ]);
+                        $handler->withCallback('contextNoteAppend', static fn (string $scope_type, int $scope_id, string $body): array => [
+                            'body' => $body,
+                        ]);
+                    }
+                };
+            }
+        };
+
+        $this->pluginDir = PLUGINS_DIR . '/McpProviderFixture';
+        mkdir($this->pluginDir . '/docs', 0777, true);
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->pluginDir) && is_dir($this->pluginDir . '/docs')) {
+            if (is_file($this->pluginDir . '/docs/mcp-tools.json')) {
+                unlink($this->pluginDir . '/docs/mcp-tools.json');
+            }
+            rmdir($this->pluginDir . '/docs');
+            rmdir($this->pluginDir);
+        }
+        parent::tearDown();
+    }
+
+    public function testLoadedPluginRegistersGroupedToolsWithTheirProfiles(): void
+    {
+        $this->install();
+        $full = $this->tools('/mcp');
+        self::assertCount(43, $full);
+        self::assertSame(['get', 'list'], $full['context_read']['inputSchema']['properties']['action']['enum']);
+        self::assertTrue($full['context_read']['annotations']['readOnlyHint']);
+        self::assertTrue($full['context_read']['annotations']['idempotentHint']);
+        self::assertFalse($full['context_write']['annotations']['destructiveHint']);
+        self::assertArrayNotHasKey('context_read', $this->tools('/mcp/admin'));
+        self::assertArrayHasKey('context_write', $this->tools('/mcp/admin'));
+        self::assertCount(19, $this->tools('/mcp/core'));
+
+        $listed = $this->callResult('context_read', ['action' => 'list', 'project_id' => 7, 'query' => 'runbook', 'task_id' => 9]);
+        self::assertSame(['project_id' => 7, 'query' => 'runbook'], $listed);
+        self::assertSame(-32602, $this->call('context_read', ['action' => 'list'])['structuredContent']['code']);
+        self::assertSame(['task_id' => 7], $this->callResult('context_read', ['action' => 'get', 'task_id' => 7]));
+        self::assertSame(['body' => 'note'], $this->callResult('context_write', [
+            'action' => 'note_append', 'scope_type' => 'task', 'scope_id' => 7, 'body' => 'note',
+        ]));
+        $overflow = $this->call('context_read', ['action' => 'get', 'budget' => 50]);
+        self::assertTrue($overflow['isError']);
+        self::assertSame([
+            'code' => -32001, 'message' => 'context_overflow', 'data' => ['needed' => 100, 'budget' => 50],
+        ], $overflow['structuredContent']);
+    }
+
+    public function testUnloadedPluginLeavesFrozenCountsUnchanged(): void
+    {
+        $this->writeManifest($this->manifest());
+        foreach (['/mcp' => 41, '/mcp/core' => 19, '/mcp/admin' => 43] as $path => $count) {
+            $tools = $this->tools($path);
+            self::assertCount($count, $tools);
+            self::assertArrayNotHasKey('context_read', $tools);
+            self::assertArrayNotHasKey('context_write', $tools);
+        }
+    }
+
+    public function testDestructiveDeclarationRefusesTheWholeProviderAndLogsWhy(): void
+    {
+        $manifest = $this->manifest();
+        $manifest->tools[1]->annotations->destructiveHint = true;
+        $this->install($manifest);
+
+        self::assertCount(41, $this->tools('/mcp'));
+        self::assertStringContainsString('destructive', implode('\n', $this->logger->messages));
+    }
+
+    public function testCollisionWithAnAdminToolRefusesTheProviderOnTheFullRoute(): void
+    {
+        $manifest = $this->manifest();
+        $manifest->tools[1]->name = 'user_write';
+        $this->install($manifest);
+
+        self::assertCount(41, $this->tools('/mcp'));
+        self::assertArrayNotHasKey('user_write', $this->tools('/mcp'));
+        $adminTools = $this->tools('/mcp/admin');
+        self::assertCount(43, $adminTools);
+        self::assertContains('group_create', $adminTools['user_write']['inputSchema']['properties']['action']['enum']);
+        self::assertStringContainsString('already registered', implode('\n', $this->logger->messages));
+    }
+
+    public function testMalformedManifestRefusesTheWholeProvider(): void
+    {
+        $manifest = $this->manifest();
+        $manifest->tools[1]->actions[0]->params->required = (object) ['scope_id' => true];
+        $this->install($manifest);
+
+        self::assertCount(41, $this->tools('/mcp'));
+        self::assertStringContainsString('parameters', implode('\n', $this->logger->messages));
+    }
+
+    private function manifest(): object
+    {
+        return json_decode(file_get_contents(__DIR__ . '/fixtures/provider-plugin/docs/mcp-tools.json'), flags: JSON_THROW_ON_ERROR);
+    }
+
+    private function install(?object $manifest = null): void
+    {
+        $this->writeManifest($manifest ?? $this->manifest());
+        $this->container['pluginLoader']->initializePlugin('McpProviderFixture');
+        self::assertArrayHasKey('McpProviderFixture', $this->container['pluginLoader']->getPlugins());
+    }
+
+    private function writeManifest(object $manifest): void
+    {
+        file_put_contents($this->pluginDir . '/docs/mcp-tools.json', json_encode($manifest, JSON_THROW_ON_ERROR));
+    }
+
+    private function tools(string $path): array
+    {
+        [$status, , $body] = $this->request($path, $path === '/mcp/admin' ? $this->adminHeader : $this->memberHeader);
+        self::assertSame(200, $status);
+        return array_column(json_decode($body, true, flags: JSON_THROW_ON_ERROR)['result']['tools'], null, 'name');
+    }
+
+    private function call(string $name, array $arguments): array
+    {
+        [$status, , $body] = $this->request('/mcp', $this->memberHeader, 'tools/call', ['name' => $name, 'arguments' => $arguments]);
+        self::assertSame(200, $status);
+        return json_decode($body, true, flags: JSON_THROW_ON_ERROR)['result'];
+    }
+
+    private function callResult(string $name, array $arguments): array
+    {
+        $result = $this->call($name, $arguments);
+        self::assertFalse($result['isError'], $result['content'][0]['text']);
+        return json_decode($result['content'][0]['text'], true, flags: JSON_THROW_ON_ERROR);
+    }
+}
