@@ -90,7 +90,9 @@ final class HotToolsTest extends TestCase
             $result = $this->call($name, $arguments);
             $content = $result['structuredContent'];
             self::assertNull(SchemaValidator::validate($tools[$name]['outputSchema'], $content), $name);
-            self::assertSame($content, json_decode($result['content'][0]['text'], true, flags: JSON_THROW_ON_ERROR));
+            // Compare as the client receives both: MySQL and Postgres return FLOAT columns as 0.0, which JSON carries as 0.
+            $wire = json_decode(json_encode($content, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame($wire, json_decode($result['content'][0]['text'], true, flags: JSON_THROW_ON_ERROR));
             $row = $listKey === null ? $content : $content[$listKey][0];
             self::assertSame($expected, $row[$field]);
         }
