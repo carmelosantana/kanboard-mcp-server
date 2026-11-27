@@ -27,7 +27,7 @@ final class ProcedureCaller
         try {
             $result = $this->container['api']->getProcedureHandler()->executeProcedure($procedure, $params);
         } catch (AccessDeniedException $error) {
-            throw new ToolError('Access denied: ' . $error->getMessage(), previous: $error);
+            throw new ToolError('Access denied', previous: $error);
         } catch (ResponseException $error) {
             throw new ToolError($error->getMessage(), $error->getCode(), $error->getData(), $error);
         } catch (InvalidArgumentException | BadFunctionCallException $error) {

@@ -11,6 +11,7 @@ use Kanboard\Core\ObjectStorage\ObjectStorageInterface;
 use Kanboard\Core\Security\Role;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Tools\Delete;
+use Kanboard\Plugin\McpServer\Tools\Folded;
 use Kanboard\ServiceProvider\ExternalLinkProvider;
 use PHPUnit\Framework\TestCase;
 use Pimple\Container;
@@ -140,6 +141,49 @@ final class DeleteToolTest extends TestCase
             $response = $this->call(['kind' => $kind, 'id' => $id, 'confirm_id' => $id] + $extra, $profile, $this->viewer);
             self::assertTrue($response['result']['isError'], $kind);
             self::assertNotEmpty($exists(), $kind);
+        }
+    }
+
+    public static function scopedKinds(): array
+    {
+        return [
+            'external link' => ['external_link'],
+            'swimlane' => ['swimlane'],
+            'project file' => ['project_file'],
+            'task metadata' => ['task_metadata'],
+        ];
+    }
+
+    /** @dataProvider scopedKinds */
+    public function testMissingAndForeignDeleteTargetsHaveTheSameDenial(string $kind): void
+    {
+        [$foreignId, $extra, $exists] = $this->cases()[$kind];
+        $caller = $this->user('outside-project', Role::APP_USER);
+        foreach (['missing' => PHP_INT_MAX, 'foreign' => $foreignId] as $target => $id) {
+            $response = $this->call(['kind' => $kind, 'id' => $id, 'confirm_id' => $id] + $extra, 'full', $caller);
+            self::assertTrue($response['result']['isError'], $target);
+            self::assertSame('Access denied', $response['result']['content'][0]['text'], $target);
+        }
+        self::assertNotEmpty($exists());
+    }
+
+    public function testMissingAndForeignCategoryUpdatesHaveTheSameDenial(): void
+    {
+        [$foreignId] = $this->cases()['category'];
+        $user = $this->user('outside-project', Role::APP_USER);
+        $this->container['userSession']->initialize($user);
+        $registry = new ToolRegistry();
+        Folded::registerWrites($registry, new ProcedureCaller($this->container), $this->container);
+        $server = new Server($registry);
+        $context = new CallContext($user, 'full');
+
+        foreach (['missing' => PHP_INT_MAX, 'foreign' => $foreignId] as $target => $id) {
+            $response = $server->dispatch(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => [
+                'name' => 'board_write',
+                'arguments' => ['action' => 'category_update', 'category_id' => $id, 'name' => 'Denied update'],
+            ]], $context);
+            self::assertTrue($response['result']['isError'], $target);
+            self::assertSame('Access denied', $response['result']['content'][0]['text'], $target);
         }
     }
 

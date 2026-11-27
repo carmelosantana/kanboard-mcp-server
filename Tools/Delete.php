@@ -43,9 +43,9 @@ final class Delete
         'group_member' => ['removeGroupMember', 'user_id', 'group_id'],
     ];
 
+    /** The host builds a separate registry for each route profile to advertise its own enum. */
     public static function register(ToolRegistry $registry, ProcedureCaller $caller, Container $container, string $profile): void
     {
-        // The host builds a registry for the requested profile, so each route advertises its own enum.
         $kinds = $profile === 'admin' ? self::KINDS + self::ADMIN_KINDS : self::KINDS;
         $id = ['type' => 'integer', 'minimum' => 1];
         $properties = [
@@ -82,7 +82,7 @@ final class Delete
                 // Older Kanboard versions authorize against the supplied parent without checking the record.
                 if ($ownerModel !== null) {
                     $row = $container[$ownerModel]->getById($args['id']);
-                    if (!isset($row[$extra]) || (int) $row[$extra] != $args[$extra]) {
+                    if (!isset($row[$extra]) || (int) $row[$extra] !== (int) $args[$extra]) {
                         throw new ToolError('Access denied');
                     }
                 }
@@ -105,7 +105,7 @@ final class Delete
                 default => null,
             };
         } catch (AccessDeniedException $error) {
-            throw new ToolError('Access denied: ' . $error->getMessage(), previous: $error);
+            throw new ToolError('Access denied', previous: $error);
         }
     }
 }
