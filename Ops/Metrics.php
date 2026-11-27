@@ -10,6 +10,7 @@ use PicoDb\Database;
 final readonly class Metrics
 {
     private const SAMPLE_SIZE = 1000;
+    private const WINDOW_SECONDS = 86400;
 
     public function __construct(private Database $db)
     {
@@ -18,12 +19,13 @@ final readonly class Metrics
     public function snapshot(): array
     {
         $snapshot = [];
+        $since = time() - self::WINDOW_SECONDS;
         foreach (['user' => 'user_id', 'ip' => 'ip', 'tool' => 'tool', 'outcome' => 'outcome'] as $dimension => $column) {
-            $snapshot[$dimension] = $this->counts($column);
+            $snapshot[$dimension] = $this->counts($column, $since);
         }
 
         $wouldRefuse = [];
-        foreach ($this->counts('would_refuse') as $reasons => $count) {
+        foreach ($this->counts('would_refuse', $since) as $reasons => $count) {
             if ($reasons === '') {
                 continue;
             }
@@ -34,7 +36,7 @@ final readonly class Metrics
         ksort($wouldRefuse);
 
         $samples = array_map('floatval', array_column(
-            $this->db->table(Audit::TABLE)->select('ms')->desc('id')->limit(self::SAMPLE_SIZE)->findAll(),
+            $this->db->table(Audit::TABLE)->select('ms')->gte('created_at', $since)->desc('id')->limit(self::SAMPLE_SIZE)->findAll(),
             'ms',
         ));
         sort($samples, SORT_NUMERIC);
@@ -47,12 +49,13 @@ final readonly class Metrics
         ];
     }
 
-    private function counts(string $column): array
+    private function counts(string $column, int $since): array
     {
         $table = Audit::TABLE;
-        $statement = $this->db->getConnection()->query(
-            "SELECT $column, COUNT(*) FROM $table GROUP BY $column ORDER BY $column",
+        $statement = $this->db->getConnection()->prepare(
+            "SELECT $column, COUNT(*) FROM $table WHERE created_at >= ? GROUP BY $column ORDER BY $column",
         );
+        $statement->execute([$since]);
         $counts = [];
         foreach ($statement->fetchAll(PDO::FETCH_NUM) as [$key, $count]) {
             $counts[$key ?? 'none'] = (int) $count;

@@ -53,13 +53,20 @@ final class ProcedureCaller
     public static function guardIds(array $params): void
     {
         foreach ($params as $key => $value) {
-            if (
-                ($key === 'id' || str_ends_with((string) $key, '_id'))
-                && (is_int($value) || is_float($value))
-                && ($value < self::ID_MIN || $value > self::ID_MAX)
-            ) {
-                throw new ToolError('Access denied');
+            if (in_array($key, ['id', 'ids'], true) || str_ends_with((string) $key, '_id') || str_ends_with((string) $key, '_ids')) {
+                self::guardIdValue($value);
             }
+        }
+    }
+
+    private static function guardIdValue(mixed $value): void
+    {
+        if (is_array($value)) {
+            foreach ($value as $id) {
+                self::guardIdValue($id);
+            }
+        } elseif (is_numeric($value) && ($value < self::ID_MIN || $value > self::ID_MAX)) {
+            throw new ToolError('Access denied');
         }
     }
 }

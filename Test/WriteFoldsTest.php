@@ -166,7 +166,7 @@ final class WriteFoldsTest extends TestCase
         ]);
 
         $mismatched = $this->denial('link_write', 'update_task_link', $args);
-        $args['task_link_id'] = PHP_INT_MAX;
+        $args['task_link_id'] = 999999;
         $missing = $this->call('link_write', 'update_task_link', $args, $this->viewer);
         self::assertTrue($missing['isError']);
         self::assertSame(array_fill(0, 3, 'Access denied'), [$foreign, $mismatched, $missing['content'][0]['text']]);

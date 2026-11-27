@@ -20,7 +20,7 @@ final class SettingsController extends BaseController
             'title' => t('MCP Server'),
             'values' => Limits::settings($this->configModel),
             'metrics' => (new Metrics($this->db))->snapshot(),
-            'audit' => (new Audit($this->db))->tail(),
+            'audit' => (new Audit($this->db, $this->logger))->tail(),
         ]));
     }
 

@@ -35,24 +35,7 @@ final class McpController extends BaseController
 
     public function health(): void
     {
-        $body = ['status' => 'ok', 'version' => Plugin::VERSION];
-        $authorization = $this->request->getHeader('Authorization');
-        if ($authorization !== '') {
-            $adapter = $this->adapter(new ToolRegistry(), 'full', function (array $user) use (&$body): bool {
-                if ($user['role'] === Role::APP_ADMIN) {
-                    $counters = $this->container['mcpServerHealthCounters'] ?? static fn (): array => [];
-                    $body['counters'] = $counters();
-                }
-                return true;
-            });
-            // Reuse the transport's personal-token parser without dispatching any client input.
-            try {
-                $adapter->handle('POST', ['Authorization' => $authorization], '{"jsonrpc":"2.0","id":1,"method":"ping"}');
-            } finally {
-                $this->removeSessionCookie();
-            }
-        }
-        $this->respond(200, ['Content-Type' => 'application/json'], json_encode($body, JSON_THROW_ON_ERROR));
+        $this->handleProfile('full', health: true);
     }
 
     public function unknownPath(): void
@@ -61,71 +44,79 @@ final class McpController extends BaseController
         $this->respond(404, ['Content-Type' => 'text/plain; charset=utf-8'], 'Not found.');
     }
 
-    private function handleProfile(string $profile): void
+    private function handleProfile(string $profile, bool $health = false): void
     {
         try {
-            [$status, $headers, $body] = $this->dispatchProfile($profile);
+            [$status, $headers, $body] = $this->dispatchProfile($profile, $health);
         } finally {
             $this->removeSessionCookie();
         }
         $this->respond($status, $headers, $body);
     }
 
-    private function dispatchProfile(string $profile): array
+    private function dispatchProfile(string $profile, bool $health): array
     {
         $registry = new ToolRegistry();
         $limits = new Limits($this->db, $this->configModel);
         $ip = filter_var($this->request->getIpAddress(), FILTER_VALIDATE_IP);
         $ip = $ip === false ? null : inet_ntop(inet_pton($ip));
-        $body = $this->request->getBody();
+        // Health uses the transport's token parser and a fixed ping body.
+        $body = $health ? '{"jsonrpc":"2.0","id":1,"method":"ping"}' : $this->request->getBody();
         $authorization = $this->request->getHeader('Authorization');
         $userId = null;
         $attemptedUser = null;
         $denied = false;
+        $isAdmin = false;
         $event = [];
-        $authorize = function (array $user) use ($registry, $profile, $limits, $body, &$denied, &$userId): bool {
+        $authorize = function (array $user) use ($registry, $profile, $limits, $body, $health, &$denied, &$userId, &$isAdmin): bool {
             $userId = (int) $user['id'];
-            if ($profile === 'admin' && $user['role'] !== Role::APP_ADMIN) {
+            $isAdmin = $user['role'] === Role::APP_ADMIN;
+            $limits->claimUser($userId);
+            if ($profile === 'admin' && !$isAdmin) {
                 $denied = true;
                 return false;
             }
-
-            $limits->claimUser($userId);
-            $limits->checkBody(strlen($body));
             if ($limits->retryAfter() > 0) {
                 return false;
             }
-            ($this->container['mcpServerRegisterTools'])($registry, $profile);
+            if (!$health) {
+                $limits->checkBody(strlen($body));
+                ($this->container['mcpServerRegisterTools'])($registry, $profile);
+            }
             return true;
         };
         $adapter = $this->adapter(
             $registry,
             $profile,
             $authorize,
-            $limits->maxBodyBytes(),
+            $health ? PHP_INT_MAX : $limits->maxBodyBytes(),
             static function (array $requestEvent) use (&$event): void {
                 $event = $requestEvent;
             },
             $ip,
-            static function (string $username) use (&$attemptedUser): void {
+            static function (string $username) use ($limits, $ip, &$attemptedUser): bool {
                 $attemptedUser = $username;
+                $limits->checkFailedAuth($ip, $username);
+                return $limits->retryAfter() === 0;
             },
         );
 
         $headers = ['Authorization' => $authorization];
-        foreach (['Mcp-Protocol-Version', 'Mcp-Method', 'Mcp-Name'] as $name) {
-            $value = $this->request->getHeader($name);
-            if ($value !== '') {
-                $headers[$name] = $value;
+        if (!$health) {
+            foreach (['Mcp-Protocol-Version', 'Mcp-Method', 'Mcp-Name'] as $name) {
+                $value = $this->request->getHeader($name);
+                if ($value !== '') {
+                    $headers[$name] = $value;
+                }
             }
         }
 
-        $reply = $adapter->handle($this->request->getMethod(), $headers, $body);
+        $reply = $adapter->handle($health ? 'POST' : $this->request->getMethod(), $headers, $body);
         $outcome = $event['outcome'];
         if ($denied) {
             $outcome = 'denied';
             $reply = [403, ['Content-Type' => 'text/plain; charset=utf-8'], 'App admin required.'];
-        } elseif ($outcome === 'unauthenticated' && $userId === null) {
+        } elseif ($outcome === 'unauthenticated' && $userId === null && $limits->retryAfter() === 0) {
             $limits->claimUnauthenticated($ip, trim($authorization) !== '', $attemptedUser);
         }
 
@@ -135,12 +126,19 @@ final class McpController extends BaseController
                 'Content-Type' => 'text/plain; charset=utf-8',
                 'Retry-After' => (string) $retryAfter,
             ], 'Too many requests.'];
+        } elseif ($health) {
+            $status = ['status' => 'ok', 'version' => Plugin::VERSION];
+            if ($isAdmin) {
+                $counters = $this->container['mcpServerHealthCounters'] ?? static fn (): array => [];
+                $status['counters'] = $counters();
+            }
+            $reply = [200, ['Content-Type' => 'application/json'], json_encode($status, JSON_THROW_ON_ERROR)];
         }
 
         // The adapter may return an arbitrary client-supplied name. Persist
         // only names from the plugin's own registry.
         $tool = $event['tool'] === null ? null : $registry->find($event['tool'])?->name;
-        (new Audit($this->db))->record($userId, $tool, $outcome, $event['ms'], $ip, $limits->wouldRefuse());
+        (new Audit($this->db, $this->logger))->record($userId, $tool, $outcome, $event['ms'], $ip, $limits->wouldRefuse());
         return $reply;
     }
 
@@ -148,22 +146,22 @@ final class McpController extends BaseController
         ToolRegistry $registry,
         string $profile,
         Closure $authorize,
-        int $maxBodyBytes = 1_048_576,
-        ?Closure $onRequest = null,
-        ?string $ip = null,
-        ?Closure $onAuthAttempt = null,
+        int $maxBodyBytes,
+        Closure $onRequest,
+        ?string $ip,
+        Closure $mayAuthenticate,
     ): HttpAdapter {
-        $authenticator = new class(new KanboardAuthenticator($this->container), $authorize, $onAuthAttempt) implements Authenticator {
+        $authenticator = new class(new KanboardAuthenticator($this->container), $authorize, $mayAuthenticate) implements Authenticator {
             public function __construct(
                 private Authenticator $authenticator,
                 private Closure $authorize,
-                private ?Closure $onAuthAttempt,
+                private Closure $mayAuthenticate,
             ) {}
 
             public function authenticate(string $user, string $token): ?array
             {
-                if ($this->onAuthAttempt !== null) {
-                    ($this->onAuthAttempt)($user);
+                if (!($this->mayAuthenticate)($user)) {
+                    return null;
                 }
                 $identity = $this->authenticator->authenticate($user, $token);
                 return $identity !== null && ($this->authorize)($identity) ? $identity : null;

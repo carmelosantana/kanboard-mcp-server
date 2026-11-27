@@ -204,7 +204,7 @@ final class CompositeTest extends TestCase
         $this->roster($ownerId);
         self::assertCount(0, (array) $this->caller->call('getMyProjectsList', []));
 
-        $result = $this->call('create_board', ['name' => 'Refused handoff', 'owner_id' => PHP_INT_MAX]);
+        $result = $this->call('create_board', ['name' => 'Refused handoff', 'owner_id' => 999999]);
         self::assertTrue($result['isError']);
         $projects = (array) $this->caller->call('getMyProjectsList', []);
         self::assertCount(1, $projects);

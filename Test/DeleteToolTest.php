@@ -159,7 +159,7 @@ final class DeleteToolTest extends TestCase
     {
         [$foreignId, $extra, $exists] = $this->cases()[$kind];
         $caller = $this->user('outside-project', Role::APP_USER);
-        foreach (['missing' => PHP_INT_MAX, 'foreign' => $foreignId] as $target => $id) {
+        foreach (['missing' => 999999, 'foreign' => $foreignId] as $target => $id) {
             $response = $this->call(['kind' => $kind, 'id' => $id, 'confirm_id' => $id] + $extra, 'full', $caller);
             self::assertTrue($response['result']['isError'], $target);
             self::assertSame('Access denied', $response['result']['content'][0]['text'], $target);
@@ -177,7 +177,7 @@ final class DeleteToolTest extends TestCase
         $server = new Server($registry);
         $context = new CallContext($user, 'full');
 
-        foreach (['missing' => PHP_INT_MAX, 'foreign' => $foreignId] as $target => $id) {
+        foreach (['missing' => 999999, 'foreign' => $foreignId] as $target => $id) {
             $response = $server->dispatch(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => [
                 'name' => 'board_write',
                 'arguments' => ['action' => 'category_update', 'category_id' => $id, 'name' => 'Denied update'],

@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace McpServerTests;
 
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
+use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
 use Kanboard\Core\Controller\Runner;
 use Kanboard\Core\Http\Request;
 use Kanboard\Core\Http\Response;
+use Kanboard\Core\Log\Logger;
 use Kanboard\Core\Plugin\SchemaHandler;
 use Kanboard\Core\Security\Role;
 use Kanboard\Core\Session\FlashMessage;
 use Kanboard\Core\Session\SessionManager;
 use Kanboard\Plugin\McpServer\Controller\McpController;
+use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Ops\Audit;
 use Kanboard\Plugin\McpServer\Ops\Limits;
 use Kanboard\Plugin\McpServer\Ops\Metrics;
@@ -43,11 +46,6 @@ final class OpsTest extends TestCase
         $this->container['flash'] = new FlashMessage($this->container);
         (new Plugin($this->container))->initialize();
         (new SchemaHandler($this->container))->loadSchema('McpServer');
-        foreach (['mcpserver_audit', 'mcpserver_limit_windows'] as $table) {
-            // Real-database fixtures share the disposable database across test cases.
-            $this->container['db']->table($table)->remove();
-        }
-        $this->container['db']->table('settings')->like('option', 'mcpserver_%')->remove();
 
         $suffix = bin2hex(random_bytes(6));
         [$this->memberId, $this->memberHeader] = $this->personalAuthorization('alice-' . $suffix, Role::APP_USER);
@@ -99,11 +97,15 @@ final class OpsTest extends TestCase
         self::assertSame(['get_me' => 1, 'get_task' => 1], $health['counters']['tool']);
         self::assertSame(['invalid' => 1, 'ok' => 1], $health['counters']['outcome']);
         self::assertArrayNotHasKey('counters', json_decode($this->rpc($this->memberHeader, action: 'health')->body, true));
+        $rows = $this->container['db']->table(Audit::TABLE)->asc('id')->findAll();
+        self::assertSame(['invalid', 'ok', 'ok', 'ok'], array_column($rows, 'outcome'));
+        self::assertSame([$this->adminId, $this->memberId], array_map('intval', array_column(array_slice($rows, 2), 'user_id')));
+        self::assertSame([null, null], array_column(array_slice($rows, 2), 'tool'));
     }
 
     public function testLatencyPercentilesUseTheLastThousandCalls(): void
     {
-        $audit = new Audit($this->container['db']);
+        $audit = new Audit($this->container['db'], $this->container['logger']);
         for ($i = 0; $i <= 1000; ++$i) {
             $audit->record($this->memberId, 'get_me', 'ok', $i === 0 ? 5000 : $i, self::IP_A);
         }
@@ -144,9 +146,45 @@ final class OpsTest extends TestCase
             self::assertSame(401, $this->rpc($wrong)->status);
         }
         $this->assertThrottled($this->rpc($wrong), 900);
+        $this->assertThrottled($this->rpc($this->memberHeader), 900);
         self::assertSame(401, $this->rpc($wrong, self::IP_B)->status);
         self::assertSame(200, $this->rpc($this->memberHeader, self::IP_B)->status);
+        self::assertSame(401, $this->rpc('Bearer another-user:incorrect')->status);
         $this->assertThrottled($this->rpc('Bearer another-user:incorrect'), 900);
+        $this->assertThrottled($this->rpc($this->adminHeader), 900);
+    }
+
+    public function testHealthSharesTheFailedAuthBudgetAndAudit(): void
+    {
+        $this->settings([Limits::MODE => 'enforce', Limits::FAILED_IP => '1']);
+        self::assertSame(200, $this->rpc('Bearer bogus:incorrect', action: 'health')->status);
+        $this->assertThrottled($this->rpc($this->adminHeader), 900);
+        $this->assertThrottled($this->rpc($this->adminHeader, action: 'health'), 900);
+        $health = $this->rpc($this->adminHeader, self::IP_B, 'health');
+        self::assertSame(200, $health->status);
+        self::assertArrayHasKey('counters', json_decode($health->body, true));
+        $rows = $this->container['db']->table(Audit::TABLE)->asc('id')->findAll();
+        self::assertSame(['unauthenticated', 'rate_limited', 'rate_limited', 'ok'], array_column($rows, 'outcome'));
+    }
+
+    public function testObserveModeAllowsAuthenticationFromAnIpOverItsFailedAuthLimit(): void
+    {
+        $this->settings([Limits::FAILED_IP => '1', Limits::FAILED_IP_USER => '1']);
+        $wrong = explode(':', $this->memberHeader, 2)[0] . ':incorrect';
+        self::assertSame(401, $this->rpc($wrong)->status);
+        self::assertSame(200, $this->rpc($this->memberHeader)->status);
+        $metrics = (new Metrics($this->container['db']))->snapshot();
+        self::assertSame(['failed_auth_ip_per_15min' => 1, 'failed_auth_ip_user_per_15min' => 1], $metrics['would_refuse']);
+        self::assertSame(1, $metrics['outcome']['ok']);
+    }
+
+    public function testObserveModeServesPublicHealthOverTheUnauthenticatedLimit(): void
+    {
+        $this->settings([Limits::UNAUTH_IP => '1']);
+        self::assertSame(401, $this->rpc()->status);
+        self::assertSame(200, $this->rpc(action: 'health')->status);
+        $metrics = (new Metrics($this->container['db']))->snapshot();
+        self::assertSame(['unauth_ip_per_min' => 1], $metrics['would_refuse']);
     }
 
     public function testAnonymousRequestsHaveTheirOwnIpLimit(): void
@@ -190,6 +228,101 @@ final class OpsTest extends TestCase
         self::assertSame(1, (new Metrics($this->container['db']))->snapshot()['would_refuse']['max_body_bytes']);
         $this->settings(['mcpserver_limits_mode' => 'enforce']);
         self::assertSame(413, $this->rpc($this->memberHeader)->status);
+    }
+
+    public function testAdminDenialsUseTheAuthenticatedUsersBudgetAcrossIps(): void
+    {
+        $this->settings([Limits::MODE => 'enforce', Limits::USER => '1', Limits::FAILED_IP => '1']);
+        self::assertSame(403, $this->rpc($this->memberHeader, action: 'admin')->status);
+        $this->assertThrottled($this->rpc($this->memberHeader, self::IP_B, 'admin'), 60);
+        self::assertSame(200, $this->rpc($this->adminHeader, self::IP_B, 'admin')->status);
+        $rows = $this->container['db']->table(Audit::TABLE)->asc('id')->findAll();
+        self::assertSame(['denied', 'rate_limited', 'ok'], array_column($rows, 'outcome'));
+        self::assertSame($this->memberId, (int) $rows[1]['user_id']);
+    }
+
+    public function testAuditPrunesExpiredRowsAtMostOnceAnHour(): void
+    {
+        $db = $this->container['db'];
+        $this->insertAuditAt(time() - 31 * 86400, 'expired');
+        $this->insertAuditAt(time() - 29 * 86400, 'retained');
+        self::assertSame(200, $this->rpc($this->memberHeader)->status);
+        self::assertSame(['retained', 'ok'], array_column($db->table(Audit::TABLE)->asc('id')->findAll(), 'outcome'));
+
+        $this->insertAuditAt(time() - 32 * 86400, 'expired');
+        self::assertSame(200, $this->rpc($this->memberHeader)->status);
+        self::assertSame(1, $db->table(Audit::TABLE)->eq('outcome', 'expired')->count());
+
+        self::assertTrue($db->table('settings')->eq('option', 'mcpserver_audit_last_pruned_at')->update([
+            'value' => (string) (time() - 3601),
+        ]));
+        self::assertSame(200, $this->rpc($this->memberHeader)->status);
+        self::assertSame(0, $db->table(Audit::TABLE)->eq('outcome', 'expired')->count());
+    }
+
+    public function testMetricsIgnoreAuditRowsOlderThanOneDay(): void
+    {
+        $this->insertAuditAt(time() - 86460, 'expired');
+        $this->insertAuditAt(time() - 86340, 'recent', 2);
+        $metrics = (new Metrics($this->container['db']))->snapshot();
+        self::assertSame(['recent' => 1], $metrics['outcome']);
+        self::assertSame([self::IP_A => 1], $metrics['ip']);
+        self::assertSame(['get_me' => 1], $metrics['tool']);
+        self::assertSame([$this->memberId => 1], $metrics['user']);
+        self::assertSame(['recent' => 1], $metrics['would_refuse']);
+        self::assertSame(['p50' => 2.0, 'p95' => 2.0], $metrics['latency_ms']);
+    }
+
+    public function testAuditInsertFailureLogsOnlyASafeMessageAndServesTheCall(): void
+    {
+        $logger = new class extends Logger {
+            public array $events = [];
+            public function log($level, $message, array $context = [])
+            {
+                $this->events[] = [$level, $message, $context];
+            }
+        };
+        $this->container['logger'] = $logger;
+        $this->container['db']->getConnection()->exec('DROP TABLE mcpserver_audit');
+        $response = $this->rpc($this->memberHeader, params: ['name' => 'get_me', 'arguments' => ['sentinel' => 'private-argument']]);
+        self::assertSame(200, $response->status);
+        self::assertFalse(json_decode($response->body, true)['result']['isError']);
+        self::assertContains(['error', 'Unable to write the MCP audit event.', []], $logger->events);
+        $logged = serialize($logger->events);
+        self::assertStringNotContainsString('private-argument', $logged);
+        self::assertStringNotContainsString(explode(':', $this->memberHeader, 2)[1], $logged);
+    }
+
+    /** @dataProvider outOfRangeIds */
+    public function testGuardIdsDeniesOutOfRangeIds(array $params): void
+    {
+        ProcedureCaller::guardIds(['task_id' => 999999, 'column_ids' => [['2147483647', 2]], 'title' => '2147483648']);
+        $this->expectException(ToolError::class);
+        $this->expectExceptionMessageMatches('/\AAccess denied\z/');
+        ProcedureCaller::guardIds($params);
+    }
+
+    public static function outOfRangeIds(): array
+    {
+        return [
+            'top-level ID' => [['task_id' => 2147483648]],
+            'numeric string ID' => [['task_id' => '-2147483649']],
+            'nested ID list' => [['column_ids' => [[1, '2147483648']]]],
+        ];
+    }
+
+    public function testGuardIdsLeavesFreeformMetadataAlone(): void
+    {
+        ProcedureCaller::guardIds(['task_id' => 1, 'values' => ['external_id' => '2147483648']]);
+        $this->addToAssertionCount(1);
+    }
+
+    private function insertAuditAt(int $createdAt, string $outcome, float $ms = 99): void
+    {
+        self::assertTrue($this->container['db']->table(Audit::TABLE)->insert([
+            'user_id' => $this->memberId, 'tool' => 'get_me', 'outcome' => $outcome,
+            'ms' => $ms, 'ip' => self::IP_A, 'created_at' => $createdAt, 'would_refuse' => $outcome,
+        ]));
     }
 
     public function testOpsStayOutOfTheToolSurface(): void

@@ -59,25 +59,59 @@ final class Limits
 
     public function claimUser(int $userId): void
     {
-        $this->charge(self::USER, 'user_per_min', 60, (string) $userId);
+        $this->charge(self::USER, 60, (string) $userId);
     }
 
     public function claimUnauthenticated(?string $ip, bool $failed, ?string $username): void
     {
         $ip ??= '';
-        $this->charge(self::UNAUTH_IP, 'unauth_ip_per_min', 60, $ip);
+        $this->charge(self::UNAUTH_IP, 60, $ip);
         if ($failed) {
-            $this->charge(self::FAILED_IP, 'failed_auth_ip_per_15min', 900, $ip);
-            if ($username !== null) {
-                $this->charge(self::FAILED_IP_USER, 'failed_auth_ip_user_per_15min', 900, $ip . "\0" . strtolower($username));
+            foreach (self::failedAuthBuckets($ip, $username) as $setting => $identity) {
+                $this->charge($setting, 900, $identity);
             }
         }
+    }
+
+    public function checkFailedAuth(?string $ip, string $username): void
+    {
+        $now = time();
+        $query = $this->db->getConnection()->prepare(
+            'SELECT expires_at FROM mcpserver_limit_windows WHERE bucket = ? AND expires_at > ? AND hits >= ?',
+        );
+        foreach (self::failedAuthBuckets($ip ?? '', $username) as $setting => $identity) {
+            $query->execute([self::bucket($setting, $identity), $now, $this->settings[$setting]]);
+            $expires = $query->fetchColumn();
+            $query->closeCursor();
+            if ($expires !== false) {
+                $this->violate(self::reason($setting), (int) $expires - $now);
+            }
+        }
+    }
+
+    private static function failedAuthBuckets(string $ip, ?string $username): array
+    {
+        $buckets = [self::FAILED_IP => $ip];
+        if ($username !== null) {
+            $buckets[self::FAILED_IP_USER] = $ip . "\0" . strtolower($username);
+        }
+        return $buckets;
+    }
+
+    private static function reason(string $setting): string
+    {
+        return substr($setting, strlen('mcpserver_limit_'));
+    }
+
+    private static function bucket(string $setting, string $identity): string
+    {
+        return hash('sha256', $setting . "\0" . $identity);
     }
 
     public function checkBody(int $bytes): void
     {
         if ($bytes > $this->settings[self::MAX_BODY]) {
-            $this->violations[] = 'max_body_bytes';
+            $this->violations['max_body_bytes'] = true;
         }
     }
 
@@ -94,7 +128,7 @@ final class Limits
     /** @return list<string> */
     public function wouldRefuse(): array
     {
-        return $this->enforces() ? [] : $this->violations;
+        return $this->enforces() ? [] : array_keys($this->violations);
     }
 
     private function enforces(): bool
@@ -102,10 +136,10 @@ final class Limits
         return $this->settings[self::MODE] === 'enforce';
     }
 
-    private function charge(string $setting, string $reason, int $window, string $identity): void
+    private function charge(string $setting, int $window, string $identity): void
     {
         $now = time();
-        $bucket = hash('sha256', $setting . "\0" . $identity);
+        $bucket = self::bucket($setting, $identity);
         $pdo = $this->db->getConnection();
         $pdo->prepare('DELETE FROM mcpserver_limit_windows WHERE expires_at <= ?')->execute([$now]);
 
@@ -135,8 +169,13 @@ final class Limits
         }
 
         if ($hits > $this->settings[$setting]) {
-            $this->violations[] = $reason;
-            $this->retryAfter = max($this->retryAfter, $expires - $now);
+            $this->violate(self::reason($setting), $expires - $now);
         }
+    }
+
+    private function violate(string $reason, int $retryAfter): void
+    {
+        $this->violations[$reason] = true;
+        $this->retryAfter = max($this->retryAfter, $retryAfter);
     }
 }

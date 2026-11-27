@@ -6,7 +6,7 @@ namespace Kanboard\Plugin\McpServer\Schema;
 
 use PDO;
 
-const VERSION = 1;
+const VERSION = 2;
 
 function version_1(PDO $pdo): void
 {
@@ -26,4 +26,11 @@ function version_1(PDO $pdo): void
         hits BIGINT NOT NULL
     )");
     $pdo->exec('CREATE INDEX mcpserver_limit_expires_idx ON mcpserver_limit_windows (expires_at)');
+}
+
+function version_2(PDO $pdo): void
+{
+    $pdo->exec('CREATE INDEX mcpserver_audit_created_at_idx ON mcpserver_audit (created_at)');
+    $pdo->prepare('INSERT INTO settings ("option", "value") VALUES (?, ?)')
+        ->execute(['mcpserver_audit_last_pruned_at', '0']);
 }
