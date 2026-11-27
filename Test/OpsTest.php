@@ -56,7 +56,7 @@ final class OpsTest extends TestCase
 
     protected function tearDown(): void
     {
-        $_SESSION = [];
+        KanboardFixture::release($this->container ?? null);
     }
 
     public function testEachCallAuditsOnlyMetadataAndHealthShowsTheCountersToAdmins(): void

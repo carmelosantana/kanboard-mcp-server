@@ -52,7 +52,7 @@ final class CompositeTest extends TestCase
 
     protected function tearDown(): void
     {
-        $_SESSION = [];
+        KanboardFixture::release($this->container ?? null);
     }
 
     public function testSeedUsesBasenameAndSyncsOnlyMissingMilestones(): void

@@ -38,7 +38,7 @@ abstract class McpRequestTestCase extends TestCase
 
     protected function tearDown(): void
     {
-        $_SESSION = [];
+        KanboardFixture::release($this->container ?? null);
     }
 
     protected function request(

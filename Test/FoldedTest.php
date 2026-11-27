@@ -12,6 +12,7 @@ use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Tools\Folded;
 use Kanboard\Plugin\McpServer\Tools\FoldSpec;
 use PHPUnit\Framework\TestCase;
+use Pimple\Container;
 
 require_once __DIR__ . '/KanboardFixture.php';
 require_once __DIR__ . '/../vendor-mcp-server/autoload.php';
@@ -20,10 +21,11 @@ final class FoldedTest extends TestCase
 {
     private Server $server;
     private CallContext $context;
+    private Container $container;
 
     protected function setUp(): void
     {
-        $container = KanboardFixture::container();
+        $container = $this->container = KanboardFixture::container();
         $token = bin2hex(random_bytes(16));
         KanboardFixture::agent($container, 'fold-agent', $token);
         $user = (new KanboardAuthenticator($container))->authenticate('fold-agent', $token);
@@ -62,7 +64,7 @@ final class FoldedTest extends TestCase
 
     protected function tearDown(): void
     {
-        $_SESSION = [];
+        KanboardFixture::release($this->container ?? null);
     }
 
     public function testSelectedActionRequiresItsOwnArguments(): void

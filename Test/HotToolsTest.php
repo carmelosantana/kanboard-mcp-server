@@ -41,7 +41,7 @@ final class HotToolsTest extends TestCase
 
     protected function tearDown(): void
     {
-        $_SESSION = [];
+        KanboardFixture::release($this->container ?? null);
     }
 
     public function testHotToolsKeepTheGoSchemasAndAreAlwaysLoadedInEachProfile(): void
