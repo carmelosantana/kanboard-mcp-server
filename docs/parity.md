@@ -39,6 +39,8 @@ The run found no plugin bugs. Each difference below is recorded on its case in `
 | `remove_swimlane` (swimlane holds a task) | A procedure answering `false` becomes a tool error (`removeSwimlane returned false`) | Returns the text `false` as a success |
 | `download_project_file`, `download_task_file` | File metadata plus `base64`, capped at `mcpserver_max_file_bytes`. Compared on `base64`, which matches | The bare base64 string |
 | any row with credentials | The scrub removes `password`, `api_access_token`, `twofactor_secret`, and user and project `token`s | Returned as Kanboard sends them. The run scrubs both sides, so these never count as differences |
+| `artifact` action `remove` | Moved to `delete` with `kind: artifact` and `confirm_id`, so every destructive action lives in `delete` (branch review). No parity case removes an artifact | `artifact` with `action: remove` |
+| `create_task` with `creator_id` | `creator_id` is not accepted; the caller is always the creator | Any assignable user could be named as creator |
 
 ## Go-side quirks the cases work around
 

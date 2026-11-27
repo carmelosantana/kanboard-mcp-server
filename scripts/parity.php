@@ -196,9 +196,10 @@ function dump(string $container, array $ignore): array
         echo json_encode($out);
         PHP;
     $tables = json_decode(docker($container, 'php -r ' . escapeshellarg($php)), true) ?? [];
-    $ignore = array_merge($ignore, ['path', 'api_access_token', 'password', 'token', 'last_login', 'avg_lead_time', 'avg_cycle_time', 'nb_failed_login', 'lock_expiration_date']);
+    $ignore = array_merge($ignore, ['path', 'etag', 'api_access_token', 'password', 'token', 'last_login', 'avg_lead_time', 'avg_cycle_time', 'nb_failed_login', 'lock_expiration_date']);
     foreach ($tables as $name => $rows) {
-        $rows = normalise($rows, $ignore);
+        // transitions.time_spent is "now - date_moved": wall-clock, so it drifts by a second between the two runs.
+        $rows = normalise($rows, $name === 'transitions' ? array_merge($ignore, ['time_spent']) : $ignore);
         usort($rows, static fn ($a, $b) => strcmp(json_encode($a), json_encode($b)));
         $tables[$name] = $rows;
     }
