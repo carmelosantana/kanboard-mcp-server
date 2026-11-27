@@ -63,6 +63,8 @@ final class McpController extends BaseController
         // Health uses the transport's token parser and a fixed ping body.
         $body = $health ? '{"jsonrpc":"2.0","id":1,"method":"ping"}' : $this->request->getBody();
         $authorization = $this->request->getHeader('Authorization');
+        $hasAuthorization = trim($authorization) !== '';
+        $anonymousHealth = $health && !$hasAuthorization;
         $userId = null;
         $attemptedUser = null;
         $denied = false;
@@ -116,8 +118,8 @@ final class McpController extends BaseController
         if ($denied) {
             $outcome = 'denied';
             $reply = [403, ['Content-Type' => 'text/plain; charset=utf-8'], 'App admin required.'];
-        } elseif ($outcome === 'unauthenticated' && $userId === null && $limits->retryAfter() === 0) {
-            $limits->claimUnauthenticated($ip, trim($authorization) !== '', $attemptedUser);
+        } elseif (!$anonymousHealth && $outcome === 'unauthenticated' && $userId === null && $limits->retryAfter() === 0) {
+            $limits->claimUnauthenticated($ip, $hasAuthorization, $attemptedUser);
         }
 
         if (($retryAfter = $limits->retryAfter()) > 0) {
@@ -133,6 +135,9 @@ final class McpController extends BaseController
                 $status['counters'] = $counters();
             }
             $reply = [200, ['Content-Type' => 'application/json'], json_encode($status, JSON_THROW_ON_ERROR)];
+            if ($anonymousHealth) {
+                return $reply;
+            }
         }
 
         // The adapter may return an arbitrary client-supplied name. Persist

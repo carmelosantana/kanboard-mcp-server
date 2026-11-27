@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kanboard\Plugin\McpServer\Ops;
 
 use PicoDb\Database;
+use PDO;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Throwable;
@@ -52,15 +53,23 @@ final readonly class Audit
         $query->execute([self::LAST_PRUNED]);
         $lastPruned = $query->fetchColumn();
         $query->closeCursor();
-        if ($lastPruned === false || (int) $lastPruned > $now - self::PRUNE_INTERVAL_SECONDS) {
+        if ($lastPruned !== false && (int) $lastPruned > $now - self::PRUNE_INTERVAL_SECONDS) {
             return;
         }
 
         // Claim the hour and prune in one transaction so concurrent writers prune only once.
         $pdo->beginTransaction();
         try {
-            $claim = $pdo->prepare("UPDATE settings SET $value = ? WHERE $option = ? AND $value = ?");
-            $claim->execute([(string) $now, self::LAST_PRUNED, $lastPruned]);
+            if ($lastPruned === false) {
+                $insert = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+                    ? "INSERT IGNORE INTO settings ($option, $value) VALUES (?, ?)"
+                    : "INSERT INTO settings ($option, $value) VALUES (?, ?) ON CONFLICT ($option) DO NOTHING";
+                $claim = $pdo->prepare($insert);
+                $claim->execute([self::LAST_PRUNED, (string) $now]);
+            } else {
+                $claim = $pdo->prepare("UPDATE settings SET $value = ? WHERE $option = ? AND $value = ?");
+                $claim->execute([(string) $now, self::LAST_PRUNED, $lastPruned]);
+            }
             if ($claim->rowCount() === 1) {
                 $pdo->prepare('DELETE FROM ' . self::TABLE . ' WHERE created_at < ?')->execute([$now - self::RETENTION_SECONDS]);
             }

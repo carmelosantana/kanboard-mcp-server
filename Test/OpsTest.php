@@ -178,13 +178,26 @@ final class OpsTest extends TestCase
         self::assertSame(1, $metrics['outcome']['ok']);
     }
 
-    public function testObserveModeServesPublicHealthOverTheUnauthenticatedLimit(): void
+    public function testObserveModeDoesNotRecordAnonymousHealthAsAnUnauthenticatedRequest(): void
     {
         $this->settings([Limits::UNAUTH_IP => '1']);
         self::assertSame(401, $this->rpc()->status);
         self::assertSame(200, $this->rpc(action: 'health')->status);
         $metrics = (new Metrics($this->container['db']))->snapshot();
-        self::assertSame(['unauth_ip_per_min' => 1], $metrics['would_refuse']);
+        self::assertSame([], $metrics['would_refuse']);
+        self::assertSame(1, $metrics['outcome']['unauthenticated']);
+    }
+
+    public function testEnforceModeServesOneHundredAnonymousHealthProbesWithoutChargingTheirIp(): void
+    {
+        $this->settings([Limits::MODE => 'enforce', Limits::UNAUTH_IP => '1']);
+        for ($i = 0; $i < 100; ++$i) {
+            self::assertSame(200, $this->rpc(action: 'health')->status);
+        }
+        self::assertSame(401, $this->rpc()->status);
+        $this->assertThrottled($this->rpc(), 60);
+        $metrics = (new Metrics($this->container['db']))->snapshot();
+        self::assertSame(1, $metrics['outcome']['unauthenticated']);
     }
 
     public function testAnonymousRequestsHaveTheirOwnIpLimit(): void
@@ -258,6 +271,23 @@ final class OpsTest extends TestCase
         ]));
         self::assertSame(200, $this->rpc($this->memberHeader)->status);
         self::assertSame(0, $db->table(Audit::TABLE)->eq('outcome', 'expired')->count());
+    }
+
+    public function testAuditRestoresAMissingPruneMarkerAndPrunesExpiredRows(): void
+    {
+        $db = $this->container['db'];
+        $marker = $db->table('settings')->eq('option', 'mcpserver_audit_last_pruned_at');
+        self::assertTrue($marker->remove());
+        self::assertSame(0, $marker->count());
+        $this->insertAuditAt(time() - 31 * 86400, 'expired');
+
+        $before = time();
+        self::assertSame(200, $this->rpc($this->memberHeader)->status);
+        self::assertSame(1, $marker->count());
+        $prunedAt = (int) $marker->findOneColumn('value');
+        self::assertGreaterThanOrEqual($before, $prunedAt);
+        self::assertLessThanOrEqual(time(), $prunedAt);
+        self::assertSame(['ok'], array_column($db->table(Audit::TABLE)->asc('id')->findAll(), 'outcome'));
     }
 
     public function testMetricsIgnoreAuditRowsOlderThanOneDay(): void
