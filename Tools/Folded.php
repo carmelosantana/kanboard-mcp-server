@@ -349,6 +349,77 @@ final class Folded
         ]);
     }
 
+    public static function registerAdmin(ToolRegistry $registry, ProcedureCaller $caller, Container $container): void
+    {
+        $schemas = array_fill_keys(['user_id', 'group_id', 'agent_user_id'], ['type' => 'integer']);
+        $schemas += array_fill_keys(['username', 'password', 'name', 'email', 'role', 'kind', 'label', 'external_id'], ['type' => 'string']);
+        $schemas['owner_user_id'] = [
+            'type' => 'integer',
+            'description' => 'Human owner of an agent. Omit or pass 0 to list agents for all owners.',
+        ];
+
+        self::adminGroup($registry, $caller, $container, $schemas, 'user_read', 'Read users, agent roster, groups, and application roles.', [
+            'list' => ['getAllUsers'],
+            'get' => ['getUser', ['user_id']],
+            'by_name' => ['getUserByName', ['username']],
+            'agents' => [static fn (array $args) => self::callRoster($caller, 'getAgents', $args), [], ['owner_user_id']],
+            'groups' => ['getAllGroups'],
+            'group' => ['getGroup', ['group_id']],
+            'member_groups' => ['getMemberGroups', ['user_id']],
+            'group_members' => ['getGroupMembers', ['group_id']],
+            'app_roles' => ['getApplicationRoles'],
+        ]);
+
+        self::adminGroup($registry, $caller, $container, $schemas, 'user_write', 'Manage users, roster agents, groups, and group membership.', [
+            'create' => ['createUser', ['username', 'password'], ['name', 'email', 'role']],
+            'update' => ['updateUser', ['user_id'], ['username', 'name', 'email', 'role'], ['user_id' => 'id']],
+            'enable' => ['enableUser', ['user_id']],
+            'disable' => ['disableUser', ['user_id']],
+            'agent_create' => [
+                static fn (array $args) => self::callRoster($caller, 'createAgent', $args, keepIssuedToken: true),
+                ['owner_user_id', 'kind'], ['label'],
+            ],
+            'agent_disable' => [static fn (array $args) => self::callRoster($caller, 'disableAgent', $args), ['agent_user_id']],
+            'group_create' => ['createGroup', ['name'], ['external_id']],
+            'group_update' => ['updateGroup', ['group_id'], ['name', 'external_id']],
+            'group_member_add' => ['addGroupMember', ['group_id', 'user_id']],
+        ]);
+    }
+
+    private static function adminGroup(
+        ToolRegistry $registry,
+        ProcedureCaller $caller,
+        Container $container,
+        array $schemas,
+        string $name,
+        string $description,
+        array $actions,
+    ): void {
+        $session = $container['userSession'];
+        foreach ($actions as $nameOfAction => $action) {
+            $target = $action[0];
+            $actions[$nameOfAction][0] = static function (array $args, CallContext $context) use ($session, $caller, $target): mixed {
+                if (!$session->isLogged() || !$session->isAdmin()) {
+                    throw new ToolError('Access denied');
+                }
+
+                return is_string($target) ? $caller->call($target, $args) : $target($args, $context);
+            };
+        }
+        self::group($registry, $caller, $schemas, $name, $description, $actions, ['admin']);
+    }
+
+    private static function callRoster(ProcedureCaller $caller, string $procedure, array $args, bool $keepIssuedToken = false): array
+    {
+        $result = $caller->call($procedure, $args);
+        if (($result['ok'] ?? false) !== true) {
+            throw new ToolError($procedure . ' refused: ' . ($result['reason'] ?? 'unexpected response'));
+        }
+
+        // Provisioning returns the newly issued token once so the caller can install it.
+        return Scrub::secrets($result, keepUserToken: $keepIssuedToken);
+    }
+
     private static function callOwnedWrite(ProcedureCaller $caller, string $procedure, array $args, ?array $row, string $ownerKey): mixed
     {
         if (empty($row[$ownerKey]) || (int) $row[$ownerKey] !== (int) $args[$ownerKey]) {
@@ -390,9 +461,10 @@ final class Folded
         string $name,
         string $description,
         array $actions,
+        array $profiles = ['full', 'admin'],
     ): void {
         $actions = array_map(static fn (array $action): array => $action + [1 => [], 2 => [], 3 => []], $actions);
-        self::register($registry, $caller, new FoldSpec($name, $description, $actions, $schemas, profiles: ['full', 'admin']));
+        self::register($registry, $caller, new FoldSpec($name, $description, $actions, $schemas, profiles: $profiles));
     }
 
     private static function taskList(ProcedureCaller $caller, array $args): mixed
