@@ -8,6 +8,7 @@ if (!empty($mcpServerSidebar)) : ?>
     </li>
     <?php return; ?>
 <?php endif ?>
+<?php $recommendations = (new Limits($this->form->db, $this->form->configModel))->recommendations() ?>
 
 <div class="page-header"><h2><?= t('MCP Server') ?></h2></div>
 
@@ -25,9 +26,20 @@ if (!empty($mcpServerSidebar)) : ?>
     ] as $key => $label) : ?>
         <?= $this->form->label($label, $key) ?>
         <?= $this->form->input('number', $key, $values, [], ['min="1"', 'max="2147483647"', 'required']) ?>
+        <span><?= isset($recommendations[$key]) ? t('Recommended value %s', $recommendations[$key]) : t('No recommendation available') ?></span>
     <?php endforeach ?>
     <div class="form-actions"><button type="submit" class="btn btn-blue"><?= t('Save') ?></button></div>
 </form>
+
+<?php if ($recommendations !== []) : ?>
+    <form method="post" action="<?= $this->url->href('SettingsController', 'save', ['plugin' => 'McpServer']) ?>">
+        <?= $this->form->csrf() ?>
+        <?php foreach ($recommendations + $values as $key => $value) : ?>
+            <input type="hidden" name="<?= $this->text->e($key) ?>" value="<?= $this->text->e((string) $value) ?>">
+        <?php endforeach ?>
+        <div class="form-actions"><button type="submit" class="btn"><?= t('Apply recommendations') ?></button></div>
+    </form>
+<?php endif ?>
 
 <h2><?= t('Metrics') ?></h2>
 <?php foreach ([
