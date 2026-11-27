@@ -4,7 +4,7 @@
 // Each non-deprecated Go tool maps to {tool, action}: "keep" tools keep their own name (action null);
 // "fold" tools map to the grouped tool and action per the plan's registry checklist (tool names and
 // action names there are frozen). The vote's own wording wins only where the plan is silent
-// (chat_*, get_version). Test-only: this map is never registered as aliases.
+// (chat_*). Test-only: this map is never registered as aliases.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -89,8 +89,8 @@ const FOLD: Record<string, string> = {
   // chat (names from the vote; the chat plan owns the final actions)
   reserve_paths: 'chat_write reserve_paths', release_paths: 'chat_write release_paths',
   claim_project: 'chat_write claim_project', list_leases: 'chat_read list_leases', read_room: 'chat_read room_history',
-  // system (vote only; the plan has no system tool)
-  get_version: 'system_read version',
+  // the server version moved into whoami (plan Task 12)
+  get_version: 'whoami',
 };
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -107,7 +107,7 @@ for (const v of votes) {
   }
   let tool: string, action: string | null;
   if (v.final === 'keep') [tool, action] = [v.name, null];
-  else if (FOLD[v.name]) [tool, action] = FOLD[v.name].split(' ') as [string, string];
+  else if (FOLD[v.name]) { const [t, a] = FOLD[v.name].split(' '); [tool, action] = [t, a ?? null]; }
   else { problems.push(`no replacement for ${v.name}`); continue; }
   const key = `${tool}/${action}`;
   if (action !== null && seen.has(key)) problems.push(`two old tools map to ${key} (ok only for deliberate merges): ${v.name}`);

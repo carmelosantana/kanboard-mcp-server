@@ -696,8 +696,8 @@
   },
   {
     "old": "get_version",
-    "tool": "system_read",
-    "action": "version"
+    "tool": "whoami",
+    "action": null
   },
   {
     "old": "get_color_list",
