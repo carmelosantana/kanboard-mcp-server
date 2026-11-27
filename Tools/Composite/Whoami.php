@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Kanboard\Plugin\McpServer\Tools\Composite;
+
+use CarmeloSantana\PHPAgents\Mcp\Server\Tool;
+use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
+use Kanboard\Plugin\Agents\Model\AgentTable;
+use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
+use Kanboard\Plugin\McpServer\Mcp\Scrub;
+use Kanboard\Plugin\McpServer\Plugin;
+use PicoDb\SQLException;
+use Pimple\Container;
+
+final class Whoami
+{
+    public static function register(ToolRegistry $registry, ProcedureCaller $caller, Container $container): void
+    {
+        $registry->add(new Tool(
+            'whoami',
+            'Show your authenticated Kanboard identity, roles, agent roster entry, and server versions.',
+            ['type' => 'object', 'properties' => (object) []],
+            static function () use ($caller, $container): array {
+                $user = $caller->call('getMe', []);
+                $userId = (int) $user['id'];
+                $projectRoles = [];
+                foreach ($caller->call('getMyProjectsList', []) as $projectId => $name) {
+                    $projectRoles[$projectId] = $caller->call('getProjectUserRole', [
+                        'project_id' => (int) $projectId, 'user_id' => $userId,
+                    ]);
+                }
+
+                return [
+                    'user' => Scrub::secrets($user),
+                    'roles' => ['application' => $user['role'], 'projects' => (object) $projectRoles],
+                    'agent' => self::agent($container, $userId),
+                    'kanboard_version' => $caller->call('getVersion', []),
+                    'server_version' => Plugin::VERSION,
+                ];
+            },
+            annotations: ['readOnlyHint' => true, 'destructiveHint' => false],
+            profiles: ['full', 'core', 'admin'],
+        ));
+    }
+
+    public static function agent(Container $container, int $userId): ?array
+    {
+        if (!class_exists(AgentTable::class)) {
+            return null;
+        }
+        // The roster API is admin-only. Look up only the authenticated caller through the Agents model.
+        try {
+            $row = (new AgentTable($container))->getByAgent($userId);
+        } catch (SQLException $error) {
+            // The class can load when Agents has not been migrated.
+            return null;
+        }
+
+        return $row === null ? null : [
+            'agent_user_id' => (int) $row['agent_user_id'],
+            'owner_user_id' => (int) $row['owner_user_id'],
+            'kind' => $row['kind'],
+        ];
+    }
+}

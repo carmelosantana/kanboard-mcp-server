@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace McpServerTests;
 
-use CarmeloSantana\PHPAgents\Mcp\Server\Tool;
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
-
 require_once __DIR__ . '/ControllerTest.php';
 
 final class SurfaceTest extends McpRequestTestCase
@@ -35,28 +32,11 @@ final class SurfaceTest extends McpRequestTestCase
 
     public function testProfilesHaveThePlannedCountsWithCompositeRegistrations(): void
     {
-        $register = $this->container['mcpServerRegisterTools'];
-        $this->container['mcpServerRegisterTools'] = $this->container->protect(
-            static function (ToolRegistry $registry, string $profile) use ($register): void {
-                $register($registry, $profile);
-                foreach (self::COMPOSITES as $name) {
-                    if ($registry->find($name) === null) {
-                        $registry->add(new Tool(
-                            $name,
-                            'Composite test fixture',
-                            ['type' => 'object'],
-                            static fn () => [],
-                            profiles: $name === 'whoami' ? ['full', 'core', 'admin'] : ['full', 'admin'],
-                        ));
-                    }
-                }
-            },
-        );
-
         foreach (self::ROUTES as $path => [, $count]) {
             $tools = $this->tools($path);
             self::assertCount($count, $tools, $path);
-            self::assertArrayHasKey('whoami', $tools);
+            $expected = $path === '/mcp/core' ? ['whoami'] : self::COMPOSITES;
+            self::assertEqualsCanonicalizing($expected, array_intersect(array_keys($tools), self::COMPOSITES));
         }
     }
 

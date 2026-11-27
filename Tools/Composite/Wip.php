@@ -1,0 +1,51 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Kanboard\Plugin\McpServer\Tools\Composite;
+
+use CarmeloSantana\PHPAgents\Mcp\Server\Tool;
+use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
+use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
+use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
+use Kanboard\Plugin\McpServer\Mcp\Scrub;
+
+final class Wip
+{
+    public static function register(ToolRegistry $registry, ProcedureCaller $caller): void
+    {
+        $registry->add(new Tool(
+            'wip',
+            'List ranked work-in-progress flags from Agents. Optionally filter by project or include unflagged tickets.',
+            [
+                'type' => 'object',
+                'properties' => [
+                    'project_ids' => ['type' => 'array', 'items' => ['type' => 'integer', 'minimum' => 1]],
+                    'include_unflagged' => ['type' => 'boolean', 'default' => false],
+                    'limit' => ['type' => 'integer', 'minimum' => 0, 'default' => 25, 'description' => 'Maximum rows. Use 0 for all rows.'],
+                ],
+            ],
+            static function (array $args) use ($caller): array {
+                $params = ['scope' => 'agents'];
+                if (!empty($args['project_ids'])) {
+                    $params['project_ids'] = array_map('intval', $args['project_ids']);
+                }
+                if (!empty($args['include_unflagged'])) {
+                    $params['include_unflagged'] = true;
+                }
+                $result = $caller->call('getWipFlags', $params);
+                if (!is_array($result['rows'] ?? null)) {
+                    throw new ToolError('getWipFlags did not return WIP rows');
+                }
+                $limit = (int) ($args['limit'] ?? 25);
+                if ($limit > 0) {
+                    $result['rows'] = array_slice($result['rows'], 0, $limit);
+                }
+
+                return Scrub::secrets($result);
+            },
+            annotations: ['readOnlyHint' => true, 'destructiveHint' => false],
+            profiles: ['full', 'admin'],
+        ));
+    }
+}
