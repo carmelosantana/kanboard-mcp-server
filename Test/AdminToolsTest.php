@@ -105,28 +105,59 @@ final class AdminToolsTest extends TestCase
         $oneTimeToken = bin2hex(random_bytes(32));
         $handler = $this->container['api']->getProcedureHandler();
         $handler->withCallback('getAgents', static fn ($owner_user_id = 0) => ['ok' => true, 'agents' => [compact('owner_user_id')]]);
-        $handler->withCallback('createAgent', static fn ($owner_user_id, $kind, $label = '') => [
-            'ok' => true, 'username' => 'fixture.codex', 'token' => $oneTimeToken,
-            'api_access_token' => $oneTimeToken, ...compact('owner_user_id', 'kind', 'label'),
-        ]);
+        $handler->withCallback('createAgent', static function ($owner_user_id, $kind, $label = '') use ($oneTimeToken) {
+            self::assertGreaterThan(0, $owner_user_id);
+            self::assertSame([' Codex ', 'Fixture agent'], [$kind, $label]);
+            return [
+                'ok' => true, 'agent_user_id' => 42, 'username' => 'fixture.codex', 'token' => $oneTimeToken,
+                'api_access_token' => $oneTimeToken,
+            ];
+        });
         $handler->withCallback('disableAgent', static fn ($agent_user_id) => [
             'ok' => false, 'reason' => 'not_agent',
         ]);
 
         $roster = $this->value('user_read', ['action' => 'agents', 'owner_user_id' => $owner_user_id]);
         self::assertSame([compact('owner_user_id')], $roster['agents']);
-        $agent = $this->value('user_write', [
-            'action' => 'agent_create', 'owner_user_id' => $owner_user_id, 'kind' => 'codex', 'label' => 'Fixture agent',
+        $result = $this->call('user_write', [
+            'action' => 'agent_create', 'owner_user_id' => $owner_user_id, 'kind' => ' Codex ', 'label' => 'Fixture agent',
         ]);
+        $content = $result['content'][0]['text'];
+        self::assertFalse(str_contains($content, $oneTimeToken), 'The issued token was exposed in the response');
+        self::assertFalse($result['isError'], $content);
+        $agent = json_decode($content, true, flags: JSON_THROW_ON_ERROR);
+        self::assertArrayNotHasKey('token', $agent);
+        self::assertArrayNotHasKey('api_access_token', $agent);
+        self::assertTrue($agent['ok']);
+        self::assertSame(42, $agent['agent_user_id']);
+        self::assertSame('fixture.codex', $agent['username']);
         self::assertSame($owner_user_id, $agent['owner_user_id']);
         self::assertSame('codex', $agent['kind']);
-        self::assertSame('Fixture agent', $agent['label']);
-        self::assertTrue(($agent['token'] ?? null) === $oneTimeToken);
-        self::assertArrayNotHasKey('api_access_token', $agent);
+        self::assertStringContainsString('Agents UI', $agent['note']);
+        self::assertStringContainsString('install-token.sh', $agent['note']);
 
         $result = $this->call('user_write', ['action' => 'agent_disable', 'agent_user_id' => $owner_user_id]);
         self::assertTrue($result['isError']);
         self::assertStringContainsString('not_agent', $result['content'][0]['text']);
+    }
+
+    public function testUserWriteScrubsNestedCredentialsFromProcedureResults(): void
+    {
+        $token = bin2hex(random_bytes(32));
+        $handler = $this->container['api']->getProcedureHandler();
+        $handler->withCallback('enableUser', static fn ($user_id) => [
+            'user' => ['id' => $user_id, 'username' => 'fixture.user', 'token' => $token, 'api_access_token' => $token],
+        ]);
+
+        $user_id = $this->member['id'];
+        $result = $this->call('user_write', ['action' => 'enable', 'user_id' => $user_id]);
+        $content = $result['content'][0]['text'];
+        self::assertFalse(str_contains($content, $token), 'A stored token was exposed in the response');
+        self::assertFalse($result['isError'], $content);
+        self::assertSame(
+            ['user' => ['id' => $user_id, 'username' => 'fixture.user']],
+            json_decode($content, true, flags: JSON_THROW_ON_ERROR),
+        );
     }
 
     public function testAdminCanWriteUsersAndGroupMembershipThroughKanboard(): void

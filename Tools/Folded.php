@@ -376,7 +376,17 @@ final class Folded
             'enable' => ['enableUser', ['user_id']],
             'disable' => ['disableUser', ['user_id']],
             'agent_create' => [
-                static fn (array $args) => self::callRoster($caller, 'createAgent', $args, keepIssuedToken: true),
+                static function (array $args) use ($caller): array {
+                    $agent = self::callRoster($caller, 'createAgent', $args);
+                    return [
+                        'ok' => $agent['ok'],
+                        'agent_user_id' => $agent['agent_user_id'],
+                        'username' => $agent['username'],
+                        'owner_user_id' => $args['owner_user_id'],
+                        'kind' => strtolower(trim($args['kind'])),
+                        'note' => 'The Agents UI shows the token once when issued. Use install-token.sh to install it.',
+                    ];
+                },
                 ['owner_user_id', 'kind'], ['label'],
             ],
             'agent_disable' => [static fn (array $args) => self::callRoster($caller, 'disableAgent', $args), ['agent_user_id']],
@@ -396,28 +406,29 @@ final class Folded
         array $actions,
     ): void {
         $session = $container['userSession'];
+        $scrubWrite = $name === 'user_write';
         foreach ($actions as $nameOfAction => $action) {
             $target = $action[0];
-            $actions[$nameOfAction][0] = static function (array $args, CallContext $context) use ($session, $caller, $target): mixed {
+            $actions[$nameOfAction][0] = static function (array $args, CallContext $context) use ($session, $caller, $target, $scrubWrite): mixed {
                 if (!$session->isLogged() || !$session->isAdmin()) {
                     throw new ToolError('Access denied');
                 }
 
-                return is_string($target) ? $caller->call($target, $args) : $target($args, $context);
+                $result = is_string($target) ? $caller->call($target, $args) : $target($args, $context);
+                return $scrubWrite ? Scrub::secrets($result) : $result;
             };
         }
         self::group($registry, $caller, $schemas, $name, $description, $actions, ['admin']);
     }
 
-    private static function callRoster(ProcedureCaller $caller, string $procedure, array $args, bool $keepIssuedToken = false): array
+    private static function callRoster(ProcedureCaller $caller, string $procedure, array $args): array
     {
         $result = $caller->call($procedure, $args);
         if (($result['ok'] ?? false) !== true) {
             throw new ToolError($procedure . ' refused: ' . ($result['reason'] ?? 'unexpected response'));
         }
 
-        // Provisioning returns the newly issued token once so the caller can install it.
-        return Scrub::secrets($result, keepUserToken: $keepIssuedToken);
+        return $result;
     }
 
     private static function callOwnedWrite(ProcedureCaller $caller, string $procedure, array $args, ?array $row, string $ownerKey): mixed
