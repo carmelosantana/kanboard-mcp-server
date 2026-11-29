@@ -229,7 +229,14 @@ function short(mixed $value): string
     return mb_strlen($text) > 400 ? mb_substr($text, 0, 400) . '…' : $text;
 }
 
-$cases = $spec['cases'];
+// The chat cases need the Go server talking to a throwaway Node chat server, and AgentChat on the plugin side,
+// both seeded as chat_fixture says. parity.sh does not start that stack yet (docs/parity.md), so they are skipped.
+$isChat = static fn (array $c): bool => in_array($c['tool'], $chat, true);
+$chatCases = array_filter($spec['cases'], $isChat);
+$cases = array_values(array_filter($spec['cases'], static fn (array $c): bool => !$isChat($c)));
+if ($chatCases !== []) {
+    printf("skipped %d chat cases (no Node chat server on the parity stack)\n", count($chatCases));
+}
 $covered = array_unique(array_column($cases, 'tool'));
 $missing = array_diff($scope, $covered);
 $unknown = array_diff($covered, $scope);
