@@ -16,6 +16,7 @@ if (!empty($mcpServerSidebar)) : ?>
     <?= $this->form->csrf() ?>
     <?= $this->form->label(t('Limits mode'), Limits::MODE) ?>
     <?= $this->form->select(Limits::MODE, ['observe' => t('Observe'), 'enforce' => t('Enforce')], $values) ?>
+    <p class="form-help"><?= t('Failed authentication limits always refuse, in either mode.') ?></p>
     <?php foreach ([
         Limits::USER => t('Requests per user per minute'),
         Limits::UNAUTH_IP => t('Unauthenticated requests per IP per minute'),

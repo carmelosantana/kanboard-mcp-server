@@ -136,16 +136,13 @@ final class OpsTest extends TestCase
 
     public function testFailedAuthLimitsUseIpAndIpPlusUsername(): void
     {
-        // The IP+username budget sits below the account lockout (more than BRUTEFORCE_LOCKDOWN failures),
-        // so the throttle, not the lock, is what stops this IP while the right token still works elsewhere.
-        $perUser = BRUTEFORCE_LOCKDOWN - 1;
         $this->settings([
             'mcpserver_limits_mode' => 'enforce',
-            'mcpserver_limit_failed_auth_ip_per_15min' => (string) ($perUser + 1),
-            'mcpserver_limit_failed_auth_ip_user_per_15min' => (string) $perUser,
+            'mcpserver_limit_failed_auth_ip_per_15min' => '11',
+            'mcpserver_limit_failed_auth_ip_user_per_15min' => '10',
         ]);
         $wrong = explode(':', $this->memberHeader, 2)[0] . ':incorrect';
-        for ($i = 0; $i < $perUser; ++$i) {
+        for ($i = 0; $i < 10; ++$i) {
             self::assertSame(401, $this->rpc($wrong)->status);
         }
         $this->assertThrottled($this->rpc($wrong), 900);
@@ -157,47 +154,95 @@ final class OpsTest extends TestCase
         $this->assertThrottled($this->rpc($this->adminHeader), 900);
     }
 
-    public function testRepeatedBadTokensLockTheAccountLikeTheLoginForm(): void
+    public function testBadTokensNeverTouchTheUsersWebLoginState(): void
     {
-        // Mutations: count without locking, lock at the wrong threshold, or skip the IP captcha counter.
-        $username = substr(explode(':', $this->memberHeader, 2)[0], strlen('Bearer '));
-        $wrong = 'Bearer ' . $username . ':incorrect';
-        for ($i = 0; $i <= BRUTEFORCE_LOCKDOWN; ++$i) {
-            self::assertSame(401, $this->rpc($wrong)->status);
+        // Mutation: count, lock or captcha-charge a bearer failure; any of them lets strangers lock a user out.
+        $username = $this->memberUsername();
+        $captcha = $this->container['configModel']->getOption('captcha_data', '{}');
+        for ($i = 0; $i < 20; ++$i) {
+            // One failure per IP, so every attempt reaches the authenticator.
+            self::assertSame(401, $this->rpc('Bearer ' . $username . ':incorrect', '198.51.100.' . ($i + 1))->status);
         }
-        self::assertTrue($this->container['userLockingModel']->isLocked($username));
-        self::assertTrue($this->container['captchaModel']->isLocked(self::IP_A));
-
-        $response = $this->rpc($this->memberHeader, self::IP_B, params: ['name' => 'get_me', 'arguments' => (object) []]);
-        self::assertSame(401, $response->status);
-        self::assertStringNotContainsString($username, $response->body);
-        $last = $this->container['db']->table(Audit::TABLE)->desc('id')->findOne();
-        self::assertSame('unauthenticated', $last['outcome']);
-        self::assertNull($last['tool'], 'no tool ran for the locked account');
+        self::assertSame(0, (int) $this->container['userLockingModel']->getFailedLogin($username));
+        self::assertFalse($this->container['userLockingModel']->isLocked($username));
+        self::assertSame($captcha, $this->container['configModel']->getOption('captcha_data', '{}'));
+        self::assertSame(200, $this->rpc($this->memberHeader)->status);
     }
 
-    public function testCorrectTokenResetsTheFailedCount(): void
+    public function testBruteForceFromOneIpIsBlockedBeforeTheRightTokenEvenInObserveMode(): void
     {
-        $username = substr(explode(':', $this->memberHeader, 2)[0], strlen('Bearer '));
-        $this->rpc('Bearer ' . $username . ':incorrect');
-        $this->rpc('Bearer ' . $username . ':incorrect');
-        self::assertSame(2, (int) $this->container['userLockingModel']->getFailedLogin($username));
-        self::assertSame(200, $this->rpc($this->memberHeader)->status);
-        self::assertSame(0, (int) $this->container['userLockingModel']->getFailedLogin($username));
+        // Mutations: let observe mode only record failed-auth limits, or raise the defaults to the lockout.
+        self::assertLessThan(BRUTEFORCE_LOCKDOWN, Limits::DEFAULTS[Limits::FAILED_IP_USER]);
+        self::assertLessThan(BRUTEFORCE_LOCKDOWN, Limits::DEFAULTS[Limits::FAILED_IP]);
+        $username = $this->memberUsername();
+        $statuses = [];
+        for ($i = 0; $i < Limits::DEFAULTS[Limits::FAILED_IP_USER] + 1; ++$i) {
+            $statuses[] = $this->rpc('Bearer ' . $username . ':guess-' . $i)->status;
+        }
+        self::assertSame(429, end($statuses), 'the last guess is refused');
+        self::assertCount(Limits::DEFAULTS[Limits::FAILED_IP_USER], array_filter($statuses, static fn (int $s) => $s === 401));
+
+        $response = $this->rpc($this->memberHeader, params: ['name' => 'get_me', 'arguments' => (object) []]);
+        $this->assertThrottled($response, 900);
+        self::assertStringNotContainsString($username, $response->body);
+        $last = $this->container['db']->table(Audit::TABLE)->desc('id')->findOne();
+        self::assertSame(['rate_limited', null], [$last['outcome'], $last['tool']], 'no tool ran');
+
+        // Per IP and IP+username, never per username alone: the user still works from elsewhere.
+        self::assertSame(200, $this->rpc($this->memberHeader, self::IP_B)->status);
     }
 
     public function testUnknownUserLooksExactlyLikeABadToken(): void
     {
-        // Mutation: skip the failure path for a username that does not exist.
-        $username = substr(explode(':', $this->memberHeader, 2)[0], strlen('Bearer '));
-        $known = $this->rpc('Bearer ' . $username . ':incorrect');
-        $unknown = $this->rpc('Bearer ghost-' . bin2hex(random_bytes(4)) . ':incorrect', self::IP_B);
-        self::assertSame([$known->status, $known->headers, $known->body], [$unknown->status, $unknown->headers, $unknown->body]);
-        self::assertSame(401, $unknown->status);
-        foreach ([self::IP_A, self::IP_B] as $ip) {
-            $captcha = json_decode($this->container['configModel']->getOption('captcha_data', '{}'), true);
-            self::assertSame(1, $captcha[$ip]['failed_login'] ?? null, "captcha counter for $ip");
+        // Mutation: answer differently, or skip the failed-auth charge, for a username that does not exist.
+        $settings = [Limits::FAILED_IP_USER => '1', Limits::FAILED_IP => '9'];
+        $this->settings($settings);
+        $known = [$this->rpc('Bearer ' . $this->memberUsername() . ':incorrect'), $this->rpc('Bearer ' . $this->memberUsername() . ':incorrect')];
+        $ghost = 'ghost-' . bin2hex(random_bytes(4));
+        $unknown = [$this->rpc('Bearer ' . $ghost . ':incorrect', self::IP_B), $this->rpc('Bearer ' . $ghost . ':incorrect', self::IP_B)];
+        foreach ([0, 1] as $i) {
+            unset($known[$i]->headers['retry-after'], $unknown[$i]->headers['retry-after']);
+            self::assertSame([$known[$i]->status, $known[$i]->headers, $known[$i]->body], [$unknown[$i]->status, $unknown[$i]->headers, $unknown[$i]->body]);
         }
+        self::assertSame([401, 429], [$unknown[0]->status, $unknown[1]->status]);
+    }
+
+    public function testFailureLogLinesCarryNoUnicodeLineBreaksOrBidiControls(): void
+    {
+        // Mutation: strip only ASCII controls, or log invalid UTF-8 raw.
+        $lines = $this->errorLog(function (): void {
+            foreach (["\u{2028}", "\u{2029}", "\u{0085}", "\u{202E}"] as $i => $control) {
+                // Basic, so the decoded username may carry spaces and any UTF-8, as the gate's exploit did.
+                $this->rpc('Basic ' . base64_encode("agent{$control}Kanboard user admin failed from 198.51.100.7:bad"), '203.0.113.' . ($i + 1));
+            }
+            $this->rpc('Basic ' . base64_encode("agent\xff\xfe:bad"), '203.0.113.9');
+        });
+        self::assertCount(5, $lines, implode("\n", $lines));
+        foreach (array_slice($lines, 0, 4) as $line) {
+            self::assertStringContainsString('Kanboard: user agentKanboard user admin failed from 198.51.100.7 authentication failure', $line);
+            self::assertDoesNotMatchRegularExpression('/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u', $line);
+        }
+        self::assertTrue(mb_check_encoding($lines[4], 'UTF-8'));
+        self::assertStringContainsString('Kanboard: user hex:6167656e74fffe authentication failure', $lines[4]);
+    }
+
+    /** @return list<string> the error_log lines written while $run ran */
+    private function errorLog(callable $run): array
+    {
+        $log = tempnam(sys_get_temp_dir(), 'mcp-auth-log');
+        $previous = ini_set('error_log', $log);
+        try {
+            $run();
+            return preg_replace('/^\[[^\]]*\] /', '', file($log, FILE_IGNORE_NEW_LINES));
+        } finally {
+            ini_set('error_log', (string) $previous);
+            unlink($log);
+        }
+    }
+
+    private function memberUsername(): string
+    {
+        return substr(explode(':', $this->memberHeader, 2)[0], strlen('Bearer '));
     }
 
     public function testHealthSharesTheFailedAuthBudgetAndAudit(): void
@@ -213,15 +258,16 @@ final class OpsTest extends TestCase
         self::assertSame(['unauthenticated', 'rate_limited', 'rate_limited', 'ok'], array_column($rows, 'outcome'));
     }
 
-    public function testObserveModeAllowsAuthenticationFromAnIpOverItsFailedAuthLimit(): void
+    public function testObserveModeStillEnforcesFailedAuthLimits(): void
     {
+        // Observe mode records the other limits; the brute-force guard always refuses.
         $this->settings([Limits::FAILED_IP => '1', Limits::FAILED_IP_USER => '1']);
         $wrong = explode(':', $this->memberHeader, 2)[0] . ':incorrect';
         self::assertSame(401, $this->rpc($wrong)->status);
-        self::assertSame(200, $this->rpc($this->memberHeader)->status);
+        $this->assertThrottled($this->rpc($this->memberHeader), 900);
         $metrics = (new Metrics($this->container['db']))->snapshot();
-        self::assertSame(['failed_auth_ip_per_15min' => 1, 'failed_auth_ip_user_per_15min' => 1], $metrics['would_refuse']);
-        self::assertSame(1, $metrics['outcome']['ok']);
+        self::assertSame([], $metrics['would_refuse']);
+        self::assertSame(1, $metrics['outcome']['rate_limited']);
     }
 
     public function testObserveModeDoesNotRecordAnonymousHealthAsAnUnauthenticatedRequest(): void

@@ -26,10 +26,9 @@ final class KanboardAuthenticator implements Authenticator
         $provider->setUsername($user);
         $provider->setPassword($token);
         if (!$provider->authenticate()) {
-            $this->failed($user);
+            $this->logFailure($user);
             return null;
         }
-        $this->container['userLockingModel']->resetFailedLogin($user);
 
         $identity = $this->container['userCacheDecorator']->getByUsername($user);
         if (empty($identity)) {
@@ -44,23 +43,22 @@ final class KanboardAuthenticator implements Authenticator
     }
 
     /**
-     * What Kanboard's AuthSubscriber::onLoginFailure does for the login form. An unknown username takes
-     * the same path as a known one with a bad token, so the response never says which it was.
+     * Logs the failure for fail2ban, as the login form does. It never touches Kanboard's account lock or
+     * IP captcha: strangers could otherwise lock anyone out of the web login. Ops\Limits stops brute force.
      */
-    private function failed(string $user): void
+    private function logFailure(string $user): void
     {
         $ipAddress = $this->container['request']->getIpAddress();
-        $this->container['captchaModel']->incrementFailedLogin($ipAddress);
-        // Logged for fail2ban, like the login form. Control characters are stripped so a username cannot forge a line.
-        $logged = preg_replace('/[\x00-\x1f\x7f]/', '', $user);
-        error_log('Kanboard: user ' . ($logged === '' ? 'Unknown' : $logged) . ' authentication failure with IP address: ' . $ipAddress);
-        if ($user === '') {
-            return;
+        error_log('Kanboard: user ' . self::loggable($user) . ' authentication failure with IP address: ' . $ipAddress);
+    }
+
+    /** A username with no control, format or line/paragraph separator characters; invalid UTF-8 as hex. */
+    public static function loggable(string $user): string
+    {
+        if (!mb_check_encoding($user, 'UTF-8')) {
+            return 'hex:' . bin2hex($user);
         }
-        $locking = $this->container['userLockingModel'];
-        $locking->incrementFailedLogin($user);
-        if ($locking->getFailedLogin($user) > BRUTEFORCE_LOCKDOWN) {
-            $locking->lock($user, BRUTEFORCE_LOCKDOWN_DURATION);
-        }
+        $user = (string) preg_replace('/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u', '', $user);
+        return $user === '' ? 'Unknown' : $user;
     }
 }

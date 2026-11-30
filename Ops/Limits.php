@@ -23,8 +23,9 @@ final class Limits
         self::MODE => 'observe',
         self::USER => 120,
         self::UNAUTH_IP => 60,
-        self::FAILED_IP => 30,
-        self::FAILED_IP_USER => 10,
+        // Failed-auth limits always refuse, whatever the mode, and sit below Kanboard's BRUTEFORCE_LOCKDOWN (6).
+        self::FAILED_IP => 5,
+        self::FAILED_IP_USER => 3,
         self::MAX_BODY => 1_048_576,
         self::MAX_FILE => 1_048_576,
     ];
@@ -41,6 +42,8 @@ final class Limits
     private readonly array $settings;
     private array $violations = [];
     private int $retryAfter = 0;
+    /** Failed-auth refusals: enforced in observe mode too, since bearer failures no longer lock accounts. */
+    private int $authRetryAfter = 0;
 
     public function __construct(private readonly Database $db, ConfigModel $config)
     {
@@ -141,7 +144,7 @@ final class Limits
             $expires = $query->fetchColumn();
             $query->closeCursor();
             if ($expires !== false) {
-                $this->violate(self::reason($setting), (int) $expires - $now);
+                $this->authRetryAfter = max($this->authRetryAfter, (int) $expires - $now);
             }
         }
     }
@@ -180,7 +183,7 @@ final class Limits
 
     public function retryAfter(): int
     {
-        return $this->enforces() ? $this->retryAfter : 0;
+        return max($this->enforces() ? $this->retryAfter : 0, $this->authRetryAfter);
     }
 
     /** @return list<string> */
@@ -225,7 +228,11 @@ final class Limits
         }
 
         if ($hits > $this->settings[$setting]) {
-            $this->violate(self::reason($setting), $expires - $now);
+            if ($setting === self::FAILED_IP || $setting === self::FAILED_IP_USER) {
+                $this->authRetryAfter = max($this->authRetryAfter, $expires - $now);
+            } else {
+                $this->violate(self::reason($setting), $expires - $now);
+            }
         }
     }
 
