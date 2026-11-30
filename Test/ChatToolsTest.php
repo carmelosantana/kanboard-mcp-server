@@ -297,8 +297,10 @@ final class ChatToolsTest extends TestCase
         self::assertFalse($response['result']['isError']);
 
         if (class_exists(AgentChatPlugin::class)) {
-            // A loaded schema whose plugin the loader did not load (removed, or failed to initialize).
             (new SchemaHandler($this->container))->loadSchema('AgentChat');
+        }
+        if (Chat::available($this->container)) {
+            // A loaded schema whose plugin the loader did not load (removed, or failed to initialize).
             $this->container['pluginLoader'] = new class {
                 public function getPlugins(): array
                 {
@@ -320,6 +322,10 @@ final class ChatToolsTest extends TestCase
         $schema = new SchemaHandler($this->container);
         $schema->loadSchema('Agents');
         $schema->loadSchema('AgentChat');
+        // The same check production makes: an older AgentChat (no parent slots or leases) serves no chat tools.
+        if (!Chat::available($this->container)) {
+            self::markTestSkipped('The installed AgentChat predates the chat tools');
+        }
 
         $this->projectId = (int) $this->container['projectModel']->create(['name' => 'Chat fixture']);
         $owner = $this->user('chat-human', Role::PROJECT_MEMBER);

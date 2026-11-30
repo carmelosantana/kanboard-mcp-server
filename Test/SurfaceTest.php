@@ -6,6 +6,7 @@ namespace McpServerTests;
 
 use Kanboard\Core\Plugin\SchemaHandler;
 use Kanboard\Plugin\AgentChat\Plugin as AgentChatPlugin;
+use Kanboard\Plugin\McpServer\Tools\Chat;
 
 require_once __DIR__ . '/ControllerTest.php';
 
@@ -28,10 +29,11 @@ final class SurfaceTest extends McpRequestTestCase
     {
         parent::setUp();
         // The chat tools come with a loaded AgentChat. In a run without it, the counts drop by those tools.
-        $this->chat = class_exists(AgentChatPlugin::class);
-        if ($this->chat) {
+        if (class_exists(AgentChatPlugin::class)) {
             (new SchemaHandler($this->container))->loadSchema('AgentChat');
         }
+        // The same check production makes: an older AgentChat (no parent slots or leases) serves no chat tools.
+        $this->chat = Chat::available($this->container);
     }
 
     public function testRoutesExposeCurrentToolsInTheirProfiles(): void
