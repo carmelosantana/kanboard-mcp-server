@@ -100,6 +100,8 @@ final class SettingsContractTest extends TestCase
         $ownActions = '[data-slot="settings-page"] > [data-own-actions]';
         $this->assertCount(6, $document->querySelectorAll($ownActions . ' [data-slot="fact-list"]'));
         $this->assertStringContainsString('get_me', $document->querySelector($ownActions . ' table')->textContent);
+        // The audit table scrolls inside Harbor's .table-wrap instead of widening the page on phones.
+        $this->assertNotNull($document->querySelector($ownActions . ' .table-wrap > table'));
         $confirm = $document->querySelector($ownActions . '[data-tone="danger"]:last-child a.js-modal-confirm');
         $this->assertNotNull($confirm);
         $this->assertStringContainsString('action=confirmApply', $confirm->getAttribute('href'));

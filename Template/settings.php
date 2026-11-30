@@ -99,7 +99,7 @@ if (isset($errors[Limits::MODE])) {
     <section id="mcpserver-audit" data-slot="settings-section" data-own-actions>
         <header><h3><?= t('Recent audit events') ?></h3></header>
         <div data-part="body">
-            <table>
+            <div class="table-wrap"><table>
                 <thead>
                     <tr>
                         <th scope="col"><?= t('Time (UTC)') ?></th>
@@ -121,7 +121,7 @@ if (isset($errors[Limits::MODE])) {
                         </tr>
                     <?php endforeach ?>
                 </tbody>
-            </table>
+            </table></div>
         </div>
     </section>
 
