@@ -9,6 +9,8 @@ use CarmeloSantana\PHPAgents\Mcp\Server\Server;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Core\Plugin\SchemaHandler;
 use Kanboard\Core\Security\Role;
+use Kanboard\Plugin\AgentChat\Model\InboxModel;
+use Kanboard\Plugin\AgentChat\Model\ParentSlotModel;
 use Kanboard\Plugin\AgentChat\Plugin as AgentChatPlugin;
 use Kanboard\Plugin\Agents\Model\AgentTable;
 use Kanboard\Plugin\McpServer\Mcp\KanboardAuthenticator;
@@ -161,6 +163,66 @@ final class ChatToolsTest extends TestCase
 
         self::assertCount(2, $this->value('agent', 'read_inbox', ['session' => 'parent-1'])['messages']);
         self::assertSame([], $this->value('agent', 'read_inbox', ['session' => 'parent-1'])['messages']);
+    }
+
+    public function testReadInboxPassesOpenTasksRemindersAndTheQueueNoticeThrough(): void
+    {
+        // Mutations: drop or rename a field of the model's inbox, turn next_ring_at into a string, or lose the notice.
+        $this->chatFixture();
+        $room = 'project:' . $this->projectId;
+        $agentId = $this->users['agent']['id'];
+        $this->value('agent', 'chat_write', ['action' => 'claim_project', 'project_id' => $this->projectId, 'session' => 'parent-1']);
+        $due = $this->value('human', 'send_message', ['room' => $room, 'body' => 'Due', 'to' => ['chat-agent']])['id'];
+        $later = $this->value('human', 'send_message', ['room' => $room, 'body' => 'Later', 'to' => ['chat-agent']])['id'];
+        $db = $this->container['db'];
+        $db->table('agentchat_inbox')->eq('user_id', $agentId)->eq('message_id', $due)->update(['acked' => 1, 'next_ring_at' => time() - 5]);
+        $db->table('agentchat_messages')->eq('id', $later)->update(['metadata' => json_encode([InboxModel::QUEUE_NOTICE => ['user_id' => $agentId, 'omitted' => 4]])]);
+
+        $model = (new ParentSlotModel($this->container))->readInbox($agentId, 'parent-1', ack: false);
+        $tool = $this->value('agent', 'read_inbox', ['session' => 'parent-1', 'ack' => false]);
+
+        // The fixture really produced a re-ring, open tasks and an omission notice.
+        self::assertSame([$due], array_column($model['reminders'], 'message_id'));
+        self::assertSame(1, $model['reminders'][0]['rerings']);
+        self::assertSame([$due, $later], array_column($model['open'], 'message_id'));
+        self::assertStringContainsString('4', json_encode($model['notice'] ?? array_column($model['messages'], 'body')));
+
+        foreach ($tool['open'] as $i => $open) {
+            self::assertSame($model['open'][$i]['next_ring_at'], $open['next_ring_at'], 'epoch seconds, as the doorbell reads it');
+            self::assertSame(gmdate('Y-m-d\\TH:i:s.000\\Z', $model['open'][$i]['next_ring_at']), $open['next_ring_at_iso']);
+            unset($tool['open'][$i]['next_ring_at_iso']);
+        }
+        foreach ($tool['messages'] as $i => $message) {
+            self::assertSame(gmdate('Y-m-d\\TH:i:s.000\\Z', $model['messages'][$i]['created_at']), $message['created_at']);
+            $tool['messages'][$i]['created_at'] = $model['messages'][$i]['created_at'];
+        }
+        self::assertSame($model, $tool, 'everything else, notice included, passes through as AgentChat returns it');
+    }
+
+    public function testReadInboxCarriesTheSenderSessionReplyHint(): void
+    {
+        $this->chatFixture();
+        $room = 'project:' . $this->projectId;
+        $this->value('agent', 'chat_write', ['action' => 'claim_project', 'project_id' => $this->projectId, 'session' => 'parent-1']);
+        $this->value('agent2', 'chat_write', ['action' => 'claim_project', 'project_id' => $this->projectId, 'session' => 'parent-2']);
+        $this->value('agent', 'send_message', ['room' => $room, 'body' => 'Over to you', 'to' => ['chat-agent2'], 'sender_session' => 'parent-1']);
+
+        $inbox = $this->value('agent2', 'read_inbox', ['session' => 'parent-2', 'ack' => false]);
+        self::assertSame($room, $inbox['messages'][0]['room']);
+        self::assertSame('parent-1', $inbox['messages'][0]['sender_session']);
+        self::assertSame('parent-1', $inbox['open'][0]['sender_session']);
+    }
+
+    public function testChatToolsWaitForAgentChatSchemaSix(): void
+    {
+        // agentchat_sessions arrived in schema 6 (AgentChat 0.4.0); the models write it on every inbox read.
+        $this->chatFixture();
+        (new SchemaHandler($this->container))->setSchemaVersion('AgentChat', 5);
+        $registry = new ToolRegistry();
+        Chat::register($registry, $this->container);
+        foreach (self::CHAT_TOOLS as $name) {
+            self::assertNull($registry->find($name), $name);
+        }
     }
 
     public function testRoomPagesNewestFirstAndReturnsOneMessageInFull(): void

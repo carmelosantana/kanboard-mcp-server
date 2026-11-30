@@ -28,8 +28,8 @@ use Pimple\Container;
  */
 final class Chat
 {
-    // Parent slots (schema 5) are the newest table these tools use.
-    private const SCHEMA_VERSION = 5;
+    // Agent sessions (schema 6, AgentChat 0.4.0) are the newest table these tools use: every inbox read writes it.
+    private const SCHEMA_VERSION = 6;
     private const PREVIEW_CHARS = 200;
 
     public static function available(Container $container): bool
@@ -56,7 +56,7 @@ final class Chat
             'sender_session' => ['type' => 'string', 'description' => 'Your current chat ID. Required on every agent post in a project room: it must hold your parent slot.'],
         ], ['room', 'body'], static fn (array $args, CallContext $context): array => self::send($container, $args, $context));
 
-        self::hot($registry, 'read_inbox', 'Read your unread project room messages, due re-rings and open tasks; each carries its room. Project messages reach only the session holding your parent slot, so pass it as session. Marks the returned messages read unless ack is false. Answer with send_message in the same room.', [
+        self::hot($registry, 'read_inbox', 'Read your unread project room messages, due re-rings and open tasks; each carries its room. Open tasks give next_ring_at in epoch seconds and next_ring_at_iso. Project messages reach only the session holding your parent slot, so pass it as session. Marks the returned messages read unless ack is false. Answer with send_message in the same room.', [
             'session' => ['type' => 'string', 'description' => 'Your current chat ID (the one holding your parent slot)'],
             'ack' => ['type' => 'boolean', 'description' => 'Mark the returned messages read (default true)'],
         ], [], static fn (array $args, CallContext $context): array => self::inbox($container, $args, $context));
@@ -185,6 +185,8 @@ final class Chat
             throw new ToolError($error->getMessage(), -32602, previous: $error);
         }
         $inbox['messages'] = array_map(static fn (array $message): array => array_replace($message, ['created_at' => self::iso($message['created_at'])]), $inbox['messages']);
+        // next_ring_at stays epoch seconds: the doorbell schedules re-rings from it. The ISO twin is for readers.
+        $inbox['open'] = array_map(static fn (array $open): array => $open + ['next_ring_at_iso' => self::iso((int) $open['next_ring_at'])], $inbox['open']);
         return $inbox;
     }
 

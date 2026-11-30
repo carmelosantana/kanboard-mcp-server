@@ -8,6 +8,6 @@
     "kanboard_version": ">=1.2.49",
     "php_version": ">=8.4",
     "recommends": [
-        { "plugin": "AgentChat", "min_version": "0.3.0", "reason": "Chat and lease tools" }
+        { "plugin": "AgentChat", "min_version": "0.4.0", "reason": "Chat and lease tools" }
     ]
 }
