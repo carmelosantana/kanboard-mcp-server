@@ -255,30 +255,35 @@ final class Limits
     {
         $buckets = [self::FAILED_IP => $ip];
         if ($username !== null) {
-            $buckets[self::FAILED_IP_USER] = $ip . "\0" . $this->usernameKey($username);
+            $buckets[self::FAILED_IP_USER] = $ip . "\0" . self::usernameKey($username);
         }
         return $buckets;
     }
 
     /**
-     * One key per account however the name is spelled: the stored name when the database matches it (MySQL's
-     * collation matches case and accent variants), then NFKC and case folding. Unknown names fold the same way,
-     * so the bucket never depends on whether the user exists, and neither does any response.
+     * One key per name however it is spelled, derived from the input alone so it never depends on whether an
+     * account exists: accents stripped (NFKD minus combining marks, the way an accent-insensitive MySQL collation
+     * matches), then NFKC and case folding. Names that are not usable credentials key on their bytes.
      */
-    private function usernameKey(string $username): string
+    private static function usernameKey(string $username): string
     {
-        // Not UTF-8: no account can have this name, and Postgres rejects it as a query parameter.
-        if (!mb_check_encoding($username, 'UTF-8')) {
+        if (!self::usable($username)) {
             return 'hex:' . bin2hex($username);
         }
-        $stored = $this->db->table('users')->eq('username', $username)->findOneColumn('username');
-        $name = is_string($stored) && $stored !== '' ? $stored : $username;
-        if (class_exists(\Normalizer::class)) {
-            $name = \Normalizer::normalize($name, \Normalizer::FORM_KC) ?: $name;
-            $name = mb_convert_case($name, MB_CASE_FOLD, 'UTF-8');
-            return \Normalizer::normalize($name, \Normalizer::FORM_KC) ?: $name;
+        if (!class_exists(\Normalizer::class)) {
+            return mb_strtolower($username, 'UTF-8');
         }
-        return mb_strtolower($name, 'UTF-8');
+        $name = \Normalizer::normalize($username, \Normalizer::FORM_KD) ?: $username;
+        $name = (string) preg_replace('/\p{Mn}+/u', '', $name);
+        $name = \Normalizer::normalize($name, \Normalizer::FORM_KC) ?: $name;
+        $name = mb_convert_case($name, MB_CASE_FOLD, 'UTF-8');
+        return \Normalizer::normalize($name, \Normalizer::FORM_KC) ?: $name;
+    }
+
+    /** A credential the database can take: UTF-8 without NUL (Postgres rejects either in a text parameter). */
+    public static function usable(string $credential): bool
+    {
+        return mb_check_encoding($credential, 'UTF-8') && !str_contains($credential, "\0");
     }
 
     private static function sample(string $setting, string $bucket, int $expires): string

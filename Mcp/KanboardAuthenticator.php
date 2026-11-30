@@ -7,6 +7,7 @@ namespace Kanboard\Plugin\McpServer\Mcp;
 use CarmeloSantana\PHPAgents\Mcp\Server\Authenticator;
 use Kanboard\Auth\ApiAccessTokenAuth;
 use Kanboard\Plugin\McpServer\Ops\ClientIp;
+use Kanboard\Plugin\McpServer\Ops\Limits;
 use Pimple\Container;
 
 final class KanboardAuthenticator implements Authenticator
@@ -17,22 +18,26 @@ final class KanboardAuthenticator implements Authenticator
 
     public function authenticate(string $user, string $token): ?array
     {
-        // Credentials that are not UTF-8 match no account and must not reach the database (Postgres rejects them).
-        if (!mb_check_encoding($user, 'UTF-8') || !mb_check_encoding($token, 'UTF-8')) {
+        // Credentials the database cannot take (not UTF-8, or NUL) match no account and never reach it.
+        if (!Limits::usable($user) || !Limits::usable($token)) {
             $this->logFailure($user);
             return null;
         }
-        if (strcasecmp($user, 'jsonrpc') === 0 || $this->container['userLockingModel']->isLocked($user)) {
+        if (strcasecmp($user, 'jsonrpc') === 0) {
             return null;
         }
 
-        // Kanboard's personal token provider only authenticates in API scope.
+        // Kanboard's personal token provider only authenticates in API scope. The token lookup runs before
+        // the lock check, so locked, unknown and wrong-token callers do the same database work.
         session_set('scope', 'API');
         $provider = new ApiAccessTokenAuth($this->container);
         $provider->setUsername($user);
         $provider->setPassword($token);
         if (!$provider->authenticate()) {
             $this->logFailure($user);
+            return null;
+        }
+        if ($this->container['userLockingModel']->isLocked($user)) {
             return null;
         }
 

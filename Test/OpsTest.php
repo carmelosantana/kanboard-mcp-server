@@ -326,6 +326,27 @@ final class OpsTest extends TestCase
         self::assertSame(200, $this->rpc($this->memberHeader, '192.0.2.50')->status);
     }
 
+    public function testAccentVariantsShareABucketWhetherOrNotTheUserExists(): void
+    {
+        // A MySQL accent-insensitive collation matches "jose" to an account "josé". The key strips accents for
+        // every name and never looks at users, so the answers cannot tell whether the account exists.
+        // Mutation: substitute the stored username when the lookup finds one.
+        self::assertTrue((new \ReflectionMethod(Limits::class, 'usernameKey'))->isStatic(), 'the key cannot query users');
+        $suffix = bin2hex(random_bytes(3));
+        $token = bin2hex(random_bytes(16));
+        KanboardFixture::agent($this->container, "jos\u{e9}-$suffix", $token);
+        $answers = [];
+        foreach ([[self::IP_A, "jose-$suffix", "jos\u{e9}-$suffix:$token"], [self::IP_B, "ghost-$suffix", "gh\u{f6}st-$suffix:x"]] as [$ip, $plain, $last]) {
+            $statuses = [];
+            for ($i = 0; $i < Limits::DEFAULTS[Limits::FAILED_IP_USER]; ++$i) {
+                $statuses[] = $this->rpc('Basic ' . base64_encode("$plain:wrong"), $ip)->status;
+            }
+            $statuses[] = $this->rpc('Basic ' . base64_encode($last), $ip)->status;
+            $answers[] = $statuses;
+        }
+        self::assertSame([[401, 401, 401, 429], [401, 401, 401, 429]], $answers);
+    }
+
     public function testUnknownUserLooksExactlyLikeABadToken(): void
     {
         // Mutation: answer differently, or skip the failed-auth charge, for a username that does not exist.
