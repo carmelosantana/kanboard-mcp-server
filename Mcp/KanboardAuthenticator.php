@@ -26,8 +26,10 @@ final class KanboardAuthenticator implements Authenticator
         $provider->setUsername($user);
         $provider->setPassword($token);
         if (!$provider->authenticate()) {
+            $this->failed($user);
             return null;
         }
+        $this->container['userLockingModel']->resetFailedLogin($user);
 
         $identity = $this->container['userCacheDecorator']->getByUsername($user);
         if (empty($identity)) {
@@ -39,5 +41,25 @@ final class KanboardAuthenticator implements Authenticator
         $identity = $session->getAll();
         unset($identity['api_access_token']);
         return $identity;
+    }
+
+    /**
+     * What Kanboard's AuthSubscriber::onLoginFailure does for the login form. An unknown username takes
+     * the same path as a known one with a bad token, so the response never says which it was.
+     */
+    private function failed(string $user): void
+    {
+        $ipAddress = $this->container['request']->getIpAddress();
+        $this->container['captchaModel']->incrementFailedLogin($ipAddress);
+        // Logged for fail2ban, like the login form.
+        error_log('Kanboard: user ' . ($user === '' ? 'Unknown' : $user) . ' authentication failure with IP address: ' . $ipAddress);
+        if ($user === '') {
+            return;
+        }
+        $locking = $this->container['userLockingModel'];
+        $locking->incrementFailedLogin($user);
+        if ($locking->getFailedLogin($user) > BRUTEFORCE_LOCKDOWN) {
+            $locking->lock($user, BRUTEFORCE_LOCKDOWN_DURATION);
+        }
     }
 }

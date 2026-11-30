@@ -136,13 +136,16 @@ final class OpsTest extends TestCase
 
     public function testFailedAuthLimitsUseIpAndIpPlusUsername(): void
     {
+        // The IP+username budget sits below the account lockout (more than BRUTEFORCE_LOCKDOWN failures),
+        // so the throttle, not the lock, is what stops this IP while the right token still works elsewhere.
+        $perUser = BRUTEFORCE_LOCKDOWN - 1;
         $this->settings([
             'mcpserver_limits_mode' => 'enforce',
-            'mcpserver_limit_failed_auth_ip_per_15min' => '11',
-            'mcpserver_limit_failed_auth_ip_user_per_15min' => '10',
+            'mcpserver_limit_failed_auth_ip_per_15min' => (string) ($perUser + 1),
+            'mcpserver_limit_failed_auth_ip_user_per_15min' => (string) $perUser,
         ]);
         $wrong = explode(':', $this->memberHeader, 2)[0] . ':incorrect';
-        for ($i = 0; $i < 10; ++$i) {
+        for ($i = 0; $i < $perUser; ++$i) {
             self::assertSame(401, $this->rpc($wrong)->status);
         }
         $this->assertThrottled($this->rpc($wrong), 900);
@@ -152,6 +155,49 @@ final class OpsTest extends TestCase
         self::assertSame(401, $this->rpc('Bearer another-user:incorrect')->status);
         $this->assertThrottled($this->rpc('Bearer another-user:incorrect'), 900);
         $this->assertThrottled($this->rpc($this->adminHeader), 900);
+    }
+
+    public function testRepeatedBadTokensLockTheAccountLikeTheLoginForm(): void
+    {
+        // Mutations: count without locking, lock at the wrong threshold, or skip the IP captcha counter.
+        $username = substr(explode(':', $this->memberHeader, 2)[0], strlen('Bearer '));
+        $wrong = 'Bearer ' . $username . ':incorrect';
+        for ($i = 0; $i <= BRUTEFORCE_LOCKDOWN; ++$i) {
+            self::assertSame(401, $this->rpc($wrong)->status);
+        }
+        self::assertTrue($this->container['userLockingModel']->isLocked($username));
+        self::assertTrue($this->container['captchaModel']->isLocked(self::IP_A));
+
+        $response = $this->rpc($this->memberHeader, self::IP_B, params: ['name' => 'get_me', 'arguments' => (object) []]);
+        self::assertSame(401, $response->status);
+        self::assertStringNotContainsString($username, $response->body);
+        $last = $this->container['db']->table(Audit::TABLE)->desc('id')->findOne();
+        self::assertSame('unauthenticated', $last['outcome']);
+        self::assertNull($last['tool'], 'no tool ran for the locked account');
+    }
+
+    public function testCorrectTokenResetsTheFailedCount(): void
+    {
+        $username = substr(explode(':', $this->memberHeader, 2)[0], strlen('Bearer '));
+        $this->rpc('Bearer ' . $username . ':incorrect');
+        $this->rpc('Bearer ' . $username . ':incorrect');
+        self::assertSame(2, (int) $this->container['userLockingModel']->getFailedLogin($username));
+        self::assertSame(200, $this->rpc($this->memberHeader)->status);
+        self::assertSame(0, (int) $this->container['userLockingModel']->getFailedLogin($username));
+    }
+
+    public function testUnknownUserLooksExactlyLikeABadToken(): void
+    {
+        // Mutation: skip the failure path for a username that does not exist.
+        $username = substr(explode(':', $this->memberHeader, 2)[0], strlen('Bearer '));
+        $known = $this->rpc('Bearer ' . $username . ':incorrect');
+        $unknown = $this->rpc('Bearer ghost-' . bin2hex(random_bytes(4)) . ':incorrect', self::IP_B);
+        self::assertSame([$known->status, $known->headers, $known->body], [$unknown->status, $unknown->headers, $unknown->body]);
+        self::assertSame(401, $unknown->status);
+        foreach ([self::IP_A, self::IP_B] as $ip) {
+            $captcha = json_decode($this->container['configModel']->getOption('captcha_data', '{}'), true);
+            self::assertSame(1, $captcha[$ip]['failed_login'] ?? null, "captcha counter for $ip");
+        }
     }
 
     public function testHealthSharesTheFailedAuthBudgetAndAudit(): void
