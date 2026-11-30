@@ -9,7 +9,6 @@ use CarmeloSantana\PHPAgents\Mcp\Server\Server;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Core\Plugin\SchemaHandler;
 use Kanboard\Core\Security\Role;
-use Kanboard\Plugin\AgentChat\Model\InboxModel;
 use Kanboard\Plugin\AgentChat\Model\ParentSlotModel;
 use Kanboard\Plugin\AgentChat\Plugin as AgentChatPlugin;
 use Kanboard\Plugin\Agents\Model\AgentTable;
@@ -176,7 +175,7 @@ final class ChatToolsTest extends TestCase
         $later = $this->value('human', 'send_message', ['room' => $room, 'body' => 'Later', 'to' => ['chat-agent']])['id'];
         $db = $this->container['db'];
         $db->table('agentchat_inbox')->eq('user_id', $agentId)->eq('message_id', $due)->update(['acked' => 1, 'next_ring_at' => time() - 5]);
-        $db->table('agentchat_messages')->eq('id', $later)->update(['metadata' => json_encode([InboxModel::QUEUE_NOTICE => ['user_id' => $agentId, 'omitted' => 4]])]);
+        $db->table(ParentSlotModel::PRIMARY_TABLE)->eq('project_id', $this->projectId)->eq('user_id', $agentId)->update(['omitted_notice' => 4]);
 
         $model = (new ParentSlotModel($this->container))->readInbox($agentId, 'parent-1', ack: false);
         $tool = $this->value('agent', 'read_inbox', ['session' => 'parent-1', 'ack' => false]);
