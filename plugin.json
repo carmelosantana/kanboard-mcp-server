@@ -6,5 +6,12 @@
     "license": "MIT",
     "homepage": "https://github.com/carmelosantana/kanboard-plugins",
     "kanboard_version": ">=1.2.49",
-    "php_version": ">=8.4"
+    "php_version": ">=8.4",
+    "recommends": [
+        {
+            "plugin": "Harbor",
+            "min_version": "2.3.0",
+            "reason": "settings page follows the suite's design system"
+        }
+    ]
 }

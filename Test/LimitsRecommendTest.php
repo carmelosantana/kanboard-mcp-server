@@ -7,9 +7,9 @@ namespace McpServerTests;
 use CarmeloSantana\PHPAgents\Mcp\Server\CallContext;
 use CarmeloSantana\PHPAgents\Mcp\Server\Server;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
-use DOMDocument;
-use DOMXPath;
+use Dom\HTMLDocument;
 use Kanboard\Core\Controller\Runner;
+use Kanboard\Core\Template;
 use Kanboard\Core\Http\Request;
 use Kanboard\Core\Http\Response;
 use Kanboard\Core\ObjectStorage\ObjectStorageInterface;
@@ -96,32 +96,62 @@ final class LimitsRecommendTest extends TestCase
         self::assertSame([Limits::MAX_FILE => 50], $limits->recommendations());
     }
 
+    public function testShowPassesRecommendationsAndTheTemplateQueriesNothing(): void
+    {
+        $template = new class($this->container['helper']) extends Template {
+            public array $settingsArgs = [];
+
+            public function render($name, array $args = [])
+            {
+                if ($name === 'McpServer:settings') {
+                    $this->settingsArgs = $args;
+                }
+                return parent::render($name, $args);
+            }
+        };
+        $this->container['template'] = $template;
+        $this->container['userSession']->initialize($this->container['userModel']->getById(1));
+        (new Metrics($this->container['db']))->recordBodySize(21);
+
+        $source = file_get_contents(__DIR__ . '/../Template/settings.php');
+        self::assertDoesNotMatchRegularExpression('/new\s+Limits\s*\(|->\s*db\b|mcpServerSidebar/', $source);
+        $html = $this->settingsRequest('show')->body;
+        self::assertSame([Limits::MAX_BODY => 100], $template->settingsArgs['recommendations']);
+        self::assertStringContainsString('Recommended value 100', $html);
+        self::assertStringContainsString('No recommendation available', $html);
+    }
+
     public function testAdminCanApplyRecommendationsWithoutChangingModeOrUnsampledLimits(): void
     {
-        $limits = new Limits($this->container['db'], $this->container['configModel']);
-        for ($request = 0; $request < 17; ++$request) {
-            $limits->claimUser(1);
-        }
+        $config = $this->container['configModel'];
+        self::assertTrue($config->save([Limits::MODE => 'enforce', Limits::MAX_FILE => '5678']));
+        $metrics = new Metrics($this->container['db']);
+        $metrics->recordBodySize(21);
         $this->container['userSession']->initialize($this->container['userModel']->getById(1));
 
         $html = $this->settingsRequest('show')->body;
-        self::assertStringContainsString('Recommended value 60', $html);
-        $document = new DOMDocument();
-        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET);
-        $xpath = new DOMXPath($document);
-        $fields = $xpath->query('//form[.//button[normalize-space()="Apply recommendations"]]//input[@name]');
-        $values = [];
-        foreach ($fields as $field) {
-            $values[$field->getAttribute('name')] = $field->getAttribute('value');
-        }
-        self::assertSame('60', $values[Limits::USER] ?? null);
-        self::assertSame('observe', $values[Limits::MODE] ?? null);
+        self::assertStringContainsString('Recommended value 100', $html);
+        $document = HTMLDocument::createFromString($this->settingsRequest('confirmApply')->body, LIBXML_NOERROR);
+        $form = $document->querySelector('form[method="post"][action*="action=applyRecommendations"]');
+        self::assertNotNull($form);
+        self::assertSame('1', $form->querySelector('input[type="hidden"][name="confirmed"]')?->getAttribute('value'));
+        self::assertStringContainsString('100', $form->textContent);
+        $csrf = $form->querySelector('input[type="hidden"][name="csrf_token"]')?->getAttribute('value');
+        self::assertNotEmpty($csrf);
 
-        $response = $this->settingsRequest('save', $values);
+        $metrics->recordBodySize(37);
+        $response = $this->settingsRequest('applyRecommendations', [
+            'confirmed' => '1',
+            'csrf_token' => $csrf,
+            Limits::MAX_BODY => '100',
+            Limits::MAX_FILE => '1',
+            Limits::MODE => 'observe',
+        ]);
         self::assertArrayHasKey('x-ajax-redirect', $response->headers);
-        self::assertSame('60', $this->container['configModel']->getOption(Limits::USER));
-        self::assertSame('observe', $this->container['configModel']->getOption(Limits::MODE));
-        self::assertSame((string) Limits::DEFAULTS[Limits::MAX_FILE], $this->container['configModel']->getOption(Limits::MAX_FILE));
+        self::assertSame('200', $config->getOption(Limits::MAX_BODY));
+        self::assertSame('enforce', $config->getOption(Limits::MODE));
+        self::assertSame('5678', $config->getOption(Limits::MAX_FILE));
+        self::assertFalse($config->exists(Limits::USER));
     }
 
     public function testFileDownloadRecommendsCapFromReturnedBytes(): void

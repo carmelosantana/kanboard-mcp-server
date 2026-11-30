@@ -32,11 +32,11 @@ class Plugin extends Base
         foreach ($routes as $path => $action) {
             $this->route->addRoute($path, 'McpController', $action, 'McpServer');
         }
-        $this->applicationAccessMap->add('SettingsController', ['show', 'save'], Role::APP_ADMIN);
-        $this->hook->on('template:config:sidebar', [
-            'template' => 'McpServer:settings',
-            'variables' => ['mcpServerSidebar' => true],
-        ]);
+        $this->applicationAccessMap->add('SettingsController', ['show', 'save', 'confirmApply', 'applyRecommendations'], Role::APP_ADMIN);
+        $this->hook->on('template:config:sidebar', ['template' => 'McpServer:config/sidebar']);
+        $this->hook->on('kit:modules', static fn (string $controller, ?string $plugin): array =>
+            $controller === 'SettingsController' && $plugin === 'McpServer' ? ['settings'] : []
+        );
         $this->container['mcpServerHealthCounters'] = $this->container->protect(
             fn (): array => (new Metrics($this->db))->snapshot(),
         );

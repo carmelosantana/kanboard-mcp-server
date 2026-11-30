@@ -6,6 +6,7 @@ namespace McpServerTests;
 
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
+use Dom\HTMLDocument;
 use Kanboard\Core\Controller\Runner;
 use Kanboard\Core\Http\Request;
 use Kanboard\Core\Http\Response;
@@ -391,6 +392,11 @@ final class OpsTest extends TestCase
         $this->container['userSession']->initialize($user);
         self::assertSame(403, $this->settingsRequest('show')->status);
         self::assertSame(403, $this->settingsRequest('save', ['mcpserver_limits_mode' => 'enforce'])->status);
+        self::assertSame(403, $this->settingsRequest('confirmApply')->status);
+        self::assertSame(403, $this->settingsRequest('applyRecommendations', [
+            'confirmed' => '1',
+            'csrf_token' => $this->container['token']->getCSRFToken(),
+        ])->status);
         self::assertSame('observe', $this->container['configModel']->get('mcpserver_limits_mode', 'observe'));
     }
 
@@ -415,6 +421,50 @@ final class OpsTest extends TestCase
         self::assertSame('enforce', $this->container['configModel']->getOption('mcpserver_limits_mode'));
         self::assertSame('17', $this->container['configModel']->getOption('mcpserver_limit_user_per_min'));
         self::assertFalse($this->container['configModel']->exists('mcpserver_unexpected'));
+    }
+
+    public function testInvalidLimitSaveShowsInlineErrorsAndLeavesSettingsUntouched(): void
+    {
+        $this->container['userSession']->initialize($this->container['userModel']->getById($this->adminId));
+        $values = [
+            Limits::USER => '0',
+            Limits::MAX_BODY => '2147483648',
+            Limits::MAX_FILE => '1234',
+            'csrf_token' => $this->container['token']->getCSRFToken(),
+        ] + Limits::DEFAULTS;
+        $response = $this->settingsRequest('save', $values);
+
+        self::assertSame(422, $response->status);
+        $document = HTMLDocument::createFromString($response->body, LIBXML_NOERROR);
+        self::assertSame('2 fields need fixing', trim($document->querySelector('[data-part="state"]')->textContent));
+        foreach ([Limits::USER, Limits::MAX_BODY] as $key) {
+            $field = $document->querySelector('[name="' . $key . '"][aria-invalid="true"]');
+            self::assertNotNull($field);
+            self::assertSame($values[$key], $field->getAttribute('value'));
+            $error = $field->closest('[data-slot="setting"]')->querySelector('[data-part="error"]:not([hidden])');
+            self::assertNotNull($error);
+            self::assertNotEmpty(trim($error->textContent));
+            self::assertContains($error->id, explode(' ', $field->getAttribute('aria-describedby')));
+        }
+        self::assertSame('1234', $document->querySelector('[name="' . Limits::MAX_FILE . '"]')->getAttribute('value'));
+        self::assertFalse($this->container['configModel']->exists(Limits::MAX_FILE));
+    }
+
+    public function testApplyRecommendationsRefusesWithoutConfirmation(): void
+    {
+        $this->container['userSession']->initialize($this->container['userModel']->getById($this->adminId));
+        $this->settings([Limits::MAX_BODY => '1234']);
+        (new Metrics($this->container['db']))->recordBodySize(21);
+        $csrf = $this->container['token']->getCSRFToken();
+
+        self::assertSame(403, $this->settingsRequest('applyRecommendations')->status);
+        self::assertSame(403, $this->settingsRequest('applyRecommendations', ['csrf_token' => $csrf])->status);
+        self::assertSame(403, $this->settingsRequest('applyRecommendations', [
+            'csrf_token' => $csrf,
+            'confirmed' => '0',
+        ])->status);
+        self::assertSame(403, $this->settingsRequest('applyRecommendations', ['confirmed' => '1'])->status);
+        self::assertSame('1234', $this->container['configModel']->getOption(Limits::MAX_BODY));
     }
 
     private function settingsRequest(string $action, array $values = []): Response

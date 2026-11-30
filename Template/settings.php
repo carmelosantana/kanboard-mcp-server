@@ -2,84 +2,141 @@
 
 use Kanboard\Plugin\McpServer\Ops\Limits;
 
-if (!empty($mcpServerSidebar)) : ?>
-    <li <?= $this->app->checkMenuSelection('SettingsController', 'show', 'McpServer') ?>>
-        <?= $this->url->link(t('MCP Server'), 'SettingsController', 'show', ['plugin' => 'McpServer']) ?>
-    </li>
-    <?php return; ?>
-<?php endif ?>
-<?php $recommendations = (new Limits($this->form->db, $this->form->configModel))->recommendations() ?>
-
+$fields = [Limits::MODE => [t('Limits mode'), '', 'sm']] + $limitFields;
+$modes = ['observe' => t('Observe'), 'enforce' => t('Enforce')];
+if (isset($errors[Limits::MODE])) {
+    $modes = ['' => t('Select a mode')] + $modes;
+}
+?>
 <div class="page-header"><h2><?= t('MCP Server') ?></h2></div>
 
-<form method="post" action="<?= $this->url->href('SettingsController', 'save', ['plugin' => 'McpServer']) ?>">
-    <?= $this->form->csrf() ?>
-    <?= $this->form->label(t('Limits mode'), Limits::MODE) ?>
-    <?= $this->form->select(Limits::MODE, ['observe' => t('Observe'), 'enforce' => t('Enforce')], $values) ?>
-    <?php foreach ([
-        Limits::USER => t('Requests per user per minute'),
-        Limits::UNAUTH_IP => t('Unauthenticated requests per IP per minute'),
-        Limits::FAILED_IP => t('Failed authentication attempts per IP per 15 minutes'),
-        Limits::FAILED_IP_USER => t('Failed authentication attempts per IP and username per 15 minutes'),
-        Limits::MAX_BODY => t('Maximum request body size in bytes'),
-        Limits::MAX_FILE => t('Maximum file download size in bytes'),
-    ] as $key => $label) : ?>
-        <?= $this->form->label($label, $key) ?>
-        <?= $this->form->input('number', $key, $values, [], ['min="1"', 'max="2147483647"', 'required']) ?>
-        <span><?= isset($recommendations[$key]) ? t('Recommended value %s', $recommendations[$key]) : t('No recommendation available') ?></span>
-    <?php endforeach ?>
-    <div class="form-actions"><button type="submit" class="btn btn-blue"><?= t('Save') ?></button></div>
-</form>
-
-<?php if ($recommendations !== []) : ?>
-    <form method="post" action="<?= $this->url->href('SettingsController', 'save', ['plugin' => 'McpServer']) ?>">
+<div data-slot="settings-page" data-layout="split">
+    <form method="post" action="<?= $this->url->href('SettingsController', 'save', ['plugin' => 'McpServer']) ?>" data-settings-form>
         <?= $this->form->csrf() ?>
-        <?php foreach ($recommendations + $values as $key => $value) : ?>
-            <input type="hidden" name="<?= $this->text->e($key) ?>" value="<?= $this->text->e((string) $value) ?>">
-        <?php endforeach ?>
-        <div class="form-actions"><button type="submit" class="btn"><?= t('Apply recommendations') ?></button></div>
+        <section id="mcpserver-limits" data-slot="settings-section">
+            <header><h3><?= t('Limits') ?></h3></header>
+            <div data-part="body">
+                <?php foreach ($fields as $key => [$label, $unit, $width]) : ?>
+                    <?php
+                    $isMode = $key === Limits::MODE;
+                    $error = $errors[$key] ?? '';
+                    $descriptionId = $key . '-desc';
+                    $errorId = $key . '-error';
+                    $describedBy = $descriptionId . ($error === '' ? '' : ' ' . $errorId);
+                    $attributes = ['required="required"', 'aria-describedby="' . $describedBy . '"'];
+                    if ($error !== '') {
+                        $attributes[] = 'aria-invalid="true"';
+                    }
+                    ?>
+                    <div data-slot="setting" data-width="<?= $width ?>">
+                        <?= $this->form->label($label, $key) ?>
+                        <p class="form-help" data-part="desc" id="<?= $descriptionId ?>">
+                            <?php if ($isMode) : ?>
+                                <?= t('Observe records events that would be refused. Enforce refuses requests that exceed a limit.') ?>
+                            <?php else : ?>
+                                <?= isset($recommendations[$key]) ? t('Recommended value %s', $recommendations[$key]) : t('No recommendation available') ?>
+                                <?= t('1 to 2147483647.') ?>
+                            <?php endif ?>
+                        </p>
+                        <div data-part="control">
+                            <?php if ($isMode) : ?>
+                                <?= $this->form->select($key, $modes, $values, [], $attributes) ?>
+                            <?php else : ?>
+                                <span data-part="with-unit">
+                                    <?= $this->form->input('number', $key, $values, [], [...$attributes, 'min="1"', 'max="2147483647"']) ?>
+                                    <?= $this->text->e($unit) ?>
+                                </span>
+                            <?php endif ?>
+                            <p data-part="error" id="<?= $errorId ?>"<?= $error === '' ? ' hidden' : '' ?>><?= $this->text->e($error) ?></p>
+                        </div>
+                    </div>
+                <?php endforeach ?>
+            </div>
+        </section>
+
+        <div class="form-actions" data-slot="save-bar">
+            <span data-part="state" role="status"><?php
+                echo match (count($errors)) {
+                    0 => t('All changes saved'),
+                    1 => t('1 field needs fixing'),
+                    default => t('%d fields need fixing', count($errors)),
+                };
+            ?></span>
+            <button type="reset" class="btn" data-action="discard"><?= t('Discard') ?></button>
+            <button type="submit" class="btn btn-blue"><?= t('Save') ?></button>
+        </div>
     </form>
-<?php endif ?>
 
-<h2><?= t('Metrics') ?></h2>
-<?php foreach ([
-    'user' => t('Requests by user ID'),
-    'ip' => t('Requests by IP'),
-    'tool' => t('Requests by tool'),
-    'outcome' => t('Requests by outcome'),
-    'latency_ms' => t('Latency in milliseconds'),
-    'would_refuse' => t('Requests that would have been refused'),
-] as $key => $label) : ?>
-    <h3><?= $this->text->e($label) ?></h3>
-    <?php if ($metrics[$key] === []) : ?>
-        <p><?= t('No events recorded.') ?></p>
-    <?php else : ?>
-        <dl>
-            <?php foreach ($metrics[$key] as $name => $value) : ?>
-                <dt><?= $this->text->e((string) $name) ?></dt>
-                <dd><?= $this->text->e($value === null ? '—' : (string) $value) ?></dd>
+    <section id="mcpserver-metrics" data-slot="settings-section" data-own-actions>
+        <header><h3><?= t('Metrics') ?></h3></header>
+        <div data-part="body">
+            <?php foreach ([
+                'user' => t('Requests by user ID'),
+                'ip' => t('Requests by IP'),
+                'tool' => t('Requests by tool'),
+                'outcome' => t('Requests by outcome'),
+                'latency_ms' => t('Latency in milliseconds'),
+                'would_refuse' => t('Requests that would have been refused'),
+            ] as $key => $label) : ?>
+                <div>
+                    <h4><?= $this->text->e($label) ?></h4>
+                    <?php if ($metrics[$key] === []) : ?>
+                        <p><?= t('No events recorded.') ?></p>
+                    <?php else : ?>
+                        <dl data-slot="fact-list">
+                            <?php foreach ($metrics[$key] as $name => $value) : ?>
+                                <dt><?= $this->text->e((string) $name) ?></dt>
+                                <dd><?= $this->text->e($value === null ? '—' : (string) $value) ?></dd>
+                                <dd></dd>
+                            <?php endforeach ?>
+                        </dl>
+                    <?php endif ?>
+                </div>
             <?php endforeach ?>
-        </dl>
+        </div>
+    </section>
+
+    <section id="mcpserver-audit" data-slot="settings-section" data-own-actions>
+        <header><h3><?= t('Recent audit events') ?></h3></header>
+        <div data-part="body">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col"><?= t('Time (UTC)') ?></th>
+                        <th scope="col"><?= t('User ID') ?></th>
+                        <th scope="col"><?= t('Tool') ?></th>
+                        <th scope="col"><?= t('Outcome') ?></th>
+                        <th scope="col"><?= t('Latency (ms)') ?></th>
+                        <th scope="col"><?= t('IP address') ?></th>
+                        <th scope="col"><?= t('Would refuse') ?></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($audit as $event) : ?>
+                        <tr>
+                            <td><?= $this->text->e(gmdate('Y-m-d H:i:s', (int) $event['created_at'])) ?></td>
+                            <?php foreach (['user_id', 'tool', 'outcome', 'ms', 'ip', 'would_refuse'] as $column) : ?>
+                                <td><?= $this->text->e((string) $event[$column]) ?></td>
+                            <?php endforeach ?>
+                        </tr>
+                    <?php endforeach ?>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <?php if ($recommendations !== []) : ?>
+        <section id="mcpserver-apply" data-slot="settings-section" data-tone="danger" data-own-actions>
+            <header><h3><?= t('Update limits') ?></h3></header>
+            <div data-part="body">
+                <div data-slot="setting" data-kind="action">
+                    <span data-part="label"><?= t('Recommended limits') ?></span>
+                    <p class="form-help" data-part="desc"><?= t('Replace sampled limits with values calculated from observed traffic.') ?></p>
+                    <div data-part="control">
+                        <?= $this->modal->confirm('warning', t('Apply recommendations'), 'SettingsController', 'confirmApply', ['plugin' => 'McpServer']) ?>
+                    </div>
+                </div>
+            </div>
+        </section>
     <?php endif ?>
-<?php endforeach ?>
-
-<h2><?= t('Recent audit events') ?></h2>
-<table>
-    <tr>
-        <th><?= t('Time (UTC)') ?></th>
-        <th><?= t('User ID') ?></th>
-        <th><?= t('Tool') ?></th>
-        <th><?= t('Outcome') ?></th>
-        <th><?= t('Latency (ms)') ?></th>
-        <th><?= t('IP address') ?></th>
-        <th><?= t('Would refuse') ?></th>
-    </tr>
-    <?php foreach ($audit as $event) : ?>
-        <tr>
-            <td><?= $this->text->e(gmdate('Y-m-d H:i:s', (int) $event['created_at'])) ?></td>
-            <?php foreach (['user_id', 'tool', 'outcome', 'ms', 'ip', 'would_refuse'] as $column) : ?>
-                <td><?= $this->text->e((string) $event[$column]) ?></td>
-            <?php endforeach ?>
-        </tr>
-    <?php endforeach ?>
-</table>
+</div>
