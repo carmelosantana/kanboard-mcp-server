@@ -267,11 +267,12 @@ final class Limits
      */
     private function usernameKey(string $username): string
     {
+        // Not UTF-8: no account can have this name, and Postgres rejects it as a query parameter.
+        if (!mb_check_encoding($username, 'UTF-8')) {
+            return 'hex:' . bin2hex($username);
+        }
         $stored = $this->db->table('users')->eq('username', $username)->findOneColumn('username');
         $name = is_string($stored) && $stored !== '' ? $stored : $username;
-        if (!mb_check_encoding($name, 'UTF-8')) {
-            return $name;
-        }
         if (class_exists(\Normalizer::class)) {
             $name = \Normalizer::normalize($name, \Normalizer::FORM_KC) ?: $name;
             $name = mb_convert_case($name, MB_CASE_FOLD, 'UTF-8');

@@ -17,6 +17,11 @@ final class KanboardAuthenticator implements Authenticator
 
     public function authenticate(string $user, string $token): ?array
     {
+        // Credentials that are not UTF-8 match no account and must not reach the database (Postgres rejects them).
+        if (!mb_check_encoding($user, 'UTF-8') || !mb_check_encoding($token, 'UTF-8')) {
+            $this->logFailure($user);
+            return null;
+        }
         if (strcasecmp($user, 'jsonrpc') === 0 || $this->container['userLockingModel']->isLocked($user)) {
             return null;
         }

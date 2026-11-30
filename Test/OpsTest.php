@@ -299,6 +299,33 @@ final class OpsTest extends TestCase
         self::assertSame([[401, 401, 401, 429], [401, 401, 401, 429]], $answers, 'same answers whether the user exists or not');
     }
 
+    public function testUsernamesAndTokensThatAreNotUtf8AreUnknownUsers(): void
+    {
+        // Postgres rejects invalid UTF-8 in a query parameter, so such a name must never reach the database: it
+        // answers exactly like any unknown user (401 until the limit, then 429) and a bad-UTF-8 token is a bad token.
+        $series = [
+            [self::IP_A, "agent\xff\xfe"],
+            [self::IP_B, 'ghost-' . bin2hex(random_bytes(4))],
+        ];
+        $answers = [];
+        foreach ($series as [$ip, $username]) {
+            $statuses = [];
+            for ($i = 0; $i <= Limits::DEFAULTS[Limits::FAILED_IP_USER]; ++$i) {
+                $response = $this->rpc('Basic ' . base64_encode("$username:wrong-$i"), $ip);
+                unset($response->headers['retry-after']);
+                $statuses[] = [$response->status, $response->headers, $response->body];
+            }
+            $answers[] = $statuses;
+        }
+        self::assertSame(401, $answers[0][0][0]);
+        self::assertSame(429, $answers[0][Limits::DEFAULTS[Limits::FAILED_IP_USER]][0]);
+        self::assertSame($answers[1], $answers[0]);
+
+        $badToken = $this->rpc('Basic ' . base64_encode($this->memberUsername() . ":\xff\xfe"), '192.0.2.50');
+        self::assertSame(401, $badToken->status);
+        self::assertSame(200, $this->rpc($this->memberHeader, '192.0.2.50')->status);
+    }
+
     public function testUnknownUserLooksExactlyLikeABadToken(): void
     {
         // Mutation: answer differently, or skip the failed-auth charge, for a username that does not exist.
