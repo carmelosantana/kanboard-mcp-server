@@ -192,6 +192,80 @@ final class OpsTest extends TestCase
         self::assertSame(200, $this->rpc($this->memberHeader, self::IP_B)->status);
     }
 
+    public function testRotatingForwardedForDoesNotEscapeTheLimits(): void
+    {
+        // Mutation: key the limits on Kanboard's getIpAddress, which trusts the left-most X-Forwarded-For.
+        $username = $this->memberUsername();
+        for ($i = 0; $i < Limits::DEFAULTS[Limits::FAILED_IP_USER]; ++$i) {
+            self::assertSame(401, $this->rpc('Bearer ' . $username . ':guess-' . $i, forwardedFor: '198.51.100.' . ($i + 1))->status);
+        }
+        $this->assertThrottled($this->rpc($this->memberHeader, forwardedFor: '198.51.100.99'), 900);
+    }
+
+    public function testIpv4MappedAndPlainAddressesShareABucket(): void
+    {
+        $username = $this->memberUsername();
+        foreach (['::ffff:' . self::IP_A, self::IP_A, '::ffff:' . self::IP_A] as $i => $ip) {
+            self::assertSame(401, $this->rpc('Bearer ' . $username . ':guess-' . $i, $ip)->status);
+        }
+        $this->assertThrottled($this->rpc($this->memberHeader, self::IP_A), 900);
+    }
+
+    public function testAttemptsAreChargedBeforeTheTokenIsChecked(): void
+    {
+        // A burst: the limit's worth of attempts already charged and still being verified. The next one,
+        // even with the right token, is refused before verification. Mutation: check, verify, then charge.
+        $limits = new Limits($this->container['db'], $this->container['configModel']);
+        for ($i = 0; $i < Limits::DEFAULTS[Limits::FAILED_IP_USER]; ++$i) {
+            self::assertTrue($limits->reserveFailedAuth(self::IP_A, $this->memberUsername()));
+        }
+        $this->assertThrottled($this->rpc($this->memberHeader), 900);
+    }
+
+    public function testConcurrentChargesAdmitAtMostTheLimit(): void
+    {
+        $admitted = 0;
+        for ($i = 0; $i < 20; ++$i) {
+            $limits = new Limits($this->container['db'], $this->container['configModel']);
+            $admitted += $limits->reserveFailedAuth(self::IP_A, 'someone') ? 1 : 0;
+        }
+        self::assertSame(Limits::DEFAULTS[Limits::FAILED_IP_USER], $admitted);
+    }
+
+    public function testSuccessfulRequestsDoNotUseTheFailedAuthBudget(): void
+    {
+        for ($i = 0; $i < 10; ++$i) {
+            self::assertSame(200, $this->rpc($this->memberHeader)->status);
+        }
+        for ($i = 0; $i < Limits::DEFAULTS[Limits::FAILED_IP_USER]; ++$i) {
+            self::assertSame(401, $this->rpc('Bearer ' . $this->memberUsername() . ':guess-' . $i)->status);
+        }
+    }
+
+    public function testUnicodeVariantsOfAUsernameShareOneBucket(): void
+    {
+        // Case, composed/decomposed and compatibility forms of a real and of an unknown username.
+        // Mutation: key on strtolower bytes, so each variant gets three fresh guesses.
+        $suffix = bin2hex(random_bytes(3));
+        $real = "jos\u{e9}-$suffix";
+        $token = bin2hex(random_bytes(16));
+        KanboardFixture::agent($this->container, $real, $token);
+        $series = [
+            [self::IP_A, ["JOS\u{c9}-$suffix", "jose\u{301}-$suffix", "\u{ff4a}os\u{e9}-$suffix"], "Basic " . base64_encode("$real:$token")],
+            [self::IP_B, ["GH\u{d6}ST-$suffix", "gho\u{308}st-$suffix", "\u{ff47}h\u{f6}st-$suffix"], "Basic " . base64_encode("gh\u{f6}st-$suffix:x")],
+        ];
+        $answers = [];
+        foreach ($series as [$ip, $variants, $last]) {
+            $statuses = [];
+            foreach ($variants as $variant) {
+                $statuses[] = $this->rpc('Basic ' . base64_encode("$variant:wrong"), $ip)->status;
+            }
+            $statuses[] = $this->rpc($last, $ip)->status;
+            $answers[] = $statuses;
+        }
+        self::assertSame([[401, 401, 401, 429], [401, 401, 401, 429]], $answers, 'same answers whether the user exists or not');
+    }
+
     public function testUnknownUserLooksExactlyLikeABadToken(): void
     {
         // Mutation: answer differently, or skip the failed-auth charge, for a username that does not exist.
@@ -538,13 +612,14 @@ final class OpsTest extends TestCase
         $this->container['memoryCache']->flush();
     }
 
-    private function rpc(?string $authorization = null, string $ip = self::IP_A, string $action = 'full', array $params = []): Response
+    private function rpc(?string $authorization = null, string $ip = self::IP_A, string $action = 'full', array $params = [], string $forwardedFor = ''): Response
     {
         $_SESSION = [];
         $this->container['request'] = new class($this->container, [
             'REQUEST_METHOD' => $action === 'health' ? 'GET' : 'POST',
             'HTTP_AUTHORIZATION' => $authorization ?? '',
             'REMOTE_ADDR' => $ip,
+            'HTTP_X_FORWARDED_FOR' => $forwardedFor,
         ]) extends Request {
             public string $body;
 

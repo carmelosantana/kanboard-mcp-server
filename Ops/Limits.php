@@ -122,40 +122,97 @@ final class Limits
         $this->charge(self::USER, 60, (string) $userId);
     }
 
+    /** Charges an unauthenticated request; $failed charges the failed-auth buckets for one not reserved already. */
     public function claimUnauthenticated(?string $ip, bool $failed, ?string $username): void
     {
         $ip ??= '';
         $this->charge(self::UNAUTH_IP, 60, $ip);
         if ($failed) {
-            foreach (self::failedAuthBuckets($ip, $username) as $setting => $identity) {
+            foreach ($this->failedAuthBuckets($ip, $username) as $setting => $identity) {
                 $this->charge($setting, 900, $identity);
             }
         }
     }
 
-    public function checkFailedAuth(?string $ip, string $username): void
+    /**
+     * Charges one authentication attempt to the IP and IP+username buckets before the token is checked, so a
+     * parallel burst cannot all be verified against stale counts. Each charge increments and reads back under one
+     * write lock. Returns false when either bucket is over its limit: refuse without checking the token.
+     * A verified token gives its charge back with refundFailedAuth().
+     */
+    public function reserveFailedAuth(?string $ip, string $username): bool
     {
+        foreach ($this->failedAuthBuckets($ip ?? '', $username) as $setting => $identity) {
+            $this->charge($setting, 900, $identity);
+        }
+        if ($this->authRetryAfter > 0) {
+            // A refused attempt tests no token, so it gives its charge back: the budget counts real guesses.
+            $this->refundFailedAuth($ip, $username);
+            return false;
+        }
+        return true;
+    }
+
+    public function refundFailedAuth(?string $ip, string $username): void
+    {
+        $pdo = $this->db->getConnection();
         $now = time();
-        $query = $this->db->getConnection()->prepare(
-            'SELECT expires_at FROM mcpserver_limit_windows WHERE bucket = ? AND expires_at > ? AND hits >= ?',
-        );
-        foreach (self::failedAuthBuckets($ip ?? '', $username) as $setting => $identity) {
-            $query->execute([self::bucket($setting, $identity), $now, $this->settings[$setting]]);
-            $expires = $query->fetchColumn();
-            $query->closeCursor();
-            if ($expires !== false) {
-                $this->authRetryAfter = max($this->authRetryAfter, (int) $expires - $now);
+        $expires = $pdo->prepare('SELECT expires_at FROM mcpserver_limit_windows WHERE bucket = ?');
+        $refund = $pdo->prepare('UPDATE mcpserver_limit_windows SET hits = hits - 1 WHERE bucket = ? AND hits > 0 AND expires_at > ?');
+        $pdo->beginTransaction();
+        try {
+            foreach ($this->failedAuthBuckets($ip ?? '', $username) as $setting => $identity) {
+                $bucket = self::bucket($setting, $identity);
+                $expires->execute([$bucket]);
+                $until = $expires->fetchColumn();
+                $expires->closeCursor();
+                if ($until === false) {
+                    continue;
+                }
+                $refund->execute([$bucket, $now]);
+                $refund->execute([self::sample($setting, $bucket, (int) $until), $now]);
             }
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
         }
     }
 
-    private static function failedAuthBuckets(string $ip, ?string $username): array
+    private function failedAuthBuckets(string $ip, ?string $username): array
     {
         $buckets = [self::FAILED_IP => $ip];
         if ($username !== null) {
-            $buckets[self::FAILED_IP_USER] = $ip . "\0" . strtolower($username);
+            $buckets[self::FAILED_IP_USER] = $ip . "\0" . $this->usernameKey($username);
         }
         return $buckets;
+    }
+
+    /**
+     * One key per account however the name is spelled: the stored name when the database matches it (MySQL's
+     * collation matches case and accent variants), then NFKC and case folding. Unknown names fold the same way,
+     * so the bucket never depends on whether the user exists, and neither does any response.
+     */
+    private function usernameKey(string $username): string
+    {
+        $stored = $this->db->table('users')->eq('username', $username)->findOneColumn('username');
+        $name = is_string($stored) && $stored !== '' ? $stored : $username;
+        if (!mb_check_encoding($name, 'UTF-8')) {
+            return $name;
+        }
+        if (class_exists(\Normalizer::class)) {
+            $name = \Normalizer::normalize($name, \Normalizer::FORM_KC) ?: $name;
+            $name = mb_convert_case($name, MB_CASE_FOLD, 'UTF-8');
+            return \Normalizer::normalize($name, \Normalizer::FORM_KC) ?: $name;
+        }
+        return mb_strtolower($name, 'UTF-8');
+    }
+
+    private static function sample(string $setting, string $bucket, int $expires): string
+    {
+        return self::SAMPLE_PREFIXES[$setting] . substr(hash('sha256', $bucket . ':' . $expires), 0, 48);
     }
 
     private static function reason(string $setting): string
@@ -217,7 +274,7 @@ final class Limits
 
             // Preserve each charged window as one sample. The prefix separates
             // observations from enforcement buckets, and the identity stays hashed.
-            $sample = self::SAMPLE_PREFIXES[$setting] . substr(hash('sha256', $bucket . ':' . $expires), 0, 48);
+            $sample = self::sample($setting, $bucket, (int) $expires);
             $increment->execute([$sample, $expires + Metrics::LIMIT_SAMPLE_RETENTION, $now, $now]);
             $pdo->commit();
         } catch (Throwable $error) {

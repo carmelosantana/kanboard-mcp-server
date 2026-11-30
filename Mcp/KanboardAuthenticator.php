@@ -6,6 +6,7 @@ namespace Kanboard\Plugin\McpServer\Mcp;
 
 use CarmeloSantana\PHPAgents\Mcp\Server\Authenticator;
 use Kanboard\Auth\ApiAccessTokenAuth;
+use Kanboard\Plugin\McpServer\Ops\ClientIp;
 use Pimple\Container;
 
 final class KanboardAuthenticator implements Authenticator
@@ -48,7 +49,7 @@ final class KanboardAuthenticator implements Authenticator
      */
     private function logFailure(string $user): void
     {
-        $ipAddress = $this->container['request']->getIpAddress();
+        $ipAddress = ClientIp::fromRequest($this->container['request']) ?? 'Unknown';
         error_log('Kanboard: user ' . self::loggable($user) . ' authentication failure with IP address: ' . $ipAddress);
     }
 
