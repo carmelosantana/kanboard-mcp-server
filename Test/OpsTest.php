@@ -211,25 +211,58 @@ final class OpsTest extends TestCase
         $this->assertThrottled($this->rpc($this->memberHeader, self::IP_A), 900);
     }
 
-    public function testAttemptsAreChargedBeforeTheTokenIsChecked(): void
+    public function testParallelValidCallsAreNeverRefused(): void
     {
-        // A burst: the limit's worth of attempts already charged and still being verified. The next one,
-        // even with the right token, is refused before verification. Mutation: check, verify, then charge.
-        $limits = new Limits($this->container['db'], $this->container['configModel']);
-        for ($i = 0; $i < Limits::DEFAULTS[Limits::FAILED_IP_USER]; ++$i) {
-            self::assertTrue($limits->reserveFailedAuth(self::IP_A, $this->memberUsername()));
+        // Six attempts reserved at once, none verified yet: a seventh valid call still gets through.
+        // Mutation: count in-flight attempts as failures, which refused the fourth parallel valid call.
+        $held = [];
+        for ($i = 0; $i < 6; ++$i) {
+            $held[] = $this->limits()->reserveAuth(self::IP_A, $this->memberUsername());
+        }
+        self::assertNotContains(null, $held);
+        self::assertSame(200, $this->rpc($this->memberHeader)->status);
+        foreach ($held as $reservation) {
+            $this->limits()->releaseAuth($reservation);
+        }
+        for ($i = 0; $i < 6; ++$i) {
+            self::assertSame(200, $this->rpc($this->memberHeader)->status);
+        }
+    }
+
+    public function testABurstOfBadTokensIsCappedThenRefused(): void
+    {
+        // Twenty attempts reserved at once, before any verifies: at most limit + in-flight cap reach
+        // verification, and once they commit as failures the next attempt is refused.
+        // Mutation: check committed failures only, so the whole burst is verified.
+        $admitted = [];
+        for ($i = 0; $i < 20; ++$i) {
+            $reservation = $this->limits()->reserveAuth(self::IP_A, $this->memberUsername());
+            if ($reservation !== null) {
+                $admitted[] = $reservation;
+            }
+        }
+        self::assertLessThanOrEqual(Limits::DEFAULTS[Limits::FAILED_IP_USER] + Limits::IN_FLIGHT_IP_USER, count($admitted));
+        self::assertGreaterThanOrEqual(Limits::DEFAULTS[Limits::FAILED_IP_USER], count($admitted));
+        foreach ($admitted as $reservation) {
+            $this->limits()->failAuth($reservation);
         }
         $this->assertThrottled($this->rpc($this->memberHeader), 900);
     }
 
-    public function testConcurrentChargesAdmitAtMostTheLimit(): void
+    public function testCrashedReservationsExpire(): void
     {
-        $admitted = 0;
-        for ($i = 0; $i < 20; ++$i) {
-            $limits = new Limits($this->container['db'], $this->container['configModel']);
-            $admitted += $limits->reserveFailedAuth(self::IP_A, 'someone') ? 1 : 0;
+        // A request that dies between reserve and release must not hold its slot forever.
+        for ($i = 0; $i < Limits::IN_FLIGHT_IP_USER; ++$i) {
+            self::assertNotNull($this->limits()->reserveAuth(self::IP_A, $this->memberUsername()));
         }
-        self::assertSame(Limits::DEFAULTS[Limits::FAILED_IP_USER], $admitted);
+        self::assertNull($this->limits()->reserveAuth(self::IP_A, $this->memberUsername()), 'in-flight cap reached');
+        $this->container['db']->table('mcpserver_auth_reservations')->update(['expires_at' => time() - 1]);
+        self::assertSame(200, $this->rpc($this->memberHeader)->status);
+    }
+
+    private function limits(): Limits
+    {
+        return new Limits($this->container['db'], $this->container['configModel']);
     }
 
     public function testSuccessfulRequestsDoNotUseTheFailedAuthBudget(): void

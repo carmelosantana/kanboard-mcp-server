@@ -39,6 +39,13 @@ final class Limits
         self::MAX_FILE => Metrics::FILE_SIZE_PREFIX,
     ];
 
+    /** Token attempts being verified at once per bucket: generous for parallel agents, a bound on a burst. */
+    public const IN_FLIGHT_IP_USER = 8;
+    public const IN_FLIGHT_IP = 16;
+    private const IN_FLIGHT = [self::FAILED_IP_USER => self::IN_FLIGHT_IP_USER, self::FAILED_IP => self::IN_FLIGHT_IP];
+    /** Seconds before a reservation whose request never finished stops holding a slot. */
+    public const RESERVATION_TTL = 30;
+
     private readonly array $settings;
     private array $violations = [];
     private int $retryAfter = 0;
@@ -135,43 +142,106 @@ final class Limits
     }
 
     /**
-     * Charges one authentication attempt to the IP and IP+username buckets before the token is checked, so a
-     * parallel burst cannot all be verified against stale counts. Each charge increments and reads back under one
-     * write lock. Returns false when either bucket is over its limit: refuse without checking the token.
-     * A verified token gives its charge back with refundFailedAuth().
+     * Reserves one token attempt in the IP and IP+username buckets before the token is checked. Under one write
+     * lock per bucket (an upsert that also resets a lapsed window), it refuses when committed failures have
+     * reached the limit or IN_FLIGHT_* attempts are already being verified, and otherwise records a reservation.
+     * A parallel burst therefore cannot all be verified against stale counts, while parallel valid calls are
+     * never refused for one another. Returns null when refused (and sets retryAfter()); otherwise a handle for
+     * failAuth() (bad token) or releaseAuth() (valid token). A crashed request's reservation lapses after
+     * RESERVATION_TTL seconds.
      */
-    public function reserveFailedAuth(?string $ip, string $username): bool
+    public function reserveAuth(?string $ip, string $username): ?array
     {
-        foreach ($this->failedAuthBuckets($ip ?? '', $username) as $setting => $identity) {
-            $this->charge($setting, 900, $identity);
+        $now = time();
+        $buckets = $this->failedAuthBuckets($ip ?? '', $username);
+        $pdo = $this->db->getConnection();
+        $retryAfter = 0;
+        $handle = ['buckets' => $buckets, 'ids' => []];
+        $this->atomic(function () use ($pdo, $buckets, $now, &$retryAfter, &$handle): void {
+            $touch = self::bucketTouch($pdo);
+            $read = $pdo->prepare('SELECT hits, expires_at FROM mcpserver_limit_windows WHERE bucket = ?');
+            $lapse = $pdo->prepare('DELETE FROM mcpserver_auth_reservations WHERE bucket = ? AND expires_at <= ?');
+            $count = $pdo->prepare('SELECT COUNT(*) FROM mcpserver_auth_reservations WHERE bucket = ?');
+            foreach ($buckets as $setting => $identity) {
+                $bucket = self::bucket($setting, $identity);
+                $touch->execute([$bucket, $now + 900, $now, $now]);
+                $read->execute([$bucket]);
+                [$hits, $expires] = $read->fetch(PDO::FETCH_NUM);
+                $read->closeCursor();
+                if ((int) $hits >= $this->settings[$setting]) {
+                    $retryAfter = max($retryAfter, (int) $expires - $now);
+                }
+                $lapse->execute([$bucket, $now]);
+                $count->execute([$bucket]);
+                $inFlight = (int) $count->fetchColumn();
+                $count->closeCursor();
+                if ($inFlight >= self::IN_FLIGHT[$setting]) {
+                    $retryAfter = max($retryAfter, 1);
+                }
+            }
+            if ($retryAfter > 0) {
+                return;
+            }
+            $insert = $pdo->prepare('INSERT INTO mcpserver_auth_reservations (id, bucket, expires_at) VALUES (?, ?, ?)');
+            foreach ($buckets as $setting => $identity) {
+                $id = bin2hex(random_bytes(16));
+                $insert->execute([$id, self::bucket($setting, $identity), $now + self::RESERVATION_TTL]);
+                $handle['ids'][] = $id;
+            }
+        });
+        if ($retryAfter > 0) {
+            $this->authRetryAfter = max($this->authRetryAfter, $retryAfter);
+            return null;
         }
-        if ($this->authRetryAfter > 0) {
-            // A refused attempt tests no token, so it gives its charge back: the budget counts real guesses.
-            $this->refundFailedAuth($ip, $username);
-            return false;
-        }
-        return true;
+        return $handle;
     }
 
-    public function refundFailedAuth(?string $ip, string $username): void
+    /** A bad token: commit the failure and end the reservation in one transaction. */
+    public function failAuth(array $handle): void
     {
         $pdo = $this->db->getConnection();
-        $now = time();
-        $expires = $pdo->prepare('SELECT expires_at FROM mcpserver_limit_windows WHERE bucket = ?');
-        $refund = $pdo->prepare('UPDATE mcpserver_limit_windows SET hits = hits - 1 WHERE bucket = ? AND hits > 0 AND expires_at > ?');
+        $this->atomic(function () use ($pdo, $handle): void {
+            foreach ($handle['buckets'] as $setting => $identity) {
+                $this->increment($pdo, $setting, 900, $identity, time());
+            }
+            $this->endReservations($pdo, $handle['ids']);
+        });
+    }
+
+    /** A valid token: end the reservation without counting a failure. */
+    public function releaseAuth(array $handle): void
+    {
+        $this->endReservations($this->db->getConnection(), $handle['ids']);
+    }
+
+    private function endReservations(PDO $pdo, array $ids): void
+    {
+        $delete = $pdo->prepare('DELETE FROM mcpserver_auth_reservations WHERE id = ?');
+        foreach ($ids as $id) {
+            $delete->execute([$id]);
+        }
+    }
+
+    /** Creates or locks a bucket row without counting, resetting a lapsed window. */
+    private static function bucketTouch(PDO $pdo): \PDOStatement
+    {
+        $sql = 'INSERT INTO mcpserver_limit_windows (bucket, expires_at, hits) VALUES (?, ?, 0) ';
+        $sql .= $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+            ? 'ON DUPLICATE KEY UPDATE
+                hits = CASE WHEN expires_at <= ? THEN 0 ELSE hits END,
+                expires_at = CASE WHEN expires_at <= ? THEN VALUES(expires_at) ELSE expires_at END'
+            : 'ON CONFLICT (bucket) DO UPDATE SET
+                hits = CASE WHEN mcpserver_limit_windows.expires_at <= ? THEN 0 ELSE mcpserver_limit_windows.hits END,
+                expires_at = CASE WHEN mcpserver_limit_windows.expires_at <= ? THEN excluded.expires_at ELSE mcpserver_limit_windows.expires_at END';
+        return $pdo->prepare($sql);
+    }
+
+    private function atomic(callable $write): void
+    {
+        $pdo = $this->db->getConnection();
         $pdo->beginTransaction();
         try {
-            foreach ($this->failedAuthBuckets($ip ?? '', $username) as $setting => $identity) {
-                $bucket = self::bucket($setting, $identity);
-                $expires->execute([$bucket]);
-                $until = $expires->fetchColumn();
-                $expires->closeCursor();
-                if ($until === false) {
-                    continue;
-                }
-                $refund->execute([$bucket, $now]);
-                $refund->execute([self::sample($setting, $bucket, (int) $until), $now]);
-            }
+            $write();
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) {
@@ -257,32 +327,15 @@ final class Limits
     private function charge(string $setting, int $window, string $identity): void
     {
         $now = time();
-        $bucket = self::bucket($setting, $identity);
         $pdo = $this->db->getConnection();
         $pdo->prepare('DELETE FROM mcpserver_limit_windows WHERE expires_at <= ?')->execute([$now]);
 
         // Keep the increment and read under the same write lock. Release it before
         // dispatching a tool, which may open a transaction of its own.
-        $pdo->beginTransaction();
-        try {
-            $increment = Metrics::limitBucketIncrement($pdo);
-            $increment->execute([$bucket, $now + $window, $now, $now]);
-            $query = $pdo->prepare('SELECT hits, expires_at FROM mcpserver_limit_windows WHERE bucket = ?');
-            $query->execute([$bucket]);
-            [$hits, $expires] = $query->fetch(PDO::FETCH_NUM);
-            $query->closeCursor();
-
-            // Preserve each charged window as one sample. The prefix separates
-            // observations from enforcement buckets, and the identity stays hashed.
-            $sample = self::sample($setting, $bucket, (int) $expires);
-            $increment->execute([$sample, $expires + Metrics::LIMIT_SAMPLE_RETENTION, $now, $now]);
-            $pdo->commit();
-        } catch (Throwable $error) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            throw $error;
-        }
+        [$hits, $expires] = [0, 0];
+        $this->atomic(function () use ($pdo, $setting, $window, $identity, $now, &$hits, &$expires): void {
+            [$hits, $expires] = $this->increment($pdo, $setting, $window, $identity, $now);
+        });
 
         if ($hits > $this->settings[$setting]) {
             if ($setting === self::FAILED_IP || $setting === self::FAILED_IP_USER) {
@@ -291,6 +344,23 @@ final class Limits
                 $this->violate(self::reason($setting), $expires - $now);
             }
         }
+    }
+
+    /** Increments a bucket and its sample inside the caller's transaction. @return array{int, int} hits, expires_at */
+    private function increment(PDO $pdo, string $setting, int $window, string $identity, int $now): array
+    {
+        $bucket = self::bucket($setting, $identity);
+        $increment = Metrics::limitBucketIncrement($pdo);
+        $increment->execute([$bucket, $now + $window, $now, $now]);
+        $query = $pdo->prepare('SELECT hits, expires_at FROM mcpserver_limit_windows WHERE bucket = ?');
+        $query->execute([$bucket]);
+        [$hits, $expires] = $query->fetch(PDO::FETCH_NUM);
+        $query->closeCursor();
+
+        // Preserve each charged window as one sample. The prefix separates
+        // observations from enforcement buckets, and the identity stays hashed.
+        $increment->execute([self::sample($setting, $bucket, (int) $expires), (int) $expires + Metrics::LIMIT_SAMPLE_RETENTION, $now, $now]);
+        return [(int) $hits, (int) $expires];
     }
 
     private function violate(string $reason, int $retryAfter): void

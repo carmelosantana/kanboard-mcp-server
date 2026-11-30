@@ -67,6 +67,7 @@ final class McpController extends BaseController
         $anonymousHealth = $health && !$hasAuthorization;
         $userId = null;
         $attemptedUser = null;
+        $reservation = null;
         $denied = false;
         $isAdmin = false;
         $event = [];
@@ -96,12 +97,16 @@ final class McpController extends BaseController
                 $event = $requestEvent;
             },
             $ip,
-            static function (string $username) use ($limits, $ip, &$attemptedUser): bool {
+            static function (string $username) use ($limits, $ip, &$attemptedUser, &$reservation): bool {
                 $attemptedUser = $username;
-                return $limits->reserveFailedAuth($ip, $username) && $limits->retryAfter() === 0;
+                $reservation = $limits->reserveAuth($ip, $username);
+                return $reservation !== null && $limits->retryAfter() === 0;
             },
-            static function (string $username) use ($limits, $ip): void {
-                $limits->refundFailedAuth($ip, $username);
+            static function (bool $valid) use ($limits, &$reservation): void {
+                if ($reservation !== null) {
+                    $valid ? $limits->releaseAuth($reservation) : $limits->failAuth($reservation);
+                    $reservation = null;
+                }
             },
         );
 
@@ -173,9 +178,11 @@ final class McpController extends BaseController
                 if (!($this->mayAuthenticate)($user)) {
                     return null;
                 }
-                $identity = $this->authenticator->authenticate($user, $token);
-                if ($identity !== null) {
-                    ($this->verified)($user);
+                try {
+                    $identity = $this->authenticator->authenticate($user, $token);
+                } finally {
+                    // A bad token commits a failure; a valid one only ends its reservation.
+                    ($this->verified)(isset($identity));
                 }
                 return $identity !== null && ($this->authorize)($identity) ? $identity : null;
             }
