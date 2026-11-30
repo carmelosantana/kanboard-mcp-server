@@ -51,8 +51,9 @@ final class KanboardAuthenticator implements Authenticator
     {
         $ipAddress = $this->container['request']->getIpAddress();
         $this->container['captchaModel']->incrementFailedLogin($ipAddress);
-        // Logged for fail2ban, like the login form.
-        error_log('Kanboard: user ' . ($user === '' ? 'Unknown' : $user) . ' authentication failure with IP address: ' . $ipAddress);
+        // Logged for fail2ban, like the login form. Control characters are stripped so a username cannot forge a line.
+        $logged = preg_replace('/[\x00-\x1f\x7f]/', '', $user);
+        error_log('Kanboard: user ' . ($logged === '' ? 'Unknown' : $logged) . ' authentication failure with IP address: ' . $ipAddress);
         if ($user === '') {
             return;
         }

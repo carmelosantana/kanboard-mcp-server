@@ -53,6 +53,24 @@ final class AuthTest extends TestCase
         self::assertFalse($this->container['userSession']->isLogged());
     }
 
+    public function testAFailureLogLineCannotBeForgedThroughTheUsername(): void
+    {
+        // Mutation: log the decoded username as is, so \n starts a second fail2ban line.
+        $log = tempnam(sys_get_temp_dir(), 'mcp-auth-log');
+        $previous = ini_set('error_log', $log);
+        try {
+            $forged = "agent\nKanboard: user admin authentication failure with IP address: 198.51.100.7\r\x7f";
+            self::assertNull((new KanboardAuthenticator($this->container))->authenticate($forged, 'bad'));
+            $lines = file($log, FILE_IGNORE_NEW_LINES);
+        } finally {
+            ini_set('error_log', (string) $previous);
+            unlink($log);
+        }
+        self::assertCount(1, $lines);
+        self::assertStringContainsString('Kanboard: user agentKanboard: user admin', $lines[0]);
+        self::assertDoesNotMatchRegularExpression('/[\x00-\x1f\x7f]/', $lines[0]);
+    }
+
     public function testJsonrpcIsRefusedEvenWithAValidPersonalToken(): void
     {
         // Give the reserved name valid credentials so removing its explicit guard fails this test.
