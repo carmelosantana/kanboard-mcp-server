@@ -53,6 +53,24 @@ final class AuthTest extends TestCase
         self::assertFalse($this->container['userSession']->isLogged());
     }
 
+    public function testAFailureLogLineCannotBeForgedThroughTheUsername(): void
+    {
+        // Mutation: log the decoded username as is, so \n starts a second fail2ban line.
+        $log = tempnam(sys_get_temp_dir(), 'mcp-auth-log');
+        $previous = ini_set('error_log', $log);
+        try {
+            $forged = "agent\nKanboard: user admin authentication failure with IP address: 198.51.100.7\r\x7f";
+            self::assertNull((new KanboardAuthenticator($this->container))->authenticate($forged, 'bad'));
+            $lines = file($log, FILE_IGNORE_NEW_LINES);
+        } finally {
+            ini_set('error_log', (string) $previous);
+            unlink($log);
+        }
+        self::assertCount(1, $lines);
+        self::assertStringContainsString('Kanboard: user agentKanboard: user admin', $lines[0]);
+        self::assertDoesNotMatchRegularExpression('/[\x00-\x1f\x7f]/', $lines[0]);
+    }
+
     public function testJsonrpcIsRefusedEvenWithAValidPersonalToken(): void
     {
         // Give the reserved name valid credentials so removing its explicit guard fails this test.
@@ -68,6 +86,40 @@ final class AuthTest extends TestCase
         self::assertTrue($this->container['userLockingModel']->lock('agent'));
         self::assertNull($this->authenticate());
         self::assertFalse($this->container['userSession']->isLogged());
+    }
+
+    public function testLockedUserStillRunsTheTokenLookup(): void
+    {
+        // Locked, unknown and wrong-token callers do the same database work. Mutation: check isLocked first.
+        self::assertTrue($this->container['userLockingModel']->lock('agent'));
+        $queries = $this->queriesDuring(fn () => self::assertNull($this->authenticate()));
+        self::assertNotEmpty(array_filter($queries, static fn (string $sql) => str_contains($sql, 'api_access_token')));
+    }
+
+    public function testCredentialsWithNulOrInvalidUtf8NeverReachTheDatabase(): void
+    {
+        // Postgres rejects NUL and invalid UTF-8 in text parameters. Mutation: check only mb_check_encoding.
+        foreach ([["agent\0x", $this->token], ['agent', "tok\0en"], ["agent\xff", $this->token], ['agent', "\xff"]] as [$user, $token]) {
+            $queries = $this->queriesDuring(fn () => self::assertNull((new KanboardAuthenticator($this->container))->authenticate($user, $token)));
+            self::assertSame([], array_values(array_filter($queries, static fn (string $sql) => str_contains($sql, 'users'))), bin2hex($user . ':' . $token));
+        }
+    }
+
+    /** @return list<string> the SQL run while $run ran */
+    private function queriesDuring(callable $run): array
+    {
+        $db = $this->container['db'];
+        $db->getStatementHandler()->withLogging();
+        $before = count($db->getLogMessages());
+        $log = tempnam(sys_get_temp_dir(), 'mcp-auth-log');
+        $previous = ini_set('error_log', $log);
+        try {
+            $run();
+            return array_map('strval', array_slice($db->getLogMessages(), $before));
+        } finally {
+            ini_set('error_log', (string) $previous);
+            unlink($log);
+        }
     }
 
     public function testAnonymousCallerCannotReadTaskFromPrivateProject(): void

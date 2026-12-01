@@ -86,9 +86,9 @@ const FOLD: Record<string, string> = {
   disable_user: 'user_write disable', create_agent: 'user_write agent_create', disable_agent: 'user_write agent_disable',
   create_group: 'user_write group_create', update_group: 'user_write group_update',
   add_group_member: 'user_write group_member_add',
-  // chat (names from the vote; the chat plan owns the final actions)
+  // chat (actions from the chat plan, Task 4)
   reserve_paths: 'chat_write reserve_paths', release_paths: 'chat_write release_paths',
-  claim_project: 'chat_write claim_project', list_leases: 'chat_read list_leases', read_room: 'chat_read room_history',
+  claim_project: 'chat_write claim_project', list_leases: 'chat_read leases', read_room: 'chat_read room',
   // the server version moved into whoami (plan Task 12)
   get_version: 'whoami',
 };

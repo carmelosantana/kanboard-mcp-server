@@ -12,6 +12,11 @@
             "plugin": "Harbor",
             "min_version": "2.3.0",
             "reason": "settings page follows the suite's design system"
+        },
+        {
+            "plugin": "AgentChat",
+            "min_version": "0.4.0",
+            "reason": "Chat and lease tools"
         }
     ]
 }

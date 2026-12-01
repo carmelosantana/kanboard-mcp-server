@@ -7,6 +7,7 @@ use Kanboard\Core\Plugin\Base;
 use Kanboard\Core\Security\Role;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Ops\Metrics;
+use Kanboard\Plugin\McpServer\Tools\Chat;
 use Kanboard\Plugin\McpServer\Tools\Composite;
 use Kanboard\Plugin\McpServer\Tools\Delete;
 use Kanboard\Plugin\McpServer\Tools\Folded;
@@ -56,6 +57,8 @@ class Plugin extends Base
             function (ToolRegistry $registry, string $profile): void {
                 $caller = new ProcedureCaller($this->container);
                 Hot::register($registry, $caller);
+                // Registered only while AgentChat is loaded.
+                Chat::register($registry, $this->container);
                 // Reserve built-in names across all profiles. The server filters visibility on dispatch.
                 Folded::registerReads($registry, $caller, $this->container);
                 Folded::registerWrites($registry, $caller, $this->container);

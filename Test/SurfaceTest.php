@@ -4,21 +4,48 @@ declare(strict_types=1);
 
 namespace McpServerTests;
 
+use Kanboard\Core\Plugin\SchemaHandler;
+use Kanboard\Plugin\AgentChat\Plugin as AgentChatPlugin;
+use Kanboard\Plugin\McpServer\Tools\Chat;
+
 require_once __DIR__ . '/ControllerTest.php';
 
 final class SurfaceTest extends McpRequestTestCase
 {
     private const COMPOSITES = ['seed_plan', 'promote', 'create_board', 'wip', 'whoami'];
+    // Per route: the tools without composites, then with them. The spec's 45/21/47 are the full and admin totals
+    // and the core count without whoami (core also carries delete for artifacts, so its total is 22).
     private const ROUTES = [
-        '/mcp' => [36, 41],
-        '/mcp/core' => [19, 20],
-        '/mcp/admin' => [38, 43],
+        '/mcp' => [40, 45],
+        '/mcp/core' => [21, 22],
+        '/mcp/admin' => [42, 47],
     ];
+    private const CHAT_TOOLS = ['send_message', 'read_inbox', 'chat_read', 'chat_write'];
+    private const HOT_CHAT_TOOLS = ['send_message', 'read_inbox'];
+
+    private bool $chat = false;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // The chat tools come with a loaded AgentChat. In a run without it, the counts drop by those tools.
+        if (class_exists(AgentChatPlugin::class)) {
+            (new SchemaHandler($this->container))->loadSchema('AgentChat');
+        }
+        // The same check production makes: an older AgentChat (no parent slots or leases) serves no chat tools.
+        $this->chat = Chat::available($this->container);
+    }
 
     public function testRoutesExposeCurrentToolsInTheirProfiles(): void
     {
         foreach (self::ROUTES as $path => [$count]) {
             $tools = $this->tools($path);
+            $chat = $path === '/mcp/core' ? self::HOT_CHAT_TOOLS : self::CHAT_TOOLS;
+            self::assertSame($this->chat ? $chat : [], array_values(array_intersect($chat, array_keys($tools))), $path);
+            if ($path === '/mcp/core') {
+                self::assertArrayNotHasKey('chat_read', $tools);
+            }
+            $count -= $this->chat ? 0 : count($chat);
             self::assertCount($count, array_diff_key($tools, array_flip(self::COMPOSITES)), $path);
             self::assertArrayHasKey('get_task', $tools);
             self::assertSame($path !== '/mcp/core', isset($tools['project_read']));
@@ -37,6 +64,7 @@ final class SurfaceTest extends McpRequestTestCase
     {
         foreach (self::ROUTES as $path => [, $count]) {
             $tools = $this->tools($path);
+            $count -= $this->chat ? 0 : count($path === '/mcp/core' ? self::HOT_CHAT_TOOLS : self::CHAT_TOOLS);
             self::assertCount($count, $tools, $path);
             $expected = $path === '/mcp/core' ? ['whoami'] : self::COMPOSITES;
             self::assertEqualsCanonicalizing($expected, array_intersect(array_keys($tools), self::COMPOSITES));

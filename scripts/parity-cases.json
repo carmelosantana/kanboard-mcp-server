@@ -1,5 +1,6 @@
 {
   "fixture": "parity-seed.php. Users: 1 admin (app-admin), 2 parity (app-manager, roster owner), 3 parity.claude (agent, app-user), 4 parity.codex (agent2, app-user). Groups: 1 Parity Crew (agent2), 2 Parity Spare. Projects: 1 Parity Alpha (agent manager, agent2 member, group 2 viewer), 2 Parity Beta (agent manager). Columns 1-4 Alpha, 5-8 Beta. Swimlanes: 1 Alpha default, 2 Beta default, 3 Alpha Lane Two. Categories 1 Bug, 2 Chore. Tags 1 urgent, 2 global, 3 later. Tasks: 1 Alpha one (agent, overdue, REF-1), 2 Alpha two, 3 Alpha closed, 4 Beta one (overdue), 5 Alpha spare. Subtasks 1, 2 on task 1, 3 on task 2. Task links 1 (1 relates to 2) and 2 (its opposite). External link 1 on task 1. Comments 1, 2 on task 1, 3 on task 2. Project file 1 on Alpha, task file 1 on task 1. Action 1 on Alpha.",
+  "chat_fixture": "Seeded on both stores (the plugin's AgentChat and the throwaway Node chat server): project 1's room; parent slots in project 1 for parity.claude (session parity-parent) and parity.codex (session parity-codex-parent), both seen at seed time, parity.claude primary; message 1 from admin \"@parity.codex Seeded question\" (rings parity.codex), message 2 from parity.claude \"Seeded answer\"; lease 1 by parity.claude on [\"deploy:prod\"] in repo global (Node: no repo). Cases marked chat run only with that stack (docs/parity.md).",
   "cases": [
     {"tool": "get_projects", "as": "admin", "plugin": {"scope": "all"}},
     {"tool": "get_projects", "name": "agent", "as": "agent", "plugin": {}, "intended": "project_read list serves every user the projects they can see. Go calls getAllProjects, which Kanboard refuses below app-manager."},
@@ -209,6 +210,28 @@
     {"tool": "update_group", "kind": "write", "go": {"group_id": 2, "name": "Parity Spare Two"}},
     {"tool": "add_group_member", "kind": "write", "go": {"group_id": 2, "user_id": 3}},
     {"tool": "remove_group_member", "kind": "write", "go": {"group_id": 1, "user_id": 4}, "plugin": {"id": 4, "confirm_id": 4, "group_id": 1}},
-    {"tool": "remove_group", "kind": "write", "as": "admin", "go": {"group_id": 2}, "plugin": {"id": 2, "confirm_id": 2}}
+    {"tool": "remove_group", "kind": "write", "as": "admin", "go": {"group_id": 2}, "plugin": {"id": 2, "confirm_id": 2}},
+
+    {"tool": "claim_project", "chat": true, "go": {"project_id": 1, "session": "parity-parent"}, "intended": "The plugin answers {project_id, primary, parent: {agent, session}}. Node answers {project: {...}} with every parent slot of the project."},
+    {"tool": "claim_project", "name": "slot held", "chat": true, "go": {"project_id": 1, "session": "parity-other"}, "note": "Both refuse: the seeded slot was seen just now."},
+    {"tool": "claim_project", "name": "no access", "chat": true, "as": "agent2", "go": {"project_id": 2, "session": "parity-codex"}},
+    {"tool": "send_message", "chat": true, "go": {"room": "project:1", "body": "Parity post", "sender_session": "parity-parent"}, "ignore": ["id"], "intended": "The plugin answers {id, room, rang}. Node also returns held, tasks, throttled, duplicate and sender_session."},
+    {"tool": "send_message", "name": "no sender_session", "chat": true, "go": {"room": "project:1", "body": "Parity post"}},
+    {"tool": "send_message", "name": "mention", "chat": true, "go": {"room": "project:1", "body": "Please look", "to": ["parity.codex"], "sender_session": "parity-parent"}, "ignore": ["id"], "intended": "The plugin @mentions each name in to that the body lacks, since AgentChat rings @mentions. Node stores to beside an unchanged body."},
+    {"tool": "send_message", "name": "dm", "chat": true, "go": {"body": "Direct", "to": ["parity.codex"]}, "intended": "AgentChat has project rooms only: no DMs or team room, so the plugin refuses a post without room project:<id>."},
+    {"tool": "send_message", "name": "no access", "chat": true, "as": "agent2", "go": {"room": "project:2", "body": "Hi"}},
+    {"tool": "read_inbox", "chat": true, "as": "agent2", "go": {"session": "parity-codex-parent", "ack": false}, "note": "agent2 holds a seeded slot in project 1 and has the seeded question pending."},
+    {"tool": "read_inbox", "name": "no session", "chat": true, "as": "agent2", "go": {"ack": false}},
+    {"tool": "read_room", "chat": true, "go": {"room": "project:1"}},
+    {"tool": "read_room", "name": "page", "chat": true, "go": {"room": "project:1", "limit": 1, "before": 2}},
+    {"tool": "read_room", "name": "one message", "chat": true, "go": {"room": "project:1", "id": 1}, "intended": "The plugin's full message is {room, id, from, body, created_at}. Go's also carries to."},
+    {"tool": "read_room", "name": "no access", "chat": true, "as": "agent2", "go": {"room": "project:2"}},
+    {"tool": "reserve_paths", "chat": true, "go": {"paths": ["chat/store.ts"], "reason": "parity", "global": true}, "plugin": {"repo": "global", "paths": ["chat/store.ts"], "reason": "parity"}, "ignore": ["id", "idempotency_key"], "intended": "The plugin needs repo (it cannot see the client's checkout), so a global lease names a repo such as \"global\". Go derives repo from its own working directory, or sends none for global."},
+    {"tool": "reserve_paths", "name": "overlap", "chat": true, "as": "agent2", "go": {"paths": ["deploy:prod"], "global": true}, "plugin": {"repo": "global", "paths": ["deploy:prod"]}},
+    {"tool": "reserve_paths", "name": "ttl 0", "chat": true, "go": {"paths": ["x"], "ttl_s": 0, "global": true}, "plugin": {"repo": "global", "paths": ["x"], "ttl_s": 0}, "note": "Both refuse ttl_s <= 0: Node answers 400, LeaseModel throws."},
+    {"tool": "release_paths", "chat": true, "go": {"id": 1}, "intended": "The plugin answers {released: id}. Node answers 204, which Go reports as the text done."},
+    {"tool": "release_paths", "name": "not the holder", "chat": true, "as": "agent2", "go": {"id": 1}},
+    {"tool": "release_paths", "name": "admin", "chat": true, "as": "admin", "go": {"id": 1}, "intended": "Holder-only: no one releases another agent's lease, people included. Node lets a person (CHAT_HUMANS) release anyone's."},
+    {"tool": "list_leases", "chat": true, "intended": "The plugin's lease repo is always a string (global leases name one). Timestamps match: both are ISO 8601 UTC with milliseconds."}
   ]
 }

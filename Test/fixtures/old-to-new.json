@@ -802,7 +802,7 @@
   {
     "old": "list_leases",
     "tool": "chat_read",
-    "action": "list_leases"
+    "action": "leases"
   },
   {
     "old": "claim_project",
@@ -812,7 +812,7 @@
   {
     "old": "read_room",
     "tool": "chat_read",
-    "action": "room_history"
+    "action": "room"
   },
   {
     "old": "artifact",

@@ -13,6 +13,7 @@ use Kanboard\Controller\BaseController;
 use Kanboard\Core\Security\Role;
 use Kanboard\Plugin\McpServer\Mcp\KanboardAuthenticator;
 use Kanboard\Plugin\McpServer\Ops\Audit;
+use Kanboard\Plugin\McpServer\Ops\ClientIp;
 use Kanboard\Plugin\McpServer\Ops\Limits;
 use Kanboard\Plugin\McpServer\Plugin;
 
@@ -58,8 +59,7 @@ final class McpController extends BaseController
     {
         $registry = new ToolRegistry();
         $limits = new Limits($this->db, $this->configModel);
-        $ip = filter_var($this->request->getIpAddress(), FILTER_VALIDATE_IP);
-        $ip = $ip === false ? null : inet_ntop(inet_pton($ip));
+        $ip = ClientIp::fromRequest($this->request);
         // Health uses the transport's token parser and a fixed ping body.
         $body = $health ? '{"jsonrpc":"2.0","id":1,"method":"ping"}' : $this->request->getBody();
         $authorization = $this->request->getHeader('Authorization');
@@ -67,6 +67,7 @@ final class McpController extends BaseController
         $anonymousHealth = $health && !$hasAuthorization;
         $userId = null;
         $attemptedUser = null;
+        $reservation = null;
         $denied = false;
         $isAdmin = false;
         $event = [];
@@ -96,10 +97,16 @@ final class McpController extends BaseController
                 $event = $requestEvent;
             },
             $ip,
-            static function (string $username) use ($limits, $ip, &$attemptedUser): bool {
+            static function (string $username) use ($limits, $ip, &$attemptedUser, &$reservation): bool {
                 $attemptedUser = $username;
-                $limits->checkFailedAuth($ip, $username);
-                return $limits->retryAfter() === 0;
+                $reservation = $limits->reserveAuth($ip, $username);
+                return $reservation !== null && $limits->retryAfter() === 0;
+            },
+            static function (bool $valid) use ($limits, &$reservation): void {
+                if ($reservation !== null) {
+                    $valid ? $limits->releaseAuth($reservation) : $limits->failAuth($reservation);
+                    $reservation = null;
+                }
             },
         );
 
@@ -119,7 +126,8 @@ final class McpController extends BaseController
             $outcome = 'denied';
             $reply = [403, ['Content-Type' => 'text/plain; charset=utf-8'], 'App admin required.'];
         } elseif (!$anonymousHealth && $outcome === 'unauthenticated' && $userId === null && $limits->retryAfter() === 0) {
-            $limits->claimUnauthenticated($ip, $hasAuthorization, $attemptedUser);
+            // An attempt that named a user was charged before its token was checked.
+            $limits->claimUnauthenticated($ip, $hasAuthorization && $attemptedUser === null, $attemptedUser);
         }
 
         if (($retryAfter = $limits->retryAfter()) > 0) {
@@ -155,12 +163,14 @@ final class McpController extends BaseController
         Closure $onRequest,
         ?string $ip,
         Closure $mayAuthenticate,
+        Closure $verified,
     ): HttpAdapter {
-        $authenticator = new class(new KanboardAuthenticator($this->container), $authorize, $mayAuthenticate) implements Authenticator {
+        $authenticator = new class(new KanboardAuthenticator($this->container), $authorize, $mayAuthenticate, $verified) implements Authenticator {
             public function __construct(
                 private Authenticator $authenticator,
                 private Closure $authorize,
                 private Closure $mayAuthenticate,
+                private Closure $verified,
             ) {}
 
             public function authenticate(string $user, string $token): ?array
@@ -168,7 +178,12 @@ final class McpController extends BaseController
                 if (!($this->mayAuthenticate)($user)) {
                     return null;
                 }
-                $identity = $this->authenticator->authenticate($user, $token);
+                try {
+                    $identity = $this->authenticator->authenticate($user, $token);
+                } finally {
+                    // A bad token commits a failure; a valid one only ends its reservation.
+                    ($this->verified)(isset($identity));
+                }
                 return $identity !== null && ($this->authorize)($identity) ? $identity : null;
             }
         };

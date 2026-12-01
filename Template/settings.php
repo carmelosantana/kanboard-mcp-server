@@ -32,7 +32,7 @@ if (isset($errors[Limits::MODE])) {
                         <?= $this->form->label($label, $key) ?>
                         <p class="form-help" data-part="desc" id="<?= $descriptionId ?>">
                             <?php if ($isMode) : ?>
-                                <?= t('Observe records events that would be refused. Enforce refuses requests that exceed a limit.') ?>
+                                <?= t('Observe records events that would be refused. Enforce refuses requests that exceed a limit. Failed authentication limits always refuse, in either mode.') ?>
                             <?php else : ?>
                                 <?= isset($recommendations[$key]) ? t('Recommended value %s', $recommendations[$key]) : t('No recommendation available') ?>
                                 <?= t('1 to 2147483647.') ?>

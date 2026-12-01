@@ -3,7 +3,7 @@
 `bash McpServer/scripts/parity.sh` compares the plugin with the Go `kanboard-mcp` server on a throwaway
 Kanboard v1.2.49 (127.0.0.1:8195, torn down on exit).
 
-- **Scope:** the 157 mapped Go tools in `Test/fixtures/old-to-new.json`, less the seven chat tools, which the chat plan adds.
+- **Scope:** the 157 mapped Go tools in `Test/fixtures/old-to-new.json`, less the seven chat tools. Their 21 cases are in `parity-cases.json` (marked `chat`), but the run skips them until the stack can serve them (see "Chat cases" below).
 - **Fixture:** `scripts/parity-seed.php` seeds it. The ids are listed under `fixture` in `scripts/parity-cases.json`.
 - **Same user on both sides:** the Go server runs in `user_token` mode with the caller's personal token. The plugin is called over HTTP with the same token: `/mcp` for the agents, `/mcp/admin` for the admin.
 - **Fresh copy for every call:** before each call the seeded data dir is restored, so write and destructive cases never see each other's effects.
@@ -41,6 +41,24 @@ The run found no plugin bugs. Each difference below is recorded on its case in `
 | any row with credentials | The scrub removes `password`, `api_access_token`, `twofactor_secret`, and user and project `token`s | Returned as Kanboard sends them. The run scrubs both sides, so these never count as differences |
 | `artifact` action `remove` | Moved to `delete` with `kind: artifact` and `confirm_id`, so every destructive action lives in `delete` (branch review). No parity case removes an artifact | `artifact` with `action: remove` |
 | `create_task` with `creator_id` | `creator_id` is not accepted; the caller is always the creator | Any assignable user could be named as creator |
+| `release_paths` (another agent's lease) | Holder-only: no one releases another agent's lease, people included | A person (`CHAT_HUMANS`) releases anyone's lease |
+| `reserve_paths` | `repo` is required: the server cannot see the client's checkout, so a global lease names a repo such as `global` | Go derives `repo` from its own working directory, or sends none with `global: true` |
+| `reserve_paths` (`ttl_s` <= 0) | `LeaseModel` throws, a tool error | Node also refuses (400). Only the error text differs |
+| leases | Ended leases are kept (released or expired rows stay in `agentchat_leases`) | Node deletes leases that ended over 7 days ago on each reserve |
+| chat timestamps | ISO 8601 UTC with milliseconds, formatted in the tool layer from AgentChat's Unix seconds | ISO 8601 UTC with milliseconds. The same shape |
+| `send_message` | Project rooms only (`room: "project:<id>"`); names in `to` are @mentioned in the body, since AgentChat rings @mentions; an agent must pass `sender_session` holding its parent slot. Answers `{id, room, rang}` | Also DMs and the team room; `to` is stored beside the body; also answers `held`, `tasks`, `throttled`, `duplicate`. `target_session` and `task: false` have no plugin equivalent |
+| `read_room` | `chat_read room` | The same previews, `next_before` and `id` lookup |
+| `release_paths`, `claim_project` | JSON results (`{released: id}`, `{project_id, primary, parent}`) | The text `done` (HTTP 204), or Node's `{project: {...}}` |
+
+## Chat cases
+
+`parity.sh` does not run the 21 chat cases yet. What the stack lacks:
+
+1. **AgentChat on the plugin side:** mount AgentChat (branch `feat/chat-in-kanboard`) read-only into the parity container next to Agents, so its schema migrates and McpServer registers the chat tools.
+2. **A throwaway Node chat server for the Go side:** Node 24 running `~/MCP/kanboard-mcp/chat/server.ts` on a spare port (never 4077), with `CHAT_DB` in the run's temp dir, `CHAT_ROSTER` listing the seeded agents (uids 3 and 4), `CHAT_HUMANS=admin` and `CHAT_KANBOARD_ENDPOINT=http://127.0.0.1:8195/jsonrpc.php`. `parity.php` then sets the Go server's `KANBOARD_CHAT_URL` to it instead of the dead `127.0.0.1:9`.
+3. **Seeding both stores** as `chat_fixture` says: `parity-seed.php` for AgentChat (parent slots, the two messages, the lease), and for Node, as admin `POST /login` then `POST /projects {project_id: 1}`, then each agent's `POST /projects/1/parent`, the two `POST /messages` and `POST /leases`.
+4. **A per-case restore of the Node database:** the server holds its SQLite file open, so each case stops it, copies the seeded `CHAT_DB` back and starts it again (the Kanboard data dir is already restored per case).
+5. **Comparing chat cases by result only:** the two stores live in different databases, so the row-by-row dump does not apply.
 
 ## Go-side quirks the cases work around
 
