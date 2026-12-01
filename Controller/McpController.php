@@ -90,9 +90,22 @@ final class McpController extends BaseController
             if ($limits->retryAfter() > 0) {
                 return false;
             }
+            $scope = $user['mcp_token_scope'] ?? 'read';
+            $this->container['mcpServerTokenScope'] = $scope;
             if (!$health) {
                 $limits->checkBody(strlen($body));
-                ($this->container['mcpServerRegisterTools'])($registry, $profile);
+                $register = $this->container['mcpServerRegisterTools'];
+                if ($scope === 'read') {
+                    $unfiltered = new ToolRegistry();
+                    $register($unfiltered, $profile);
+                    foreach ($unfiltered->list() as $tool) {
+                        if (($tool->annotations['readOnlyHint'] ?? false) === true) {
+                            $registry->add($tool);
+                        }
+                    }
+                } else {
+                    $register($registry, $profile);
+                }
             }
             return true;
         };

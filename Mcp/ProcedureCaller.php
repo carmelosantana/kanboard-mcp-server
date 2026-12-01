@@ -16,6 +16,12 @@ final class ProcedureCaller
     // Kanboard's ID columns are 32-bit INTEGER on MySQL and Postgres (SQLite stores 64 bits).
     private const ID_MIN = -2147483648;
     private const ID_MAX = 2147483647;
+    private const WRITE_VERBS = [
+        'create', 'update', 'remove', 'delete', 'add', 'save', 'set', 'move', 'open', 'close',
+        'enable', 'disable', 'change', 'duplicate', 'assign', 'claim', 'send', 'reserve', 'release',
+        'import', 'publish', 'share', 'apply', 'reorder', 'purge', 'clear', 'destroy', 'drop',
+        'upload', 'register', 'lock', 'unlock', 'mark', 'submit', 'reply', 'post', 'archive', 'restore',
+    ];
 
     public function __construct(private readonly Container $container)
     {
@@ -26,6 +32,9 @@ final class ProcedureCaller
         // Kanboard skips procedure authorization for the app token's anonymous session.
         if (!$this->container['userSession']->isLogged()) {
             throw new ToolError('not authenticated');
+        }
+        if (($this->container['mcpServerTokenScope'] ?? 'write') === 'read' && !self::isReadProcedure($procedure)) {
+            throw new ToolError('read-only token');
         }
         self::guardIds($params);
 
@@ -44,6 +53,12 @@ final class ProcedureCaller
         }
 
         return $result;
+    }
+
+    public static function isReadProcedure(string $procedure): bool
+    {
+        $words = preg_split('/_+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/', $procedure);
+        return array_intersect(array_map(strtolower(...), $words), self::WRITE_VERBS) === [];
     }
 
     /**

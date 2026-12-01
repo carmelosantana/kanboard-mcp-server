@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace McpServerTests;
+
+use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
+use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
+
+require_once __DIR__ . '/ControllerTest.php';
+
+final class ReadOnlyScopeTest extends McpRequestTestCase
+{
+    public function testReadTokenListsOnlyReadOnlyTools(): void
+    {
+        $read = $this->mcpTokenAuthorization('route-admin', 'read');
+        $write = $this->mcpTokenAuthorization('route-admin', 'write');
+        foreach (['/mcp', '/mcp/admin'] as $path) {
+            [$status, , $body] = $this->request($path, $read);
+            self::assertSame(200, $status);
+            $tools = json_decode($body, true, flags: JSON_THROW_ON_ERROR)['result']['tools'];
+            self::assertNotEmpty($tools, $path);
+            self::assertContains('get_task', array_column($tools, 'name'), $path);
+            self::assertNotContains('create_task', array_column($tools, 'name'), $path);
+            foreach ($tools as $tool) {
+                self::assertTrue($tool['annotations']['readOnlyHint'] ?? false, $path . ' ' . $tool['name']);
+            }
+
+            [$status, , $body] = $this->request($path, $write);
+            self::assertSame(200, $status);
+            $tools = json_decode($body, true, flags: JSON_THROW_ON_ERROR)['result']['tools'];
+            self::assertContains('create_task', array_column($tools, 'name'), $path);
+        }
+    }
+
+    public function testReadTokenCannotCallAWriteTool(): void
+    {
+        $projectName = 'Scope fixture';
+        $ownerId = (int) $this->container['userModel']->getByUsername('route-admin')['id'];
+        $projectId = (int) $this->container['projectModel']->create(['name' => $projectName], $ownerId, true);
+        self::assertGreaterThan(0, $projectId);
+        [$status, , $body] = $this->request(
+            '/mcp',
+            $this->mcpTokenAuthorization('route-admin', 'read'),
+            'tools/call',
+            ['name' => 'create_task', 'arguments' => ['project_name' => $projectName, 'title' => 'Write scope required']],
+        );
+        self::assertSame(200, $status);
+        $result = json_decode($body, true, flags: JSON_THROW_ON_ERROR)['result'];
+        self::assertSame('unknown tool', $result['content'][0]['text']);
+        self::assertTrue($result['isError']);
+        self::assertSame(0, $this->container['db']->table('tasks')->eq('project_id', $projectId)->count());
+    }
+
+    public function testReadScopeRefusesWriteProceduresInTheCaller(): void
+    {
+        $user = $this->container['userModel']->getByUsername('route-admin');
+        $this->container['userSession']->initialize($user);
+        $projectId = (int) $this->container['projectModel']->create(['name' => 'Scope fixture'], (int) $user['id'], true);
+        self::assertGreaterThan(0, $projectId);
+        $params = ['project_id' => $projectId, 'title' => 'Write scope required'];
+        $caller = new ProcedureCaller($this->container);
+
+        $this->container['mcpServerTokenScope'] = 'read';
+        self::assertSame('route-admin', $caller->call('getMe', [])['username']);
+        try {
+            $caller->call('createTask', $params);
+            self::fail('The caller accepted a write procedure under read scope.');
+        } catch (ToolError $error) {
+            self::assertSame('read-only token', $error->getMessage());
+        }
+        self::assertSame(0, $this->container['db']->table('tasks')->eq('project_id', $projectId)->count());
+
+        $this->container['mcpServerTokenScope'] = 'write';
+        self::assertSame('route-admin', $caller->call('getMe', [])['username']);
+        self::assertGreaterThan(0, $caller->call('createTask', $params));
+    }
+
+    public function testEveryProcedureNameIsClassified(): void
+    {
+        foreach ([
+            'getAllTasks', 'searchTasks', 'hasSubtaskTimer', 'getMe', 'artifactGet', 'artifactList', 'artifactCommentList',
+        ] as $procedure) {
+            self::assertTrue(ProcedureCaller::isReadProcedure($procedure), $procedure);
+        }
+        foreach ([
+            'createTask', 'updateTask', 'removeSubtask', 'openTask', 'closeTask', 'moveTaskPosition',
+            'setTaskTags', 'saveTaskMetadata', 'addProjectUser', 'enableUser', 'disableProject',
+            'changeProjectUserRole', 'duplicateTaskToProject', 'artifactPublish', 'artifactShare', 'artifactImport',
+            'artifactCommentCreate',
+        ] as $procedure) {
+            self::assertFalse(ProcedureCaller::isReadProcedure($procedure), $procedure);
+        }
+        foreach ([
+            'Delete', 'Assign', 'Claim', 'Send', 'Reserve', 'Release', 'Apply', 'Reorder', 'Purge', 'Clear',
+            'Destroy', 'Drop', 'Upload', 'Register', 'Lock', 'Unlock', 'Mark', 'Submit', 'Reply', 'Post',
+            'Archive', 'Restore',
+        ] as $verb) {
+            $procedure = 'artifact' . $verb;
+            self::assertFalse(ProcedureCaller::isReadProcedure($procedure), $procedure);
+        }
+    }
+}

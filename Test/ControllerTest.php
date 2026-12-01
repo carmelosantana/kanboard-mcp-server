@@ -11,6 +11,7 @@ use Kanboard\Core\Plugin\SchemaHandler;
 use Kanboard\Core\Security\Role;
 use Kanboard\Core\Session\SessionHandler;
 use Kanboard\Core\Session\SessionManager;
+use Kanboard\Plugin\McpServer\Auth\TokenStore;
 use Kanboard\Plugin\McpServer\Plugin;
 use PHPUnit\Framework\TestCase;
 use Pimple\Container;
@@ -107,6 +108,13 @@ abstract class McpRequestTestCase extends TestCase
         (new Runner($this->container))->execute();
         self::assertArrayNotHasKey('set-cookie', $response->headers);
         return [$response->status, $response->headers, $response->body];
+    }
+
+    protected function mcpTokenAuthorization(string $username, string $scope): string
+    {
+        $id = (int) $this->container['userModel']->getByUsername($username)['id'];
+        $issued = (new TokenStore($this->container['db']))->issue($id, 'Scope fixture', $scope, null);
+        return 'Bearer ' . $username . ':' . $issued['token'];
     }
 
     private function personalAuthorization(string $username, string $role): string
