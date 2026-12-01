@@ -16,15 +16,31 @@ final class ProcedureCaller
     // Kanboard's ID columns are 32-bit INTEGER on MySQL and Postgres (SQLite stores 64 bits).
     private const ID_MIN = -2147483648;
     private const ID_MAX = 2147483647;
-    /** A read must name one of these verbs; unknown verbs fail closed. */
-    private const READ_VERBS = ['get', 'list', 'search', 'has', 'is'];
-    private const WRITE_VERBS = [
-        'create', 'update', 'remove', 'delete', 'add', 'save', 'set', 'move', 'open', 'close',
-        'enable', 'disable', 'change', 'duplicate', 'assign', 'claim', 'send', 'reserve', 'release',
-        'import', 'publish', 'share', 'apply', 'reorder', 'purge', 'clear', 'destroy', 'drop',
-        'upload', 'register', 'lock', 'unlock', 'mark', 'submit', 'reply', 'post', 'archive', 'restore',
-        'promote', 'convert', 'toggle', 'revoke', 'grant', 'reset', 'cancel', 'approve', 'reject',
-        'invite', 'merge', 'start', 'stop',
+    /**
+     * The procedures a read-only token may call: Kanboard's own read API (Api/Procedure, reviewed by hand) and the
+     * read procedures behind McpServer's built-in progress, XP and WIP tools. Provider plugins' procedures are not
+     * here: read tokens get no provider tools. Add a name only after checking that the procedure writes nothing.
+     */
+    private const READ_PROCEDURES = [
+        'downloadProjectFile', 'downloadTaskFile', 'getActions', 'getActiveSwimlanes', 'getAllCategories',
+        'getAllComments', 'getAllExternalTaskLinks', 'getAllGroups', 'getAllLinks', 'getAllProjectFiles',
+        'getAllProjects', 'getAllSubtasks', 'getAllSwimlanes', 'getAllTags', 'getAllTaskFiles', 'getAllTaskLinks',
+        'getAllTasks', 'getAllUsers', 'getApplicationRoles', 'getAssignableUsers', 'getAvailableActionEvents',
+        'getAvailableActions', 'getBoard', 'getCategory', 'getColorList', 'getColumn', 'getColumns', 'getComment',
+        'getCompatibleActionEvents', 'getDefaultTaskColor', 'getDefaultTaskColors', 'getExternalTaskLinkById',
+        'getExternalTaskLinkProviderDependencies', 'getExternalTaskLinkTypes', 'getGroup', 'getGroupMembers',
+        'getLinkById', 'getLinkByLabel', 'getMe', 'getMemberGroups', 'getMyActivityStream', 'getMyDashboard',
+        'getMyOverdueTasks', 'getMyProjects', 'getMyProjectsList', 'getOppositeLinkId', 'getOverdueTasks',
+        'getOverdueTasksByProject', 'getProjectActivities', 'getProjectActivity', 'getProjectByEmail',
+        'getProjectById', 'getProjectByIdentifier', 'getProjectByName', 'getProjectFile', 'getProjectMetadata',
+        'getProjectMetadataByName', 'getProjectRoles', 'getProjectUserRole', 'getProjectUsers', 'getSubtask',
+        'getSubtaskTimeSpent', 'getSwimlane', 'getSwimlaneById', 'getSwimlaneByName', 'getTagsByProject', 'getTask',
+        'getTaskByReference', 'getTaskFile', 'getTaskLinkById', 'getTaskMetadata', 'getTaskMetadataByName',
+        'getTaskTags', 'getTimezone', 'getUser', 'getUserByName', 'getVersion', 'hasSubtaskTimer', 'isActiveUser',
+        'isGroupMember', 'searchTasks',
+        // Built-in read tools backed by suite plugins' procedures.
+        'getMilestoneProgress', 'getProjectProgress', 'getTaskProgress', 'getUserXp', 'getXpLeaderboard',
+        'getWipFlags',
     ];
 
     public function __construct(private readonly Container $container)
@@ -61,8 +77,7 @@ final class ProcedureCaller
 
     public static function isReadProcedure(string $procedure): bool
     {
-        $words = array_map(strtolower(...), preg_split('/_+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/', $procedure));
-        return array_intersect($words, self::READ_VERBS) !== [] && array_intersect($words, self::WRITE_VERBS) === [];
+        return in_array($procedure, self::READ_PROCEDURES, true);
     }
 
     /**

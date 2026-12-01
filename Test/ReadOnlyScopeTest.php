@@ -153,9 +153,10 @@ final class ReadOnlyScopeTest extends McpRequestTestCase
     public function testEveryProcedureNameIsClassified(): void
     {
         foreach ([
-            'getAllTasks', 'searchTasks', 'hasSubtaskTimer', 'getMe', 'artifactGet', 'artifactList', 'artifactCommentList',
+            'getAllTasks', 'searchTasks', 'hasSubtaskTimer', 'getMe',
             'getLinkById', 'getAllTaskLinks', 'getSubtaskTimeSpent', 'isActiveUser', 'isGroupMember',
-            'artifactGetContract', 'artifactSubmissionList', 'getWipFlags',
+            'getAllProjects', 'getMyDashboard',
+            'getWipFlags', 'downloadTaskFile', 'downloadProjectFile', 'getProjectProgress', 'getXpLeaderboard',
         ] as $procedure) {
             self::assertTrue(ProcedureCaller::isReadProcedure($procedure), $procedure);
         }
@@ -167,6 +168,8 @@ final class ReadOnlyScopeTest extends McpRequestTestCase
             // A procedure is a read only when it names a read verb: unknown verbs fail closed.
             'contextNoteAppend', 'flushCache', 'editRecord', 'writeRecord', 'artifact', 'renameTask', 'getOrCreateTag',
             'listAndPurge', '',
+            // Reads are an exact list: names that only look like reads are refused.
+            'getAndMutate', 'listThenErase', 'artifactGet', 'artifactList', 'contextGet', 'getme', 'GetMe', 'getMe ',
         ] as $procedure) {
             self::assertFalse(ProcedureCaller::isReadProcedure($procedure), $procedure);
         }

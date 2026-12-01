@@ -223,6 +223,18 @@ final class ProvidersTest extends McpRequestTestCase
         file_put_contents($this->pluginDir . '/docs/mcp-tools.json', json_encode($manifest, JSON_THROW_ON_ERROR));
     }
 
+    public function testReadTokensGetNoProviderTools(): void
+    {
+        $this->install();
+        [$status, , $body] = $this->request('/mcp', $this->mcpTokenAuthorization('route-member', 'read'));
+        self::assertSame(200, $status);
+        $names = array_column(json_decode($body, true, flags: JSON_THROW_ON_ERROR)['result']['tools'], 'name');
+        self::assertNotContains('context_read', $names);
+        self::assertContains('task_read', $names);
+        [, , $body] = $this->request('/mcp', $this->mcpTokenAuthorization('route-member', 'write'));
+        self::assertContains('context_read', array_column(json_decode($body, true, flags: JSON_THROW_ON_ERROR)['result']['tools'], 'name'));
+    }
+
     private function tools(string $path): array
     {
         [$status, , $body] = $this->request($path, $path === '/mcp/admin' ? $this->adminHeader : $this->memberHeader);

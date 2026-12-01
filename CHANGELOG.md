@@ -4,7 +4,7 @@
 
 ### Added
 
-- Create named MCP tokens from your Kanboard profile with read-only or read-write access and optional expiry. The token secret is shown once when you create it.
+- Create named MCP tokens from your Kanboard profile with read-only or read-write access and optional expiry. The token secret is shown once when you create it. Read-only tokens reach McpServer's own read tools; provider tools from other plugins need a read-write token.
 - See when each of your tokens was last used and revoke tokens from your profile. Administrators can list and revoke any user's MCP tokens in the MCP Server settings.
 
 ### Security

@@ -11,7 +11,7 @@ Open **MCP tokens** on your Kanboard profile page to create a named token.
 Copy the full `kbmcp_<id>_<secret>` token when you create it. McpServer shows
 it only once and stores only a SHA-256 hash of the secret.
 
-- **Read-only** (`read`) allows read tools and blocks write tools.
+- **Read-only** (`read`) allows McpServer's own read tools and blocks write tools. Tools that other plugins add (provider tools) and AgentChat's write and inbox tools need a read-write token.
 - **Read-write** (`write`) allows both, subject to your Kanboard permissions.
 
 Choose an expiry of 7, 30, 90, or 365 days, or select **Never**. You can revoke

@@ -68,14 +68,7 @@ final class TokenStore
         $pdo = $this->db->getConnection();
         $pdo->beginTransaction();
         try {
-            // Serialize the count and insert using SQLite's writer lock or the owner's row lock.
-            if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-                $pdo->exec('UPDATE ' . self::TABLE . ' SET last_used_at = last_used_at WHERE 0');
-            } else {
-                $lock = $pdo->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE');
-                $lock->execute([$userId]);
-                $lock->closeCursor();
-            }
+            $this->lockUser($pdo, $userId);
             if ($this->db->table(self::TABLE)->eq('user_id', $userId)->count() >= self::MAX_PER_USER) {
                 throw new InvalidArgumentException('The user has reached the 25-token limit.');
             }
@@ -167,9 +160,20 @@ final class TokenStore
     {
         $nonce = bin2hex(random_bytes(16));
         $pdo = $this->db->getConnection();
-        $pdo->prepare('DELETE FROM ' . self::NONCE_TABLE . ' WHERE user_id = ?')->execute([$userId]);
-        $pdo->prepare('INSERT INTO ' . self::NONCE_TABLE . ' (user_id, nonce_hash, expires_at) VALUES (?, ?, ?)')
-            ->execute([$userId, hash('sha256', $nonce), ($this->clock)() + self::NONCE_TTL]);
+        $pdo->beginTransaction();
+        try {
+            // Two page loads at once would otherwise both delete, then collide on the user_id key.
+            $this->lockUser($pdo, $userId);
+            $pdo->prepare('DELETE FROM ' . self::NONCE_TABLE . ' WHERE user_id = ?')->execute([$userId]);
+            $pdo->prepare('INSERT INTO ' . self::NONCE_TABLE . ' (user_id, nonce_hash, expires_at) VALUES (?, ?, ?)')
+                ->execute([$userId, hash('sha256', $nonce), ($this->clock)() + self::NONCE_TTL]);
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
         return $nonce;
     }
 
@@ -184,5 +188,17 @@ final class TokenStore
         );
         $delete->execute([$userId, hash('sha256', $nonce), ($this->clock)()]);
         return $delete->rowCount() === 1;
+    }
+
+    /** Serializes a user's token and nonce writes: SQLite's writer lock, or the owner's row lock elsewhere. */
+    private function lockUser(PDO $pdo, int $userId): void
+    {
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            $pdo->exec('UPDATE ' . self::TABLE . ' SET last_used_at = last_used_at WHERE 0');
+            return;
+        }
+        $lock = $pdo->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE');
+        $lock->execute([$userId]);
+        $lock->closeCursor();
     }
 }

@@ -19,7 +19,8 @@ final class Providers
 
     public static function register(ToolRegistry $registry, ProcedureCaller $caller, Container $container): void
     {
-        if (!isset($container['pluginLoader'])) {
+        // Read-only tokens get no provider tools: provider procedures are not on the reviewed read list.
+        if (!isset($container['pluginLoader']) || ($container['mcpServerTokenScope'] ?? 'write') !== 'write') {
             return;
         }
 
