@@ -115,6 +115,23 @@ final class ShimTest extends TestCase
         self::assertStringContainsString('HTTPS', $stderr);
     }
 
+    public function testRefusesAnOversizedLineWithoutForwardingItAndKeepsReadingRequests(): void
+    {
+        $this->startEndpoint();
+        $huge = '{"jsonrpc":"2.0","id":1,"method":"ping","params":{"pad":"' . str_repeat('x', 8 * 1024 * 1024) . '"}}';
+
+        [$status, $stdout, $stderr] = $this->runShim($huge . "\n" . $this->rpc('ping', 2), $this->token);
+
+        self::assertSame(0, $status, $stderr);
+        $responses = explode("\n", trim($stdout));
+        self::assertCount(2, $responses);
+        $error = $this->response($responses[0]);
+        self::assertNull($error['id']);
+        self::assertSame(-32600, $error['error']['code']);
+        self::assertSame(2, $this->response($responses[1])['id']);
+        self::assertSame("ping\n", file_get_contents($this->home . '/methods'));
+    }
+
     public function testRejectsBatchWithOneErrorAndKeepsReadingRequests(): void
     {
         $this->startEndpoint();

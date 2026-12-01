@@ -51,8 +51,21 @@ if ($token === '' || preg_match('/[\x00-\x20\x7f]/', $token)) {
     fail("invalid personal token for $username");
 }
 
+// The server refuses bodies over 8 MiB (Ops\BodyLimit::HARD_MAX); the shim never buffers more than that per line.
+const MAX_LINE = 8 * 1024 * 1024;
 $protocol = null;
-while (($line = fgets(STDIN)) !== false) {
+while (($line = fgets(STDIN, MAX_LINE + 2)) !== false) {
+    if (strlen($line) > MAX_LINE && !str_ends_with($line, "\n")) {
+        // Too long: drop the rest of the line in small reads, then answer once.
+        while (($rest = fgets(STDIN, 65536)) !== false && !str_ends_with($rest, "\n")) {
+        }
+        fwrite(STDOUT, json_encode([
+            'jsonrpc' => '2.0',
+            'id' => null,
+            'error' => ['code' => -32600, 'message' => 'Request too large'],
+        ], JSON_THROW_ON_ERROR) . "\n");
+        continue;
+    }
     $line = trim($line);
     if ($line === '') {
         continue;
