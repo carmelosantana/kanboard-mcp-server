@@ -38,6 +38,10 @@ class Plugin extends Base
         $this->hook->on('kit:modules', static fn (string $controller, ?string $plugin): array =>
             $controller === 'SettingsController' && $plugin === 'McpServer' ? ['settings'] : []
         );
+        // The MCP request body is read from here, bounded (Ops\BodyLimit); tests swap in a memory stream.
+        if (!isset($this->container['mcpServerInput'])) {
+            $this->container['mcpServerInput'] = $this->container->protect(static fn () => fopen('php://input', 'rb'));
+        }
         $this->container['mcpServerHealthCounters'] = $this->container->protect(
             fn (): array => (new Metrics($this->db))->snapshot(),
         );

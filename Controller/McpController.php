@@ -13,6 +13,7 @@ use Kanboard\Controller\BaseController;
 use Kanboard\Core\Security\Role;
 use Kanboard\Plugin\McpServer\Mcp\KanboardAuthenticator;
 use Kanboard\Plugin\McpServer\Ops\Audit;
+use Kanboard\Plugin\McpServer\Ops\BodyLimit;
 use Kanboard\Plugin\McpServer\Ops\ClientIp;
 use Kanboard\Plugin\McpServer\Ops\Limits;
 use Kanboard\Plugin\McpServer\Plugin;
@@ -61,7 +62,14 @@ final class McpController extends BaseController
         $limits = new Limits($this->db, $this->configModel);
         $ip = ClientIp::fromRequest($this->request);
         // Health uses the transport's token parser and a fixed ping body.
-        $body = $health ? '{"jsonrpc":"2.0","id":1,"method":"ping"}' : $this->request->getBody();
+        if ($health) {
+            $body = '{"jsonrpc":"2.0","id":1,"method":"ping"}';
+        } else {
+            $body = $this->boundedBody();
+            if ($body === null) {
+                return [413, ['Content-Type' => 'text/plain; charset=utf-8'], 'Request body too large.'];
+            }
+        }
         $authorization = $this->request->getHeader('Authorization');
         $hasAuthorization = trim($authorization) !== '';
         $anonymousHealth = $health && !$hasAuthorization;
@@ -195,6 +203,20 @@ final class McpController extends BaseController
     {
         if (!headers_sent()) {
             header_remove('Set-Cookie');
+        }
+    }
+
+    /** The body, read up to BodyLimit::HARD_MAX before any authentication; null when larger. */
+    private function boundedBody(): ?string
+    {
+        if (BodyLimit::declaredTooLarge((string) $this->request->getServerVariable('CONTENT_LENGTH'), BodyLimit::HARD_MAX)) {
+            return null;
+        }
+        $stream = ($this->container['mcpServerInput'])();
+        try {
+            return BodyLimit::read($stream, BodyLimit::HARD_MAX);
+        } finally {
+            fclose($stream);
         }
     }
 

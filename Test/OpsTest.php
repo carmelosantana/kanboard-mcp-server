@@ -18,6 +18,7 @@ use Kanboard\Core\Session\SessionManager;
 use Kanboard\Plugin\McpServer\Controller\McpController;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Ops\Audit;
+use Kanboard\Plugin\McpServer\Ops\BodyLimit;
 use Kanboard\Plugin\McpServer\Ops\Limits;
 use Kanboard\Plugin\McpServer\Ops\Metrics;
 use Kanboard\Plugin\McpServer\Plugin;
@@ -482,6 +483,42 @@ final class OpsTest extends TestCase
         self::assertSame(2, (new Metrics($this->container['db']))->snapshot()['outcome']['denied']);
     }
 
+    public function testOversizedBodyIsRefusedBeforeAuthenticationInObserveMode(): void
+    {
+        $opened = false;
+        $this->container['mcpServerInput'] = $this->container->protect(static function () use (&$opened) {
+            $opened = true;
+            return fopen('php://memory', 'w+b');
+        });
+        $response = $this->rpcWithoutInput(['CONTENT_LENGTH' => (string) (BodyLimit::HARD_MAX + 1)]);
+        self::assertSame(413, $response->status);
+        self::assertFalse($opened, 'a declared oversized body is refused without reading it');
+    }
+
+    public function testUndeclaredOversizedBodyStopsAtTheHardCap(): void
+    {
+        $this->input(str_repeat(' ', BodyLimit::HARD_MAX + 1));
+        $response = $this->rpcWithoutInput([]);
+        self::assertSame(413, $response->status);
+    }
+
+    private function rpcWithoutInput(array $server): Response
+    {
+        $_SESSION = [];
+        $this->container['request'] = new class($this->container, $server + [
+            'REQUEST_METHOD' => 'POST',
+            'REMOTE_ADDR' => self::IP_A,
+        ]) extends Request {
+            public function getBody(): string
+            {
+                throw new \LogicException('unbounded read');
+            }
+        };
+        $response = $this->prepareResponse();
+        (new McpController($this->container))->full();
+        return $response;
+    }
+
     public function testBodyLimitObservesThenEnforces(): void
     {
         $this->settings(['mcpserver_max_body_bytes' => '16']);
@@ -743,28 +780,36 @@ final class OpsTest extends TestCase
         $this->container['memoryCache']->flush();
     }
 
-    private function rpc(?string $authorization = null, string $ip = self::IP_A, string $action = 'full', array $params = [], string $forwardedFor = ''): Response
+    private function rpc(?string $authorization = null, string $ip = self::IP_A, string $action = 'full', array $params = [], string $forwardedFor = '', array $server = []): Response
     {
         $_SESSION = [];
-        $this->container['request'] = new class($this->container, [
+        $this->container['request'] = new class($this->container, $server + [
             'REQUEST_METHOD' => $action === 'health' ? 'GET' : 'POST',
             'HTTP_AUTHORIZATION' => $authorization ?? '',
             'REMOTE_ADDR' => $ip,
             'HTTP_X_FORWARDED_FOR' => $forwardedFor,
         ]) extends Request {
-            public string $body;
-
             public function getBody(): string
             {
-                return $this->body;
+                throw new \LogicException('The MCP endpoint reads its body through mcpServerInput, bounded.');
             }
         };
-        $this->container['request']->body = json_encode([
+        $this->input(json_encode([
             'jsonrpc' => '2.0', 'id' => 1, 'method' => $params === [] ? 'ping' : 'tools/call', 'params' => (object) $params,
-        ], JSON_THROW_ON_ERROR);
+        ], JSON_THROW_ON_ERROR));
         $response = $this->prepareResponse();
         (new McpController($this->container))->$action();
         return $response;
+    }
+
+    private function input(string $body): void
+    {
+        $this->container['mcpServerInput'] = $this->container->protect(static function () use ($body) {
+            $stream = fopen('php://memory', 'w+b');
+            fwrite($stream, $body);
+            rewind($stream);
+            return $stream;
+        });
     }
 
     private function prepareResponse(): Response

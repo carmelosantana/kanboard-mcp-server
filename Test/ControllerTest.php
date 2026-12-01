@@ -59,15 +59,20 @@ abstract class McpRequestTestCase extends TestCase
         }
 
         $this->container['request'] = new class($this->container, $server, cookies: $cookies) extends Request {
-            public string $body;
             public function getBody(): string
             {
-                return $this->body;
+                throw new \LogicException('The MCP endpoint reads its body through mcpServerInput, bounded.');
             }
         };
-        $this->container['request']->body = json_encode([
+        $body = json_encode([
             'jsonrpc' => '2.0', 'id' => 1, 'method' => $rpc, 'params' => (object) $params,
         ], JSON_THROW_ON_ERROR);
+        $this->container['mcpServerInput'] = $this->container->protect(static function () use ($body) {
+            $stream = fopen('php://memory', 'w+b');
+            fwrite($stream, $body);
+            rewind($stream);
+            return $stream;
+        });
 
         $response = new class($this->container) extends Response {
             public int $status = 200;
