@@ -1,0 +1,155 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Kanboard\Plugin\McpServer\Auth;
+
+use Closure;
+use InvalidArgumentException;
+use PDO;
+use PicoDb\Database;
+use RuntimeException;
+use SensitiveParameter;
+use Throwable;
+
+final class TokenStore
+{
+    public const PREFIX = 'kbmcp_';
+    public const TABLE = 'mcpserver_tokens';
+    public const MAX_PER_USER = 25;
+    public const NAME_MAX = 64;
+    public const SCOPES = ['read', 'write'];
+
+    private const MAX_ID = 2147483647;
+    private const METADATA_COLUMNS = ['id', 'user_id', 'name', 'scope', 'created_at', 'expires_at', 'last_used_at'];
+
+    private readonly Closure $clock;
+
+    public function __construct(private readonly Database $db, ?Closure $clock = null)
+    {
+        $this->clock = $clock ?? time(...);
+    }
+
+    /** @return array{int, string}|null */
+    public static function parse(#[SensitiveParameter] string $token): ?array
+    {
+        if (!preg_match('/\Akbmcp_([1-9][0-9]{0,9})_([0-9a-f]{64})\z/', $token, $matches) || $matches[1] > self::MAX_ID) {
+            return null;
+        }
+        return [(int) $matches[1], $matches[2]];
+    }
+
+    public static function looksLike(#[SensitiveParameter] string $token): bool
+    {
+        return str_starts_with($token, self::PREFIX);
+    }
+
+    /** @return array{id: int, token: string} */
+    public function issue(int $userId, string $name, string $scope, ?int $expiresAt): array
+    {
+        if (!mb_check_encoding($name, 'UTF-8') || str_contains($name, "\0")) {
+            throw new InvalidArgumentException('Token name must be valid UTF-8 without NUL bytes.');
+        }
+        $name = mb_trim($name, null, 'UTF-8');
+        if ($name === '' || strlen($name) > self::NAME_MAX) {
+            throw new InvalidArgumentException('Token name must be between 1 and 64 bytes.');
+        }
+        if (!in_array($scope, self::SCOPES, true)) {
+            throw new InvalidArgumentException('Invalid token scope.');
+        }
+        $now = ($this->clock)();
+        if ($expiresAt !== null && $expiresAt <= $now) {
+            throw new InvalidArgumentException('Token expiry must be in the future.');
+        }
+
+        $pdo = $this->db->getConnection();
+        $pdo->beginTransaction();
+        try {
+            // Serialize the count and insert using SQLite's writer lock or the owner's row lock.
+            if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                $pdo->exec('UPDATE ' . self::TABLE . ' SET last_used_at = last_used_at WHERE 0');
+            } else {
+                $lock = $pdo->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE');
+                $lock->execute([$userId]);
+                $lock->closeCursor();
+            }
+            if ($this->db->table(self::TABLE)->eq('user_id', $userId)->count() >= self::MAX_PER_USER) {
+                throw new InvalidArgumentException('The user has reached the 25-token limit.');
+            }
+
+            $secret = bin2hex(random_bytes(32));
+            // Bind the hash directly so it stays outside PicoDb's parameter log.
+            $insert = $pdo->prepare(
+                'INSERT INTO ' . self::TABLE . ' (user_id, name, token_hash, scope, created_at, expires_at)
+                 VALUES (?, ?, ?, ?, ?, ?)',
+            );
+            $insert->execute([$userId, $name, hash('sha256', $secret), $scope, $now, $expiresAt]);
+            $id = $this->db->getLastId();
+            if ($id < 1 || $id > self::MAX_ID) {
+                throw new RuntimeException('The token ID is outside the supported range.');
+            }
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
+
+        return ['id' => $id, 'token' => self::PREFIX . $id . '_' . $secret];
+    }
+
+    /** @return array{id: int, scope: string}|null */
+    public function verify(int $userId, #[SensitiveParameter] string $token): ?array
+    {
+        $parsed = self::parse($token);
+        if ($parsed === null) {
+            return null;
+        }
+        [$id, $secret] = $parsed;
+        $row = $this->db->table(self::TABLE)->columns('user_id', 'token_hash', 'scope', 'expires_at')->eq('id', $id)->findOne();
+        $hash = hash('sha256', $secret);
+        $matches = hash_equals($row['token_hash'] ?? str_repeat('0', 64), $hash);
+        $now = ($this->clock)();
+        if (!$matches || $row === null || (int) $row['user_id'] !== $userId
+            || ($row['expires_at'] !== null && $row['expires_at'] <= $now)) {
+            return null;
+        }
+
+        // Guard against a deleted ID being reused and overlapping requests moving last use backwards.
+        $update = $this->db->getConnection()->prepare(
+            'UPDATE ' . self::TABLE . ' SET last_used_at = ? WHERE id = ? AND token_hash = ?
+             AND (last_used_at IS NULL OR last_used_at < ?)',
+        );
+        $update->execute([$now, $id, $hash, $now]);
+
+        return ['id' => $id, 'scope' => $row['scope']];
+    }
+
+    public function forUser(int $userId): array
+    {
+        return $this->db->table(self::TABLE)
+            ->columns(...self::METADATA_COLUMNS)
+            ->eq('user_id', $userId)
+            ->desc('id')
+            ->findAll();
+    }
+
+    public function all(): array
+    {
+        return $this->db->table(self::TABLE)
+            ->columns(...[...self::METADATA_COLUMNS, 'users.username'])
+            ->join('users', 'id', 'user_id')
+            ->desc(self::TABLE . '.id')
+            ->findAll();
+    }
+
+    public function revoke(int $id, ?int $ownerId): bool
+    {
+        $query = $this->db->table(self::TABLE)->eq('id', $id);
+        if ($ownerId !== null) {
+            $query->eq('user_id', $ownerId);
+        }
+        return $query->remove();
+    }
+}

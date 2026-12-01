@@ -6,7 +6,7 @@ namespace Kanboard\Plugin\McpServer\Schema;
 
 use PDO;
 
-const VERSION = 3;
+const VERSION = 4;
 
 function version_1(PDO $pdo): void
 {
@@ -44,4 +44,20 @@ function version_3(PDO $pdo): void
         expires_at BIGINT NOT NULL,
         INDEX mcpserver_auth_reservations_bucket_idx (bucket, expires_at)
     )");
+}
+
+function version_4(PDO $pdo): void
+{
+    $pdo->exec("CREATE TABLE IF NOT EXISTS mcpserver_tokens (
+        id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        name VARCHAR(64) NOT NULL,
+        token_hash CHAR(64) NOT NULL,
+        scope VARCHAR(5) NOT NULL,
+        created_at BIGINT NOT NULL,
+        expires_at BIGINT NULL,
+        last_used_at BIGINT NULL,
+        INDEX mcpserver_tokens_user_idx (user_id),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 }
