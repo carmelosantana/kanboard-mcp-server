@@ -10,7 +10,9 @@ use CarmeloSantana\PHPAgents\Mcp\Server\Tool;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
 use JsonRPC\Exception\ResponseException;
+use Kanboard\Core\Plugin\SchemaHandler;
 use Kanboard\Core\Security\Role;
+use Kanboard\Plugin\McpServer\Auth\TokenStore;
 use Kanboard\Plugin\McpServer\Mcp\KanboardAuthenticator;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use PHPUnit\Framework\TestCase;
@@ -24,10 +26,13 @@ final class AuthTest extends TestCase
     private Container $container;
     private string $token;
     private int $userId;
+    private TokenStore $store;
 
     protected function setUp(): void
     {
         $this->container = KanboardFixture::container();
+        (new SchemaHandler($this->container))->loadSchema('McpServer');
+        $this->store = new TokenStore($this->container['db']);
         $this->token = bin2hex(random_bytes(16));
         $this->userId = KanboardFixture::agent($this->container, 'agent', $this->token);
     }
@@ -44,6 +49,91 @@ final class AuthTest extends TestCase
         self::assertTrue($this->container['userSession']->isLogged());
         self::assertSame($this->userId, $this->container['userSession']->getId());
         self::assertSame(Role::APP_USER, $this->container['userSession']->getRole());
+    }
+
+    public function testMcpTokenInitializesTheCallerSessionWithItsScope(): void
+    {
+        $issued = $this->store->issue($this->userId, 'laptop', 'read', null);
+        $identity = (new KanboardAuthenticator($this->container))->authenticate('agent', $issued['token']);
+
+        self::assertSame('read', $identity['mcp_token_scope'] ?? null);
+        self::assertFalse($identity['mcp_token_legacy']);
+        self::assertArrayNotHasKey('api_access_token', $identity);
+        self::assertTrue($this->container['userSession']->isLogged());
+        self::assertSame($this->userId, $this->container['userSession']->getId());
+    }
+
+    public function testCoreTokenStillWorksAndIsTaggedLegacy(): void
+    {
+        $identity = $this->authenticate();
+
+        self::assertSame('write', $identity['mcp_token_scope'] ?? null);
+        self::assertTrue($identity['mcp_token_legacy']);
+    }
+
+    public function testTokenOfAnotherUserIsRefused(): void
+    {
+        $bobId = KanboardFixture::agent($this->container, 'bob', 'bob-core-token');
+        $issued = $this->store->issue($bobId, 'laptop', 'read', null);
+        $log = tempnam(sys_get_temp_dir(), 'mcp-auth-log');
+        $previous = ini_set('error_log', $log);
+        try {
+            self::assertNull((new KanboardAuthenticator($this->container))->authenticate('agent', $issued['token']));
+            $lines = file($log, FILE_IGNORE_NEW_LINES);
+        } finally {
+            ini_set('error_log', (string) $previous);
+            unlink($log);
+        }
+
+        self::assertFalse($this->container['userSession']->isLogged());
+        self::assertCount(1, $lines);
+        self::assertStringContainsString('Kanboard: user agent authentication failure with IP address:', $lines[0]);
+    }
+
+    public function testExpiredOrRevokedTokenIsRefused(): void
+    {
+        $authenticator = new KanboardAuthenticator($this->container);
+        $expiring = $this->store->issue($this->userId, 'expiring', 'read', time() + 3600);
+        $revoked = $this->store->issue($this->userId, 'revoked', 'write', null);
+        self::assertNotNull($authenticator->authenticate('agent', $expiring['token']));
+        self::assertNotNull($authenticator->authenticate('agent', $revoked['token']));
+
+        self::assertTrue($this->container['db']->table(TokenStore::TABLE)->eq('id', $expiring['id'])->update([
+            'expires_at' => time() - 1,
+        ]));
+        self::assertTrue($this->store->revoke($revoked['id'], $this->userId));
+
+        $_SESSION = [];
+        self::assertNull($authenticator->authenticate('agent', $expiring['token']));
+        self::assertNull($authenticator->authenticate('agent', $revoked['token']));
+        self::assertFalse($this->container['userSession']->isLogged());
+    }
+
+    public function testInactiveOrLockedOwnerIsRefused(): void
+    {
+        $authenticator = new KanboardAuthenticator($this->container);
+        $issued = $this->store->issue($this->userId, 'laptop', 'read', null);
+        $owner = $this->container['db']->table('users')->eq('id', $this->userId);
+
+        self::assertTrue($owner->update(['is_active' => 0]));
+        self::assertNull($authenticator->authenticate('agent', $issued['token']));
+        self::assertFalse($this->container['userSession']->isLogged());
+
+        self::assertTrue($owner->update(['is_active' => 1]));
+        self::assertTrue($this->container['userLockingModel']->lock('agent', 30));
+        self::assertNull($authenticator->authenticate('agent', $issued['token']));
+        self::assertFalse($this->container['userSession']->isLogged());
+    }
+
+    public function testKbmcpShapedTokenNeverFallsBackToTheCoreToken(): void
+    {
+        $token = 'kbmcp_1_' . str_repeat('a', 64);
+        self::assertTrue($this->container['db']->table('users')->eq('id', $this->userId)->update([
+            'api_access_token' => $token,
+        ]));
+
+        self::assertNull((new KanboardAuthenticator($this->container))->authenticate('agent', $token));
+        self::assertFalse($this->container['userSession']->isLogged());
     }
 
     public function testWrongTokenIsRefused(): void
