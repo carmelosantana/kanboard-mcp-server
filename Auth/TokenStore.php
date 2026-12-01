@@ -17,6 +17,7 @@ final class TokenStore
     public const PREFIX = 'kbmcp_';
     public const TABLE = 'mcpserver_tokens';
     public const MAX_PER_USER = 25;
+    public const ADMIN_LIST_LIMIT = 200;
     public const NAME_MAX = 64;
     public const SCOPES = ['read', 'write'];
 
@@ -135,13 +136,19 @@ final class TokenStore
             ->findAll();
     }
 
-    public function all(): array
+    public function all(int $limit = self::ADMIN_LIST_LIMIT): array
     {
         return $this->db->table(self::TABLE)
             ->columns(...[...self::METADATA_COLUMNS, 'users.username'])
             ->join('users', 'id', 'user_id')
             ->desc(self::TABLE . '.id')
+            ->limit($limit)
             ->findAll();
+    }
+
+    public function count(): int
+    {
+        return $this->db->table(self::TABLE)->count();
     }
 
     public function revoke(int $id, ?int $ownerId): bool

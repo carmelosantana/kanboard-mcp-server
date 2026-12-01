@@ -113,6 +113,7 @@ final class SettingsContractTest extends TestCase
         $this->assertNotNull($section);
         $this->assertNull($section->closest('form'));
         $this->assertStringContainsString('Kanboard API tokens stop working with McpServer 0.5.0', $section->textContent);
+        $this->assertStringNotContainsString('Showing the newest', $section->textContent);
         $rows = $section->querySelectorAll('tbody tr');
         $this->assertCount(2, $rows);
         $dt = $this->container['helper']->dt;
@@ -138,6 +139,24 @@ final class SettingsContractTest extends TestCase
             $this->assertSame('Revoke', trim($form->querySelector('button[type="submit"]')->textContent));
             unset($expected[$id]);
         }
+    }
+
+    public function testSettingsSaysWhenTheTokenListIsTruncated(): void
+    {
+        $store = new TokenStore($this->container['db']);
+        $oldest = $store->issue(1, 'Oldest token', 'read', null);
+        for ($user = 1; $user <= 8; ++$user) {
+            $ownerId = KanboardFixture::agent($this->container, 'token-owner-' . $user, 'core-token-' . $user);
+            for ($token = 1; $token <= 25; ++$token) {
+                $store->issue($ownerId, 'Client ' . $token, 'read', null);
+            }
+        }
+
+        $document = HTMLDocument::createFromString($this->runAction('SettingsController', 'show')->body, LIBXML_NOERROR);
+        $section = $document->querySelector('#mcpserver-tokens');
+        $this->assertStringContainsString('Showing the newest 200 of 201 MCP tokens.', $section->textContent);
+        $this->assertCount(200, $section->querySelectorAll('tbody tr'));
+        $this->assertNull($section->querySelector('input[name="token_id"][value="' . $oldest['id'] . '"]'));
     }
 
     public function testAdminListNeverShowsHashes(): void

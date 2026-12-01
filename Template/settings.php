@@ -131,6 +131,10 @@ if (isset($errors[Limits::MODE])) {
         <header><h3><?= t('MCP tokens') ?></h3></header>
         <div data-part="body">
             <p class="alert"><?= t('Kanboard API tokens stop working with McpServer 0.5.0. Create an MCP token on your profile page.') ?></p>
+            <?php $shown = count($tokens) ?>
+            <?php if ($tokenTotal > $shown) : ?>
+                <p><?= t('Showing the newest %d of %d MCP tokens.', $shown, $tokenTotal) ?></p>
+            <?php endif ?>
             <?php if ($tokens === []) : ?>
                 <p><?= t('No MCP tokens have been issued.') ?></p>
             <?php else : ?>

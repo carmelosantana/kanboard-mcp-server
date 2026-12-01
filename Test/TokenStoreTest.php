@@ -175,6 +175,19 @@ final class TokenStoreTest extends TestCase
         self::assertFalse($this->store->revoke($otherToken['id'], null));
     }
 
+    public function testAllReturnsTheNewestRowsUpToTheLimit(): void
+    {
+        $this->store->issue($this->ownerId, 'Oldest', 'read', null);
+        $second = $this->store->issue($this->otherId, 'Second', 'write', null);
+        $newest = $this->store->issue($this->ownerId, 'Newest', 'read', null);
+
+        self::assertSame(
+            [$newest['id'], $second['id']],
+            array_map('intval', array_column($this->store->all(2), 'id')),
+        );
+        self::assertSame(3, $this->store->count());
+    }
+
     public function testDeletingTheUserDeletesItsTokens(): void
     {
         $this->store->issue($this->ownerId, 'laptop', 'write', null);

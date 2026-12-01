@@ -77,6 +77,7 @@ final class SettingsController extends BaseController
 
     private function renderSettings(array $values, array $errors = []): void
     {
+        $tokenStore = new TokenStore($this->db);
         $this->response->withHeader('Cache-Control', 'no-store');
         $this->response->html($this->helper->layout->config('McpServer:settings', [
             'title' => t('MCP Server'),
@@ -86,7 +87,8 @@ final class SettingsController extends BaseController
             'recommendations' => $this->recommendations(),
             'metrics' => (new Metrics($this->db))->snapshot(),
             'audit' => (new Audit($this->db, $this->logger))->tail(),
-            'tokens' => (new TokenStore($this->db))->all(),
+            'tokens' => $tokenStore->all(),
+            'tokenTotal' => $tokenStore->count(),
         ]), $errors === [] ? 200 : 422);
     }
 
