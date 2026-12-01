@@ -142,6 +142,12 @@ final class ChatToolsTest extends TestCase
         self::assertSame([$mine['id']], array_column($this->value('viewer', 'chat_read', ['action' => 'leases'])['leases'], 'id'));
         self::assertSame([], $this->value('agent', 'chat_read', ['action' => 'leases', 'project_id' => $other])['leases']);
         self::assertSame([$mine['id']], array_column($this->value('agent', 'chat_read', ['action' => 'leases', 'project_id' => $this->projectId])['leases'], 'id'));
+
+        // A key reused in another project says nothing about the first lease, even once access to it is gone.
+        $this->container['projectUserRoleModel']->addUser($other, $this->users['agent']['id'], Role::PROJECT_MEMBER);
+        $this->value('agent', 'chat_write', ['action' => 'reserve_paths', 'project_id' => $this->projectId, 'repo' => '/srv/k/.git', 'paths' => ['k'], 'reason' => 'hidden', 'idempotency_key' => 'once']);
+        $this->container['projectUserRoleModel']->removeUser($this->projectId, $this->users['agent']['id']);
+        self::assertSame('idempotency_key already used in another project', $this->error('agent', 'chat_write', ['action' => 'reserve_paths', 'project_id' => $other, 'repo' => '/srv/k/.git', 'paths' => ['k'], 'idempotency_key' => 'once']));
     }
 
     public function testAnAgentPostsInAProjectRoomOnlyFromItsClaimedParentSession(): void
