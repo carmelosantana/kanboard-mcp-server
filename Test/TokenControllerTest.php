@@ -64,7 +64,7 @@ final class TokenControllerTest extends TestCase
     public function testCreateShowsTheSecretOnceWithNoStore(): void
     {
         $before = time();
-        $response = $this->runAction('create', $this->withCsrf([
+        $response = $this->runAction('create', $this->createFormValues([
             'name' => 'Desktop client',
             'scope' => 'read',
             'expiry' => '7',
@@ -85,7 +85,7 @@ final class TokenControllerTest extends TestCase
 
     public function testSecretIsShownOnceAndNeverListed(): void
     {
-        $created = $this->runAction('create', $this->withCsrf($this->validInput()));
+        $created = $this->runAction('create', $this->createFormValues());
         $token = $this->shownToken($created->body);
         [$id, $secret] = TokenStore::parse($token);
 
@@ -97,14 +97,72 @@ final class TokenControllerTest extends TestCase
 
     public function testCreateRejectsInvalidInputWith422(): void
     {
+        $values = $this->createFormValues();
         foreach ([['name' => ''], ['scope' => 'admin'], ['expiry' => '12'], ['name' => ['nested']]] as $invalid) {
-            $response = $this->runAction('create', $this->withCsrf($invalid + $this->validInput()));
+            $response = $this->runAction('create', $invalid + $values);
 
             $this->assertSame(422, $response->statusCode, key($invalid));
+            if (array_key_exists('name', $invalid)) {
+                $this->assertStringContainsString('Enter a name of 1 to 64 bytes.', $response->body);
+            }
             $document = HTMLDocument::createFromString($response->body, LIBXML_NOERROR);
             $this->assertNotNull($document->querySelector('form[action*="action=create"] input[name="name"]'));
             $this->assertSame([], $this->store->forUser($this->member));
+            $nonce = $this->formNonce($response->body);
+            $this->assertNotSame($values['nonce'], $nonce);
+            $values['nonce'] = $nonce;
         }
+    }
+
+    public function testResubmittingTheCreateFormIssuesNoSecondToken(): void
+    {
+        $nonce = bin2hex(random_bytes(16));
+        session_set('mcpserver_token_nonce', $nonce);
+        $values = $this->withCsrf(['nonce' => $nonce] + $this->validInput());
+
+        $created = $this->runAction('create', $values);
+        $token = $this->shownToken($created->body);
+        $resubmitted = $this->runAction('create', $values);
+
+        $this->assertCount(1, $this->store->forUser($this->member));
+        $this->assertNotNull($this->store->verify($this->member, $token));
+        $this->assertRejectedCreate($resubmitted);
+    }
+
+    public function testCreateWithoutTheNonceIssuesNothing(): void
+    {
+        session_set('mcpserver_token_nonce', bin2hex(random_bytes(16)));
+        $response = $this->runAction('create', $this->withCsrf($this->validInput()));
+
+        $this->assertSame([], $this->store->forUser($this->member));
+        $this->assertRejectedCreate($response);
+    }
+
+    public function testCreateAtThePerUserLimitReturns422(): void
+    {
+        for ($i = 0; $i < TokenStore::MAX_PER_USER; $i++) {
+            $this->store->issue($this->member, 'Client ' . $i, 'read', null);
+        }
+        $nonce = bin2hex(random_bytes(16));
+        session_set('mcpserver_token_nonce', $nonce);
+        $response = $this->runAction('create', $this->withCsrf(['nonce' => $nonce] + $this->validInput()));
+
+        $this->assertSame(422, $response->statusCode);
+        $this->assertStringContainsString(
+            sprintf('You have reached the limit of %d MCP tokens. Revoke one first.', TokenStore::MAX_PER_USER),
+            $response->body,
+        );
+        $this->assertCount(TokenStore::MAX_PER_USER, $this->store->forUser($this->member));
+    }
+
+    public function testIndexShowsUnknownScopeAsReadOnly(): void
+    {
+        $issued = $this->store->issue($this->member, 'Client', 'read', null);
+        $this->container['db']->table(TokenStore::TABLE)->eq('id', $issued['id'])->update(['scope' => 'other']);
+
+        $response = $this->runAction('index');
+        $document = HTMLDocument::createFromString($response->body, LIBXML_NOERROR);
+        $this->assertSame('Read-only', $document->querySelector('tbody tr td:nth-child(3)')?->textContent);
     }
 
     public function testMemberCannotRevokeAnotherUsersToken(): void
@@ -141,7 +199,9 @@ final class TokenControllerTest extends TestCase
     public function testCreateAndRevokeRequireCsrf(): void
     {
         $own = $this->store->issue($this->member, 'Member client', 'read', null);
-        $created = $this->runAction('create', $this->validInput());
+        $values = $this->createFormValues();
+        unset($values['csrf_token']);
+        $created = $this->runAction('create', $values);
         $revoked = $this->runAction('revoke', ['token_id' => (string) $own['id']]);
 
         $this->assertSame(403, $created->statusCode);
@@ -152,7 +212,7 @@ final class TokenControllerTest extends TestCase
     public function testCreateAndRevokeRequirePost(): void
     {
         $own = $this->store->issue($this->member, 'Member client', 'read', null);
-        $created = $this->runAction('create', $this->withCsrf($this->validInput()), 'GET');
+        $created = $this->runAction('create', $this->createFormValues(), 'GET');
         $revoked = $this->runAction('revoke', $this->withCsrf(['token_id' => (string) $own['id']]), 'GET');
 
         $this->assertSame(403, $created->statusCode);
@@ -185,6 +245,28 @@ final class TokenControllerTest extends TestCase
     private function withCsrf(array $values): array
     {
         return $values + ['csrf_token' => $this->container['token']->getCSRFToken()];
+    }
+
+    private function createFormValues(array $values = []): array
+    {
+        $response = $this->runAction('index');
+        return $this->withCsrf($values + $this->validInput() + ['nonce' => $this->formNonce($response->body)]);
+    }
+
+    private function formNonce(string $html): string
+    {
+        $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
+        $nonce = $document->querySelector('form[action*="action=create"] input[type="hidden"][name="nonce"]')?->getAttribute('value');
+        $this->assertNotNull($nonce);
+        $this->assertMatchesRegularExpression('/\A[0-9a-f]{32}\z/', $nonce);
+        return $nonce;
+    }
+
+    private function assertRejectedCreate(Response $response): void
+    {
+        $this->assertStringContainsString('controller=TokenController', $response->headers['Location'] ?? '');
+        $this->assertStringContainsString('action=index', $response->headers['Location'] ?? '');
+        $this->assertSame('This form was already submitted. Create the token again.', session_get('flash')['failure'] ?? null);
     }
 
     private function shownToken(string $html): string

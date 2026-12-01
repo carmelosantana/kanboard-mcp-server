@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Kanboard\Plugin\McpServer\Controller;
 
-use InvalidArgumentException;
+use Exception;
 use Kanboard\Controller\BaseController;
 use Kanboard\Core\Controller\AccessForbiddenException;
 use Kanboard\Plugin\McpServer\Auth\TokenStore;
@@ -12,6 +12,7 @@ use Kanboard\Plugin\McpServer\Auth\TokenStore;
 final class TokenController extends BaseController
 {
     private const EXPIRY_DAYS = ['', '7', '30', '90', '365'];
+    private const NONCE_SESSION_KEY = 'mcpserver_token_nonce';
 
     public function index(): void
     {
@@ -21,6 +22,15 @@ final class TokenController extends BaseController
     public function create(): void
     {
         $values = $this->postValues();
+        $expectedNonce = session_get(self::NONCE_SESSION_KEY);
+        $nonce = $values['nonce'] ?? null;
+        if (!is_string($expectedNonce) || !is_string($nonce) || !hash_equals($expectedNonce, $nonce)) {
+            $this->flash->failure(t('This form was already submitted. Create the token again.'));
+            $this->response->redirect($this->helper->url->to('TokenController', 'index', ['plugin' => 'McpServer']));
+            return;
+        }
+        session_remove(self::NONCE_SESSION_KEY);
+
         $form = [];
         foreach (['name', 'scope', 'expiry'] as $key) {
             $value = $values[$key] ?? '';
@@ -38,8 +48,17 @@ final class TokenController extends BaseController
         $expiresAt = $days === '' ? null : time() + (int) $days * 86400;
         try {
             $issued = (new TokenStore($this->db))->issue($uid, $form['name'] ?? '', $scope, $expiresAt);
-        } catch (InvalidArgumentException $error) {
-            $this->renderIndex($form, $error->getMessage());
+        } catch (Exception $error) {
+            $message = match ($error->getMessage()) {
+                'Token name must be valid UTF-8 without NUL bytes.',
+                'Token name must be between 1 and 64 bytes.' => t('Enter a name of 1 to 64 bytes.'),
+                'The user has reached the 25-token limit.' => t(
+                    'You have reached the limit of %d MCP tokens. Revoke one first.',
+                    TokenStore::MAX_PER_USER,
+                ),
+                default => t('Unable to create the MCP token.'),
+            };
+            $this->renderIndex($form, $message);
             return;
         }
 
@@ -86,10 +105,13 @@ final class TokenController extends BaseController
     private function renderIndex(array $form = [], ?string $error = null): void
     {
         $tokens = (new TokenStore($this->db))->forUser($this->userSession->getId());
+        $nonce = bin2hex(random_bytes(16));
+        session_set(self::NONCE_SESSION_KEY, $nonce);
         $this->response->html($this->helper->layout->user('McpServer:tokens/index', [
             'user' => $this->userSession->getAll(),
             'tokens' => $tokens,
             'form' => $form,
+            'nonce' => $nonce,
             'error' => $error,
             'expiryDays' => self::EXPIRY_DAYS,
         ]), $error === null ? 200 : 422);

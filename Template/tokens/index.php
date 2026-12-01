@@ -22,6 +22,7 @@ foreach ($expiryDays as $days) {
 <?php endif ?>
 <form method="post" action="<?= $this->url->href('TokenController', 'create', ['plugin' => 'McpServer']) ?>">
     <?= $this->form->csrf() ?>
+    <input type="hidden" name="nonce" value="<?= $this->text->e($nonce) ?>">
 
     <?= $this->form->label(t('Name'), 'name') ?>
     <?= $this->form->text('name', $form, [], ['required', 'maxlength="' . TokenStore::NAME_MAX . '"']) ?>
@@ -59,7 +60,7 @@ foreach ($expiryDays as $days) {
                     <tr>
                         <td><?= $this->text->e($token['name']) ?></td>
                         <td><code><?= $this->text->e(TokenStore::PREFIX . $token['id'] . '_…') ?></code></td>
-                        <td><?= $this->text->e($scopes[$token['scope']]) ?></td>
+                        <td><?= $this->text->e($scopes[$token['scope'] === 'write' ? 'write' : 'read']) ?></td>
                         <td><?= $this->text->e($this->dt->datetime((int) $token['created_at'])) ?></td>
                         <td><?= $token['expires_at'] === null ? t('Never') : $this->text->e($this->dt->datetime((int) $token['expires_at'])) ?></td>
                         <td><?= $token['last_used_at'] === null ? t('Never') : $this->text->e($this->dt->datetime((int) $token['last_used_at'])) ?></td>
