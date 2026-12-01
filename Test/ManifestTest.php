@@ -17,7 +17,7 @@ final class ManifestTest extends TestCase
 
     public function testVersionStaysUnreleased(): void
     {
-        self::assertSame('0.2.0', $this->manifest()['version']);
+        self::assertSame('0.3.0', $this->manifest()['version']);
     }
 
     public function testTestWorkflowCallsTheSharedPluginCi(): void
