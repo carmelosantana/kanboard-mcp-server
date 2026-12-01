@@ -5,6 +5,28 @@ bundled protocol core. Routes and tools are added in later tasks.
 
 Requires Kanboard 1.2.49 or later and PHP 8.4 or later.
 
+## Tokens
+
+Open **MCP tokens** on your Kanboard profile page to create a named token.
+Copy the full `kbmcp_<id>_<secret>` token when you create it. McpServer shows
+it only once and stores only a SHA-256 hash of the secret.
+
+- **Read-only** (`read`) allows read tools and blocks write tools.
+- **Read-write** (`write`) allows both, subject to your Kanboard permissions.
+
+Choose an expiry of 7, 30, 90, or 365 days, or select **Never**. You can revoke
+your own tokens from your profile. Administrators can revoke any user's token
+from the **MCP Server** settings page.
+
+Personal Kanboard API tokens still authenticate MCP requests in McpServer 0.4.0
+and are deprecated for MCP use. McpServer 0.5.0 will remove support for them.
+
+The stdio shim (`shim/mcp-stdio.php`) and token installer
+(`scripts/install-token.sh`) accept either token type in 0.4.0. The shim reads
+the token from the environment or a mode 600 token file. Run
+`scripts/install-token.sh <username>` and supply the token on standard input
+to create the file.
+
 ## Failed-token limits and client IP
 
 A token attempt reserves a slot in its IP and IP+username buckets before the token is

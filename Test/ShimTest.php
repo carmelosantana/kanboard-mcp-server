@@ -10,6 +10,7 @@ final class ShimTest extends TestCase
 {
     private const USERNAME = 'fixture.codex';
     private const TOKEN_VAR = 'KANBOARD_TOKEN_FIXTURE_CODEX';
+    private const MCP_TOKEN = 'kbmcp_42_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
     private const VERSION = '2025-11-25';
 
     private string $home;
@@ -60,6 +61,17 @@ final class ShimTest extends TestCase
         chmod($this->tokenFile, 0600);
 
         [$status, $stdout, $stderr] = $this->runShim($this->rpc('ping', 1));
+        self::assertSame(0, $status, $stderr);
+        self::assertTrue($this->response($stdout)['result']['authorized']);
+    }
+
+    public function testForwardsAnMcpTokenAsUsernameColonToken(): void
+    {
+        $this->token = self::MCP_TOKEN;
+        $this->startEndpoint();
+
+        [$status, $stdout, $stderr] = $this->runShim($this->rpc('ping', 1), self::MCP_TOKEN);
+
         self::assertSame(0, $status, $stderr);
         self::assertTrue($this->response($stdout)['result']['authorized']);
     }
@@ -169,6 +181,19 @@ final class ShimTest extends TestCase
         self::assertTrue(str_contains($stdout, '"mcpServers"'));
         self::assertTrue(str_contains($stdout, '[mcp_servers.'));
         self::assertSame(3, substr_count($stdout, self::TOKEN_VAR));
+    }
+
+    public function testInstallerAcceptsAnMcpToken(): void
+    {
+        [$status, , $stderr] = $this->runProcess(
+            [__DIR__ . '/../scripts/install-token.sh', self::USERNAME],
+            self::MCP_TOKEN . "\n",
+        );
+
+        self::assertSame(0, $status, $stderr);
+        self::assertFileExists($this->tokenFile);
+        self::assertSame(0600, fileperms($this->tokenFile) & 07777);
+        self::assertSame(self::MCP_TOKEN . "\n", file_get_contents($this->tokenFile));
     }
 
     private function startEndpoint(): void
