@@ -18,7 +18,7 @@ final class KanboardAuthenticator implements Authenticator
     {
     }
 
-    public function authenticate(string $user, string $token): ?array
+    public function authenticate(string $user, #[\SensitiveParameter] string $token): ?array
     {
         // Credentials the database cannot take (not UTF-8, or NUL) match no account and never reach it.
         if (!Limits::usable($user) || !Limits::usable($token)) {

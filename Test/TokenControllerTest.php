@@ -54,6 +54,7 @@ final class TokenControllerTest extends TestCase
         $response = $this->runAction('index', query: ['user_id' => $this->otherUser]);
 
         $this->assertSame(200, $response->statusCode);
+        $this->assertSame('no-store', $response->headers['Cache-Control'] ?? null);
         $this->assertStringContainsString('&lt;Work client&gt;', $response->body);
         $this->assertStringContainsString('kbmcp_' . $own['id'] . '_…', $response->body);
         $this->assertStringNotContainsString('Other client', $response->body);
@@ -102,6 +103,7 @@ final class TokenControllerTest extends TestCase
             $response = $this->runAction('create', $invalid + $values);
 
             $this->assertSame(422, $response->statusCode, key($invalid));
+            $this->assertSame('no-store', $response->headers['Cache-Control'] ?? null);
             if (array_key_exists('name', $invalid)) {
                 $this->assertStringContainsString('Enter a name of 1 to 64 bytes.', $response->body);
             }
@@ -116,12 +118,13 @@ final class TokenControllerTest extends TestCase
 
     public function testResubmittingTheCreateFormIssuesNoSecondToken(): void
     {
-        $nonce = bin2hex(random_bytes(16));
-        session_set('mcpserver_token_nonce', $nonce);
+        $nonce = $this->store->issueNonce($this->member);
         $values = $this->withCsrf(['nonce' => $nonce] + $this->validInput());
 
         $created = $this->runAction('create', $values);
         $token = $this->shownToken($created->body);
+        // A concurrent request still holds the old session; only the database decides.
+        session_set('mcpserver_token_nonce', $nonce);
         $resubmitted = $this->runAction('create', $values);
 
         $this->assertCount(1, $this->store->forUser($this->member));
@@ -129,9 +132,18 @@ final class TokenControllerTest extends TestCase
         $this->assertRejectedCreate($resubmitted);
     }
 
+    public function testANonceIssuedToAnotherUserIsRefused(): void
+    {
+        $nonce = $this->store->issueNonce($this->otherUser);
+        $response = $this->runAction('create', $this->withCsrf(['nonce' => $nonce] + $this->validInput()));
+
+        $this->assertSame([], $this->store->forUser($this->member));
+        $this->assertRejectedCreate($response);
+    }
+
     public function testCreateWithoutTheNonceIssuesNothing(): void
     {
-        session_set('mcpserver_token_nonce', bin2hex(random_bytes(16)));
+        $this->store->issueNonce($this->member);
         $response = $this->runAction('create', $this->withCsrf($this->validInput()));
 
         $this->assertSame([], $this->store->forUser($this->member));
@@ -143,8 +155,7 @@ final class TokenControllerTest extends TestCase
         for ($i = 0; $i < TokenStore::MAX_PER_USER; $i++) {
             $this->store->issue($this->member, 'Client ' . $i, 'read', null);
         }
-        $nonce = bin2hex(random_bytes(16));
-        session_set('mcpserver_token_nonce', $nonce);
+        $nonce = $this->store->issueNonce($this->member);
         $response = $this->runAction('create', $this->withCsrf(['nonce' => $nonce] + $this->validInput()));
 
         $this->assertSame(422, $response->statusCode);

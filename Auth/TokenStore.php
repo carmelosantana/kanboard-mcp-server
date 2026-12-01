@@ -20,6 +20,8 @@ final class TokenStore
     public const ADMIN_LIST_LIMIT = 200;
     public const NAME_MAX = 64;
     public const SCOPES = ['read', 'write'];
+    public const NONCE_TABLE = 'mcpserver_token_nonces';
+    public const NONCE_TTL = 3600;
 
     private const MAX_ID = 2147483647;
     private const METADATA_COLUMNS = ['id', 'user_id', 'name', 'scope', 'created_at', 'expires_at', 'last_used_at'];
@@ -158,5 +160,29 @@ final class TokenStore
             $query->eq('user_id', $ownerId);
         }
         return $query->remove();
+    }
+
+    /** A fresh create-form nonce for the user; it replaces the user's previous one. */
+    public function issueNonce(int $userId): string
+    {
+        $nonce = bin2hex(random_bytes(16));
+        $pdo = $this->db->getConnection();
+        $pdo->prepare('DELETE FROM ' . self::NONCE_TABLE . ' WHERE user_id = ?')->execute([$userId]);
+        $pdo->prepare('INSERT INTO ' . self::NONCE_TABLE . ' (user_id, nonce_hash, expires_at) VALUES (?, ?, ?)')
+            ->execute([$userId, hash('sha256', $nonce), ($this->clock)() + self::NONCE_TTL]);
+        return $nonce;
+    }
+
+    /** Consumes the nonce atomically: of two concurrent requests with the same nonce, only one deletes the row. */
+    public function consumeNonce(int $userId, #[SensitiveParameter] string $nonce): bool
+    {
+        if (preg_match('/\A[0-9a-f]{32}\z/', $nonce) !== 1) {
+            return false;
+        }
+        $delete = $this->db->getConnection()->prepare(
+            'DELETE FROM ' . self::NONCE_TABLE . ' WHERE user_id = ? AND nonce_hash = ? AND expires_at > ?',
+        );
+        $delete->execute([$userId, hash('sha256', $nonce), ($this->clock)()]);
+        return $delete->rowCount() === 1;
     }
 }

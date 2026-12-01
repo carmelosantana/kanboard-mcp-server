@@ -201,7 +201,7 @@ final class McpController extends BaseController
                 private Closure $verified,
             ) {}
 
-            public function authenticate(string $user, string $token): ?array
+            public function authenticate(string $user, #[\SensitiveParameter] string $token): ?array
             {
                 if (!($this->mayAuthenticate)($user)) {
                     return null;

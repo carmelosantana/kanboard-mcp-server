@@ -12,7 +12,6 @@ use Kanboard\Plugin\McpServer\Auth\TokenStore;
 final class TokenController extends BaseController
 {
     private const EXPIRY_DAYS = ['', '7', '30', '90', '365'];
-    private const NONCE_SESSION_KEY = 'mcpserver_token_nonce';
 
     public function index(): void
     {
@@ -22,14 +21,12 @@ final class TokenController extends BaseController
     public function create(): void
     {
         $values = $this->postValues();
-        $expectedNonce = session_get(self::NONCE_SESSION_KEY);
         $nonce = $values['nonce'] ?? null;
-        if (!is_string($expectedNonce) || !is_string($nonce) || !hash_equals($expectedNonce, $nonce)) {
+        if (!is_string($nonce) || !(new TokenStore($this->db))->consumeNonce($this->userSession->getId(), $nonce)) {
             $this->flash->failure(t('This form was already submitted. Create the token again.'));
             $this->response->redirect($this->helper->url->to('TokenController', 'index', ['plugin' => 'McpServer']));
             return;
         }
-        session_remove(self::NONCE_SESSION_KEY);
 
         $form = [];
         foreach (['name', 'scope', 'expiry'] as $key) {
@@ -104,9 +101,10 @@ final class TokenController extends BaseController
 
     private function renderIndex(array $form = [], ?string $error = null): void
     {
-        $tokens = (new TokenStore($this->db))->forUser($this->userSession->getId());
-        $nonce = bin2hex(random_bytes(16));
-        session_set(self::NONCE_SESSION_KEY, $nonce);
+        $store = new TokenStore($this->db);
+        $tokens = $store->forUser($this->userSession->getId());
+        $nonce = $store->issueNonce($this->userSession->getId());
+        $this->response->withHeader('Cache-Control', 'no-store');
         $this->response->html($this->helper->layout->user('McpServer:tokens/index', [
             'user' => $this->userSession->getAll(),
             'tokens' => $tokens,

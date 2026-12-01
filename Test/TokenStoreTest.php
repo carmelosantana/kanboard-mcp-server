@@ -194,4 +194,31 @@ final class TokenStoreTest extends TestCase
         self::assertTrue($this->container['userModel']->remove($this->ownerId));
         self::assertSame([], $this->store->forUser($this->ownerId));
     }
+
+    public function testNonceIsSingleUseBoundToItsUserAndExpires(): void
+    {
+        $nonce = $this->store->issueNonce($this->ownerId);
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{32}\z/', $nonce);
+        self::assertFalse($this->store->consumeNonce($this->otherId, $nonce));
+        self::assertTrue($this->store->consumeNonce($this->ownerId, $nonce));
+        self::assertFalse($this->store->consumeNonce($this->ownerId, $nonce));
+
+        $first = $this->store->issueNonce($this->ownerId);
+        $second = $this->store->issueNonce($this->ownerId);
+        self::assertFalse($this->store->consumeNonce($this->ownerId, $first));
+        self::assertTrue($this->store->consumeNonce($this->ownerId, $second));
+
+        $stale = $this->store->issueNonce($this->ownerId);
+        $this->now += TokenStore::NONCE_TTL;
+        self::assertFalse($this->store->consumeNonce($this->ownerId, $stale));
+        self::assertFalse($this->store->consumeNonce($this->ownerId, ''));
+    }
+
+    public function testDeletedTokenIdsAreNeverReused(): void
+    {
+        $first = $this->store->issue($this->ownerId, 'one', 'read', null);
+        self::assertTrue($this->store->revoke($first['id'], null));
+        $second = $this->store->issue($this->ownerId, 'two', 'read', null);
+        self::assertGreaterThan($first['id'], $second['id']);
+    }
 }

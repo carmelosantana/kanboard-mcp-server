@@ -60,4 +60,10 @@ function version_4(PDO $pdo): void
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     )");
     $pdo->exec('CREATE INDEX mcpserver_tokens_user_idx ON mcpserver_tokens (user_id)');
+    // One pending create-form nonce per user, consumed by a conditional DELETE.
+    $pdo->exec("CREATE TABLE mcpserver_token_nonces (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        nonce_hash CHAR(64) NOT NULL,
+        expires_at BIGINT NOT NULL
+    )");
 }

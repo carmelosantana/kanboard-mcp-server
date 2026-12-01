@@ -49,7 +49,7 @@ function version_3(PDO $pdo): void
 function version_4(PDO $pdo): void
 {
     $pdo->exec("CREATE TABLE mcpserver_tokens (
-        id INTEGER PRIMARY KEY,
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER NOT NULL,
         name VARCHAR(64) NOT NULL,
         token_hash CHAR(64) NOT NULL,
@@ -60,4 +60,11 @@ function version_4(PDO $pdo): void
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     )");
     $pdo->exec('CREATE INDEX mcpserver_tokens_user_idx ON mcpserver_tokens (user_id)');
+    // One pending create-form nonce per user, consumed by a conditional DELETE.
+    $pdo->exec("CREATE TABLE mcpserver_token_nonces (
+        user_id INTEGER PRIMARY KEY,
+        nonce_hash CHAR(64) NOT NULL,
+        expires_at BIGINT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )");
 }

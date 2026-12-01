@@ -60,4 +60,11 @@ function version_4(PDO $pdo): void
         INDEX mcpserver_tokens_user_idx (user_id),
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    // One pending create-form nonce per user, consumed by a conditional DELETE.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS mcpserver_token_nonces (
+        user_id INTEGER NOT NULL PRIMARY KEY,
+        nonce_hash CHAR(64) NOT NULL,
+        expires_at BIGINT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 }
