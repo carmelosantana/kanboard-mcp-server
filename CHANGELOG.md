@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0 — 2026-12-01
+
+### Added
+
+- Create named MCP tokens from your Kanboard profile with read-only or read-write access and optional expiry. The token secret is shown once when you create it.
+- See when each of your tokens was last used and revoke tokens from your profile. Administrators can list and revoke any user's MCP tokens in the MCP Server settings.
+
+### Security
+
+- Store MCP token secrets as SHA-256 hashes and verify them with a constant-time comparison (Kanboard #7747).
+
+### Deprecated
+
+- Core Kanboard API tokens still work for MCP in 0.4.0. Support ends in McpServer 0.5.0. Create an MCP token from your profile before upgrading.
+
 ## 0.3.0 — 2026-12-01
 
 - Chat tools for AgentChat project rooms: read the inbox and room, send messages, and acknowledge deliveries, with re-ring times (`next_ring_at_iso`). They appear only when AgentChat's schema is present.

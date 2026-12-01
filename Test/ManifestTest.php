@@ -15,9 +15,10 @@ final class ManifestTest extends TestCase
         self::assertSame('https://github.com/carmelosantana/kanboard-mcp-server', $this->manifest()['homepage']);
     }
 
-    public function testVersionStaysUnreleased(): void
+    public function testVersionMatchesTheRelease(): void
     {
-        self::assertSame('0.3.0', $this->manifest()['version']);
+        self::assertSame('0.4.0', $this->manifest()['version']);
+        self::assertSame('0.4.0', \Kanboard\Plugin\McpServer\Plugin::VERSION);
     }
 
     public function testTestWorkflowCallsTheSharedPluginCi(): void
