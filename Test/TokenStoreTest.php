@@ -90,6 +90,13 @@ final class TokenStoreTest extends TestCase
         self::assertNull($this->store->forUser($this->ownerId)[0]['last_used_at']);
     }
 
+    public function testParseRefusesATokenWithTheWrongPrefix(): void
+    {
+        $secret = str_repeat('a', 64);
+        self::assertNull(TokenStore::parse('kbmcp-1_' . $secret));
+        self::assertNull(TokenStore::parse('KBMCP_1_' . $secret));
+    }
+
     public function testExpiredTokenIsRefused(): void
     {
         $issued = $this->store->issue($this->ownerId, 'laptop', 'read', $this->now + 10);
