@@ -11,6 +11,7 @@ use Kanboard\Core\Http\Response;
 use Kanboard\Core\Plugin\SchemaHandler;
 use Kanboard\Core\Session\FlashMessage;
 use Kanboard\Core\Session\SessionManager;
+use Kanboard\Plugin\McpServer\Auth\TokenStore;
 use Kanboard\Plugin\McpServer\Ops\Audit;
 use Kanboard\Plugin\McpServer\Ops\Limits;
 use Kanboard\Plugin\McpServer\Ops\Metrics;
@@ -29,6 +30,12 @@ final class SettingsContractTest extends TestCase
         $this->container = KanboardFixture::container();
         $this->container['route']->enable();
         (new Plugin($this->container))->initialize();
+        $this->container['sessionManager'] = new class($this->container) extends SessionManager {
+            public function open() {}
+        };
+        $this->container['flash'] = new FlashMessage($this->container);
+        (new SchemaHandler($this->container))->loadSchema('McpServer');
+        $this->container['userSession']->initialize($this->container['userModel']->getById(1));
     }
 
     protected function tearDown(): void
@@ -38,12 +45,6 @@ final class SettingsContractTest extends TestCase
 
     public function testShowRendersTheSettingsContract(): void
     {
-        $this->container['sessionManager'] = new class($this->container) extends SessionManager {
-            public function open() {}
-        };
-        $this->container['flash'] = new FlashMessage($this->container);
-        (new SchemaHandler($this->container))->loadSchema('McpServer');
-        $this->container['userSession']->initialize($this->container['userModel']->getById(1));
         $values = [Limits::MODE => 'enforce', Limits::USER => 123] + Limits::DEFAULTS;
         $this->container['configModel']->save($values);
 
@@ -51,20 +52,7 @@ final class SettingsContractTest extends TestCase
         (new Metrics($db))->recordBodySize(21);
         (new Audit($db, $this->container['logger']))->record(1, 'get_me', 'success', 3.5, '192.0.2.1', [Limits::USER]);
 
-        $this->route('SettingsController', 'show', 'McpServer');
-        $response = new class($this->container) extends Response {
-            public string $body = '';
-
-            public function withBody($body)
-            {
-                $this->body = $body;
-                return $this;
-            }
-
-            public function send() {}
-        };
-        $this->container['response'] = $response;
-        (new Runner($this->container))->execute();
+        $response = $this->runAction('SettingsController', 'show');
 
         $this->assertSettingsContract($response->body, 'split', '#config-section .sidebar-content');
         $document = HTMLDocument::createFromString($response->body, LIBXML_NOERROR);
@@ -109,6 +97,82 @@ final class SettingsContractTest extends TestCase
         $this->assertSame('MCP Server', trim($document->querySelector('#config-section .sidebar a[href*="plugin=McpServer"]')->textContent));
     }
 
+    public function testSettingsListsEveryTokenWithRevoke(): void
+    {
+        $member = KanboardFixture::agent($this->container, 'team-member', 'member-core-token');
+        $created = 1800000000;
+        $used = $created + 3600;
+        $expires = $created + 86400;
+        $store = new TokenStore($this->container['db'], static fn () => $created);
+        $adminToken = $store->issue(1, 'Admin client', 'write', null);
+        $memberToken = $store->issue($member, '<Member client>', 'read', $expires);
+        (new TokenStore($this->container['db'], static fn () => $used))->verify($member, $memberToken['token']);
+
+        $document = HTMLDocument::createFromString($this->runAction('SettingsController', 'show')->body, LIBXML_NOERROR);
+        $section = $document->querySelector('#mcpserver-tokens[data-slot="settings-section"]');
+        $this->assertNotNull($section);
+        $this->assertNull($section->closest('form'));
+        $this->assertStringContainsString('Kanboard API tokens stop working with McpServer 0.5.0', $section->textContent);
+        $rows = $section->querySelectorAll('tbody tr');
+        $this->assertCount(2, $rows);
+        $dt = $this->container['helper']->dt;
+        $expected = [
+            $adminToken['id'] => ['admin', 'Admin client', 'Read-write', $dt->datetime($created), 'Never', 'Never'],
+            $memberToken['id'] => ['team-member', '<Member client>', 'Read-only', $dt->datetime($created), $dt->datetime($used), $dt->datetime($expires)],
+        ];
+        foreach ($rows as $row) {
+            $form = $row->querySelector('form[method="post"]');
+            $this->assertNotNull($form);
+            $this->assertSame(
+                $this->container['helper']->url->to('TokenController', 'revoke', ['plugin' => 'McpServer']),
+                $form->getAttribute('action'),
+            );
+            $this->assertSame('settings', $form->querySelector('input[type="hidden"][name="back"]')?->getAttribute('value'));
+            $csrf = $form->querySelector('input[type="hidden"][name="csrf_token"]')?->getAttribute('value');
+            $this->assertTrue($this->container['token']->validateCSRFToken($csrf));
+            $id = $form->querySelector('input[type="hidden"][name="token_id"]')?->getAttribute('value');
+            $this->assertArrayHasKey($id, $expected);
+            foreach ($expected[$id] as $index => $value) {
+                $this->assertSame($value, trim($row->querySelectorAll('td')->item($index)->textContent));
+            }
+            $this->assertSame('Revoke', trim($form->querySelector('button[type="submit"]')->textContent));
+            unset($expected[$id]);
+        }
+    }
+
+    public function testAdminListNeverShowsHashes(): void
+    {
+        $store = new TokenStore($this->container['db']);
+        $issued = $store->issue(1, 'Private client', 'read', null);
+        [, $secret] = TokenStore::parse($issued['token']);
+        $hash = $this->container['db']->table(TokenStore::TABLE)->eq('id', $issued['id'])->findOne()['token_hash'];
+
+        $html = $this->runAction('SettingsController', 'show')->body;
+
+        $this->assertStringContainsString('Private client', $html);
+        $this->assertStringNotContainsString($hash, $html);
+        $this->assertStringNotContainsString($secret, $html);
+    }
+
+    public function testAdminCanRevokeAnyToken(): void
+    {
+        $member = KanboardFixture::agent($this->container, 'team-member', 'member-core-token');
+        $store = new TokenStore($this->container['db']);
+        $issued = $store->issue($member, 'Member client', 'read', null);
+
+        $response = $this->runAction('TokenController', 'revoke', [
+            'token_id' => (string) $issued['id'],
+            'back' => 'settings',
+            'csrf_token' => $this->container['token']->getCSRFToken(),
+        ]);
+
+        $this->assertSame([], $store->forUser($member));
+        $this->assertSame(
+            $this->container['helper']->url->to('SettingsController', 'show', ['plugin' => 'McpServer']),
+            $response->location,
+        );
+    }
+
     public function testKitModulesRequestSettingsOnlyForTheSettingsController(): void
     {
         foreach (['show', 'save', 'confirmApply', 'applyRecommendations'] as $action) {
@@ -137,14 +201,48 @@ final class SettingsContractTest extends TestCase
         return $this->container['hook']->merge('kit:modules', $modules, [$controller, $plugin]);
     }
 
-    private function route(string $controller, string $action, ?string $plugin): void
+    private function runAction(string $controller, string $action, array $post = []): Response
+    {
+        $response = new class($this->container) extends Response {
+            public string $body = '';
+            public string $location = '';
+
+            public function withBody($body)
+            {
+                $this->body = $body;
+                return parent::withBody($body);
+            }
+
+            public function withHeader($header, $value)
+            {
+                if ($header === 'Location') {
+                    $this->location = $value;
+                }
+                return parent::withHeader($header, $value);
+            }
+
+            public function send() {}
+        };
+        $this->container['response'] = $response;
+        $previousPost = $_POST;
+        $_POST = $post;
+        try {
+            $this->route($controller, $action, 'McpServer', $post);
+            (new Runner($this->container))->execute();
+        } finally {
+            $_POST = $previousPost;
+        }
+        return $response;
+    }
+
+    private function route(string $controller, string $action, ?string $plugin, array $post = []): void
     {
         $query = ['controller' => $controller, 'action' => $action, 'plugin' => $plugin];
         $this->container['request'] = new Request($this->container, [
-            'REQUEST_METHOD' => 'GET',
+            'REQUEST_METHOD' => $post === [] ? 'GET' : 'POST',
             'REQUEST_URI' => '/?' . http_build_query($query),
             'PHP_SELF' => '/index.php',
-        ], $query);
+        ], $query, $post);
         $this->container['router']->dispatch();
     }
 

@@ -6,6 +6,7 @@ namespace Kanboard\Plugin\McpServer\Controller;
 
 use Kanboard\Controller\BaseController;
 use Kanboard\Core\Controller\AccessForbiddenException;
+use Kanboard\Plugin\McpServer\Auth\TokenStore;
 use Kanboard\Plugin\McpServer\Ops\Audit;
 use Kanboard\Plugin\McpServer\Ops\Limits;
 use Kanboard\Plugin\McpServer\Ops\Metrics;
@@ -85,6 +86,7 @@ final class SettingsController extends BaseController
             'recommendations' => $this->recommendations(),
             'metrics' => (new Metrics($this->db))->snapshot(),
             'audit' => (new Audit($this->db, $this->logger))->tail(),
+            'tokens' => (new TokenStore($this->db))->all(),
         ]), $errors === [] ? 200 : 422);
     }
 

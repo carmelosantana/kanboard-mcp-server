@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Kanboard\Plugin\McpServer\Ops\Limits;
 
 $fields = [Limits::MODE => [t('Limits mode'), '', 'sm']] + $limitFields;
@@ -122,6 +124,52 @@ if (isset($errors[Limits::MODE])) {
                     <?php endforeach ?>
                 </tbody>
             </table></div>
+        </div>
+    </section>
+
+    <section id="mcpserver-tokens" data-slot="settings-section" data-own-actions>
+        <header><h3><?= t('MCP tokens') ?></h3></header>
+        <div data-part="body">
+            <p class="alert"><?= t('Kanboard API tokens stop working with McpServer 0.5.0. Create an MCP token on your profile page.') ?></p>
+            <?php if ($tokens === []) : ?>
+                <p><?= t('No MCP tokens have been issued.') ?></p>
+            <?php else : ?>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th scope="col"><?= t('Owner') ?></th>
+                                <th scope="col"><?= t('Name') ?></th>
+                                <th scope="col"><?= t('Scope') ?></th>
+                                <th scope="col"><?= t('Created') ?></th>
+                                <th scope="col"><?= t('Last used') ?></th>
+                                <th scope="col"><?= t('Expires') ?></th>
+                                <th scope="col"><?= t('Actions') ?></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($tokens as $token) : ?>
+                                <tr>
+                                    <td><?= $this->text->e($token['username']) ?></td>
+                                    <td><?= $this->text->e($token['name']) ?></td>
+                                    <td><?= $token['scope'] === 'write' ? t('Read-write') : t('Read-only') ?></td>
+                                    <td><?= $this->text->e($this->dt->datetime((int) $token['created_at'])) ?></td>
+                                    <td><?= $token['last_used_at'] === null ? t('Never') : $this->text->e($this->dt->datetime((int) $token['last_used_at'])) ?></td>
+                                    <td><?= $token['expires_at'] === null ? t('Never') : $this->text->e($this->dt->datetime((int) $token['expires_at'])) ?></td>
+                                    <td>
+                                        <form method="post" action="<?= $this->url->href('TokenController', 'revoke', ['plugin' => 'McpServer']) ?>">
+                                            <?= $this->form->csrf() ?>
+                                            <input type="hidden" name="token_id" value="<?= $this->text->e($token['id']) ?>">
+                                            <input type="hidden" name="back" value="settings">
+                                            <button type="submit" class="btn"><?= t('Revoke') ?></button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            <?php endforeach ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif ?>
         </div>
     </section>
 
