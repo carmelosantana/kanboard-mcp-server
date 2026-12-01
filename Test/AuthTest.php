@@ -186,6 +186,17 @@ final class AuthTest extends TestCase
         self::assertNotEmpty(array_filter($queries, static fn (string $sql) => str_contains($sql, 'api_access_token')));
     }
 
+    public function testUnknownUserStillRunsTheTokenLookup(): void
+    {
+        $issued = $this->store->issue($this->userId, 'laptop', 'read', null);
+        $authenticator = new KanboardAuthenticator($this->container);
+
+        $queries = $this->queriesDuring(fn () => self::assertNull($authenticator->authenticate('unknown', $issued['token'])));
+
+        self::assertMatchesRegularExpression('/\bSELECT\b[^\n]*\b' . TokenStore::TABLE . '\b/i', implode("\n", $queries));
+        self::assertFalse($this->container['userSession']->isLogged());
+    }
+
     public function testCredentialsWithNulOrInvalidUtf8NeverReachTheDatabase(): void
     {
         // Postgres rejects NUL and invalid UTF-8 in text parameters. Mutation: check only mb_check_encoding.

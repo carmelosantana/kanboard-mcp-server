@@ -29,7 +29,9 @@ final class KanboardAuthenticator implements Authenticator
             return null;
         }
 
-        // Kanboard's personal token provider requires API scope. Check credentials before the account lock.
+        // Kanboard's personal token provider requires API scope.
+        // Check credentials before the account lock so locked, unknown and wrong-token callers
+        // all run the credential lookup.
         session_set('scope', 'API');
         $isMcpToken = TokenStore::looksLike($token);
         $identity = null;
@@ -37,8 +39,8 @@ final class KanboardAuthenticator implements Authenticator
         if ($isMcpToken) {
             $db = $this->container['db'];
             $identity = $db->table(UserModel::TABLE)->eq('username', $user)->eq('is_active', 1)->findOne();
-            $verified = empty($identity) ? null : (new TokenStore($db))->verify((int) $identity['id'], $token);
-            if ($verified === null) {
+            $verified = (new TokenStore($db))->verify((int) ($identity['id'] ?? 0), $token);
+            if (empty($identity) || $verified === null) {
                 $this->logFailure($user);
                 return null;
             }
