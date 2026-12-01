@@ -38,9 +38,9 @@ final class ProcedureCaller
         'getTaskByReference', 'getTaskFile', 'getTaskLinkById', 'getTaskMetadata', 'getTaskMetadataByName',
         'getTaskTags', 'getTimezone', 'getUser', 'getUserByName', 'getVersion', 'hasSubtaskTimer', 'isActiveUser',
         'isGroupMember', 'searchTasks',
-        // Built-in read tools backed by suite plugins' procedures.
+        // Built-in read tools backed by suite plugins' procedures (getAgents: Agents' admin-only roster).
         'getMilestoneProgress', 'getProjectProgress', 'getTaskProgress', 'getUserXp', 'getXpLeaderboard',
-        'getWipFlags',
+        'getWipFlags', 'getAgents',
     ];
 
     public function __construct(private readonly Container $container)

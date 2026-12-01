@@ -183,4 +183,37 @@ final class ReadOnlyScopeTest extends McpRequestTestCase
             self::assertFalse(ProcedureCaller::isReadProcedure($procedure), $procedure);
         }
     }
+
+    /** Every action a read token is offered reaches its procedure: none is refused as a write. */
+    public function testEveryActionOfEveryListedToolWorksWithAReadToken(): void
+    {
+        foreach (['/mcp', '/mcp/admin'] as $path) {
+            $header = $this->mcpTokenAuthorization('route-admin', 'read');
+            [, , $body] = $this->request($path, $header);
+            $tools = json_decode($body, true, flags: JSON_THROW_ON_ERROR)['result']['tools'];
+            self::assertNotEmpty($tools);
+            foreach ($tools as $tool) {
+                $properties = $tool['inputSchema']['properties'] ?? [];
+                $arguments = [];
+                foreach ($properties as $name => $schema) {
+                    $arguments[$name] = match (true) {
+                        isset($schema['enum']) => $schema['enum'][0],
+                        ($schema['type'] ?? null) === 'integer' => 1,
+                        ($schema['type'] ?? null) === 'boolean' => false,
+                        ($schema['type'] ?? null) === 'array' => [],
+                        ($schema['type'] ?? null) === 'object' => (object) [],
+                        default => '2026-01-01',
+                    };
+                }
+                $actions = $properties['action']['enum'] ?? [null];
+                foreach ($actions as $action) {
+                    if ($action !== null) {
+                        $arguments['action'] = $action;
+                    }
+                    [, , $reply] = $this->request($path, $header, 'tools/call', ['name' => $tool['name'], 'arguments' => (object) $arguments]);
+                    self::assertStringNotContainsString('read-only token', $reply, $path . ' ' . $tool['name'] . ' ' . ($action ?? ''));
+                }
+            }
+        }
+    }
 }
