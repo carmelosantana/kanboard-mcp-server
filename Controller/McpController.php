@@ -95,7 +95,7 @@ final class McpController extends BaseController
             if (!$health) {
                 $limits->checkBody(strlen($body));
                 $register = $this->container['mcpServerRegisterTools'];
-                if ($scope === 'read') {
+                if ($scope !== 'write') {
                     $unfiltered = new ToolRegistry();
                     $register($unfiltered, $profile);
                     foreach ($unfiltered->list() as $tool) {

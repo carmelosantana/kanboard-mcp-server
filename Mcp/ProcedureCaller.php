@@ -21,6 +21,8 @@ final class ProcedureCaller
         'enable', 'disable', 'change', 'duplicate', 'assign', 'claim', 'send', 'reserve', 'release',
         'import', 'publish', 'share', 'apply', 'reorder', 'purge', 'clear', 'destroy', 'drop',
         'upload', 'register', 'lock', 'unlock', 'mark', 'submit', 'reply', 'post', 'archive', 'restore',
+        'promote', 'convert', 'toggle', 'revoke', 'grant', 'reset', 'cancel', 'approve', 'reject',
+        'invite', 'merge', 'start', 'stop',
     ];
 
     public function __construct(private readonly Container $container)
@@ -33,7 +35,7 @@ final class ProcedureCaller
         if (!$this->container['userSession']->isLogged()) {
             throw new ToolError('not authenticated');
         }
-        if (($this->container['mcpServerTokenScope'] ?? 'write') === 'read' && !self::isReadProcedure($procedure)) {
+        if (($this->container['mcpServerTokenScope'] ?? 'write') !== 'write' && !self::isReadProcedure($procedure)) {
             throw new ToolError('read-only token');
         }
         self::guardIds($params);

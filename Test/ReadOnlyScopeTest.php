@@ -76,10 +76,53 @@ final class ReadOnlyScopeTest extends McpRequestTestCase
         self::assertGreaterThan(0, $caller->call('createTask', $params));
     }
 
+    /** @dataProvider unknownScopeValues */
+    public function testUnknownScopeValuesAreTreatedAsReadOnly(string $scope): void
+    {
+        $user = $this->container['userModel']->getByUsername('route-admin');
+        $this->container['userSession']->initialize($user);
+        $projectId = (int) $this->container['projectModel']->create(['name' => 'Scope fixture'], (int) $user['id'], true);
+        self::assertGreaterThan(0, $projectId);
+        $this->container['mcpServerTokenScope'] = $scope;
+
+        $this->expectException(ToolError::class);
+        $this->expectExceptionMessage('read-only token');
+        (new ProcedureCaller($this->container))->call('createTask', ['project_id' => $projectId, 'title' => 'Write scope required']);
+    }
+
+    public static function unknownScopeValues(): array
+    {
+        return [[''], ['READ'], ['admin']];
+    }
+
+    public function testTokenWithUnknownScopeListsOnlyReadOnlyTools(): void
+    {
+        $ownerId = (int) $this->container['userModel']->getByUsername('route-admin')['id'];
+        $tokenId = 123;
+        $secret = bin2hex(random_bytes(32));
+        self::assertTrue($this->container['db']->table('mcpserver_tokens')->insert([
+            'id' => $tokenId,
+            'user_id' => $ownerId,
+            'name' => 'Unexpected scope fixture',
+            'token_hash' => hash('sha256', $secret),
+            'scope' => 'READ',
+            'created_at' => time(),
+        ]));
+
+        [$status, , $body] = $this->request('/mcp', 'Bearer route-admin:kbmcp_' . $tokenId . '_' . $secret);
+        self::assertSame(200, $status);
+        $tools = json_decode($body, true, flags: JSON_THROW_ON_ERROR)['result']['tools'];
+        self::assertContains('get_task', array_column($tools, 'name'));
+        foreach ($tools as $tool) {
+            self::assertTrue($tool['annotations']['readOnlyHint'] ?? false, $tool['name']);
+        }
+    }
+
     public function testEveryProcedureNameIsClassified(): void
     {
         foreach ([
             'getAllTasks', 'searchTasks', 'hasSubtaskTimer', 'getMe', 'artifactGet', 'artifactList', 'artifactCommentList',
+            'getLinkById', 'getAllTaskLinks', 'getSubtaskTimeSpent',
         ] as $procedure) {
             self::assertTrue(ProcedureCaller::isReadProcedure($procedure), $procedure);
         }
@@ -94,7 +137,8 @@ final class ReadOnlyScopeTest extends McpRequestTestCase
         foreach ([
             'Delete', 'Assign', 'Claim', 'Send', 'Reserve', 'Release', 'Apply', 'Reorder', 'Purge', 'Clear',
             'Destroy', 'Drop', 'Upload', 'Register', 'Lock', 'Unlock', 'Mark', 'Submit', 'Reply', 'Post',
-            'Archive', 'Restore',
+            'Archive', 'Restore', 'Promote', 'Convert', 'Toggle', 'Revoke', 'Grant', 'Reset', 'Cancel',
+            'Approve', 'Reject', 'Invite', 'Merge', 'Start', 'Stop',
         ] as $verb) {
             $procedure = 'artifact' . $verb;
             self::assertFalse(ProcedureCaller::isReadProcedure($procedure), $procedure);
