@@ -28,8 +28,8 @@ use Pimple\Container;
  */
 final class Chat
 {
-    // Agent sessions (schema 6, AgentChat 0.4.0) are the newest table these tools use: every inbox read writes it.
-    private const SCHEMA_VERSION = 6;
+    // Leases gained their project in schema 7, the newest change these tools rely on.
+    private const SCHEMA_VERSION = 7;
     private const PREVIEW_CHARS = 200;
 
     public static function available(Container $container): bool
@@ -68,20 +68,20 @@ final class Chat
             'id' => ['type' => 'integer', 'description' => 'room: return this one message in full. release_paths: the lease id.'],
             'repo' => ['type' => 'string', 'description' => 'The repo\'s Git common dir (git rev-parse --path-format=absolute --git-common-dir), so every worktree shares one scope.'],
             'paths' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Repo-relative paths, folders or resource names; a folder covers everything below it.'],
-            'ttl_s' => ['type' => 'integer', 'description' => 'Seconds until the lease lapses (default 3600, capped at 14400).'],
+            'ttl_s' => ['type' => 'integer', 'description' => 'Seconds until the lease lapses (default and cap 3600).'],
             'reason' => ['type' => 'string', 'description' => 'Why, e.g. the Kanboard ticket.'],
             'idempotency_key' => ['type' => 'string', 'description' => 'A retry with the same key and paths returns the same live lease. Omitted, it derives from the repo and paths.'],
-            'project_id' => ['type' => 'integer', 'description' => 'The Kanboard project; its room is project:<id>.'],
+            'project_id' => ['type' => 'integer', 'description' => 'The Kanboard project; its room is project:<id>. reserve_paths: the project the work is for (you need post rights there). leases: list only this project.'],
             'session' => ['type' => 'string', 'description' => 'Your current chat ID.'],
         ];
 
         $caller = new ProcedureCaller($container);
         Folded::register($registry, $caller, new FoldSpec(
             'chat_read',
-            'Look back through a project room as newest-first 200-character previews (page with before = next_before, or fetch one message in full with id), or list every live path lease.',
+            'Look back through a project room as newest-first 200-character previews (page with before = next_before, or fetch one message in full with id), or list the live path leases in projects you can view.',
             [
                 'room' => [static fn (array $args, CallContext $context): array => self::room($container, $args, $context), ['room'], ['before', 'limit', 'id'], []],
-                'leases' => [static fn (): array => ['leases' => array_map(self::lease(...), (new LeaseModel($container))->listLive())], [], [], []],
+                'leases' => [static fn (array $args, CallContext $context): array => self::leases($container, $args, $context), [], ['project_id'], []],
             ],
             $schemas,
             profiles: ['full', 'admin'],
@@ -89,9 +89,9 @@ final class Chat
 
         Folded::register($registry, $caller, new FoldSpec(
             'chat_write',
-            'Reserve paths in a repo so other agents know you are working there (advisory; refused with the holders of overlapping leases), release one of your leases, or claim your parent slot in a project so its room reaches this session.',
+            'Reserve paths in a repo for a project so other agents know you are working there (advisory; at most 3600 s and 20 live leases each; refused with the holders of overlapping leases in that project, or "held in another project"), release one of your leases (admins: any lease), or claim your parent slot in a project so its room reaches this session.',
             [
-                'reserve_paths' => [static fn (array $args, CallContext $context): array => self::reserve($container, $args, $context), ['repo', 'paths'], ['ttl_s', 'reason', 'idempotency_key'], []],
+                'reserve_paths' => [static fn (array $args, CallContext $context): array => self::reserve($container, $args, $context), ['project_id', 'repo', 'paths'], ['ttl_s', 'reason', 'idempotency_key'], []],
                 'release_paths' => [static fn (array $args, CallContext $context): array => self::release($container, $args, $context), ['id'], [], []],
                 'claim_project' => [static fn (array $args, CallContext $context): array => self::claim($container, $args, $context), ['project_id', 'session'], [], []],
             ],
@@ -233,6 +233,7 @@ final class Chat
     private static function reserve(Container $container, array $args, CallContext $context): array
     {
         $userId = self::userId($container, $context);
+        $projectId = (int) $args['project_id'];
         $repo = $args['repo'];
         $paths = $args['paths'];
         if (!is_string($repo) || !is_array($paths) || !array_is_list($paths)) {
@@ -243,7 +244,7 @@ final class Chat
             // As the Go client did: the same reserve retried returns the same live lease.
             $sorted = $paths;
             sort($sorted, SORT_STRING);
-            $key = 'paths-' . substr(hash('sha256', $repo . "\0" . implode("\0", array_map('strval', $sorted))), 0, 24);
+            $key = 'paths-' . substr(hash('sha256', $projectId . "\0" . $repo . "\0" . implode("\0", array_map('strval', $sorted))), 0, 24);
         }
         if (!is_string($key) || strlen($key) > 200) {
             throw new ToolError('idempotency_key must be a string of 1-200 chars', -32602);
@@ -255,23 +256,32 @@ final class Chat
 
         try {
             $result = (new LeaseModel($container))->reserve(
-                $userId, $repo, $paths, (int) ($args['ttl_s'] ?? LeaseModel::DEFAULT_TTL), $reason, $key,
+                $userId, $projectId, $repo, $paths, (int) ($args['ttl_s'] ?? LeaseModel::DEFAULT_TTL), $reason, $key,
             );
         } catch (InvalidArgumentException $error) {
             throw new ToolError($error->getMessage(), -32602, previous: $error);
         }
 
         if (isset($result['error'])) {
-            $detail = isset($result['holders'])
-                ? ['holders' => array_map(self::lease(...), $result['holders'])]
-                : ['lease' => self::lease($result['lease'])];
-            throw new ToolError($result['error'] . ' ' . json_encode($detail, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+            $detail = match (true) {
+                ($result['holders'] ?? []) !== [] => ['holders' => array_map(self::lease(...), $result['holders']), 'held_elsewhere' => $result['held_elsewhere']],
+                isset($result['lease']) => ['lease' => self::lease($result['lease'])],
+                default => null,
+            };
+            // A holder in another project, an access refusal or the holder limit carry no detail.
+            throw new ToolError($detail === null ? $result['error'] : $result['error'] . ' ' . json_encode($detail, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         }
         $out = ['lease' => self::lease($result['lease'])];
         if ($result['existing'] ?? false) {
             $out['existing'] = true;
         }
         return $out;
+    }
+
+    private static function leases(Container $container, array $args, CallContext $context): array
+    {
+        $projectId = isset($args['project_id']) ? (int) $args['project_id'] : null;
+        return ['leases' => array_map(self::lease(...), (new LeaseModel($container))->listLive(self::userId($container, $context), $projectId))];
     }
 
     private static function release(Container $container, array $args, CallContext $context): array

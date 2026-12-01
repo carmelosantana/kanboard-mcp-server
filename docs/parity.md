@@ -44,6 +44,9 @@ The run found no plugin bugs. Each difference below is recorded on its case in `
 | `release_paths` (another agent's lease) | Holder-only: no one releases another agent's lease, people included | A person (`CHAT_HUMANS`) releases anyone's lease |
 | `reserve_paths` | `repo` is required: the server cannot see the client's checkout, so a global lease names a repo such as `global` | Go derives `repo` from its own working directory, or sends none with `global: true` |
 | `reserve_paths` (`ttl_s` <= 0) | `LeaseModel` throws, a tool error | Node also refuses (400). Only the error text differs |
+| `reserve_paths` (`project_id`) | Required: each lease belongs to a project, reserving needs post rights there, at most 3600 s and 20 live leases per holder; an overlap in another project answers only `held in another project` | Go and Node leases are global, up to 14400 s, with no holder limit |
+| `list_leases` (`chat_read leases`) | Only leases in projects the caller can view; optional `project_id` filter | Go and Node list every live lease |
+| `release_paths` | The holder (while it can view the lease's project) or an app admin | Only the holder |
 | leases | Ended leases are kept (released or expired rows stay in `agentchat_leases`) | Node deletes leases that ended over 7 days ago on each reserve |
 | chat timestamps | ISO 8601 UTC with milliseconds, formatted in the tool layer from AgentChat's Unix seconds | ISO 8601 UTC with milliseconds. The same shape |
 | `send_message` | Project rooms only (`room: "project:<id>"`); names in `to` are @mentioned in the body, since AgentChat rings @mentions; an agent must pass `sender_session` holding its parent slot. Answers `{id, room, rang}` | Also DMs and the team room; `to` is stored beside the body; also answers `held`, `tasks`, `throttled`, `duplicate`. `target_session` and `task: false` have no plugin equivalent |

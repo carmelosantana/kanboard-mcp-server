@@ -71,48 +71,77 @@ final class ChatToolsTest extends TestCase
         self::assertStringContainsString('reserve_paths (required)', $repo);
     }
 
-    public function testReservePathsRequiresRepo(): void
+    public function testReservePathsRequiresRepoAndProject(): void
     {
         $this->chatFixture();
-        $error = $this->error('agent', 'chat_write', ['action' => 'reserve_paths', 'paths' => ['src/a.php']]);
+        $error = $this->error('agent', 'chat_write', ['action' => 'reserve_paths', 'project_id' => $this->projectId, 'paths' => ['src/a.php']]);
         self::assertSame('reserve_paths requires repo', $error);
+        $error = $this->error('agent', 'chat_write', ['action' => 'reserve_paths', 'repo' => '/r/.git', 'paths' => ['src/a.php']]);
+        self::assertSame('reserve_paths requires project_id', $error);
         self::assertSame(0, $this->container['db']->table('agentchat_leases')->count());
     }
 
-    public function testLeasesReplayRefuseOverlapsAndOnlyTheHolderReleases(): void
+    public function testLeasesReplayRefuseOverlapsAndOnlyTheHolderOrAnAdminReleases(): void
     {
         $this->chatFixture();
-        $reserve = ['action' => 'reserve_paths', 'repo' => '/srv/repo/.git', 'paths' => ['src/Chat'], 'reason' => '#1 chat'];
+        $reserve = ['action' => 'reserve_paths', 'project_id' => $this->projectId, 'repo' => '/srv/repo/.git', 'paths' => ['src/Chat'], 'reason' => '#1 chat'];
         $granted = $this->value('agent', 'chat_write', $reserve);
         $lease = $granted['lease'];
         self::assertSame('chat-agent', $lease['agent']);
+        self::assertSame($this->projectId, $lease['project_id']);
         self::assertSame(['src/Chat'], $lease['paths']);
         self::assertSame('/srv/repo/.git', $lease['repo']);
         self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.000Z$/', $lease['created_at']);
         self::assertSame(3600, strtotime($lease['expires_at']) - strtotime($lease['created_at']));
         self::assertArrayNotHasKey('existing', $granted);
 
-        // No key given: the key derives from the repo and paths, so a retry returns the same lease.
+        // No key given: the key derives from the project, repo and paths, so a retry returns the same lease.
         $retry = $this->value('agent', 'chat_write', $reserve);
         self::assertTrue($retry['existing']);
         self::assertSame($lease['id'], $retry['lease']['id']);
 
-        $capped = $this->value('agent2', 'chat_write', ['action' => 'reserve_paths', 'repo' => '/srv/other/.git', 'paths' => ['x'], 'ttl_s' => 99999]);
-        self::assertSame(14400, strtotime($capped['lease']['expires_at']) - strtotime($capped['lease']['created_at']));
+        $capped = $this->value('agent2', 'chat_write', ['action' => 'reserve_paths', 'project_id' => $this->projectId, 'repo' => '/srv/other/.git', 'paths' => ['x'], 'ttl_s' => 99999]);
+        self::assertSame(3600, strtotime($capped['lease']['expires_at']) - strtotime($capped['lease']['created_at']));
 
-        $refused = $this->error('agent2', 'chat_write', ['action' => 'reserve_paths', 'repo' => '/srv/repo/.git', 'paths' => ['src/Chat/Tools.php']]);
+        $refused = $this->error('agent2', 'chat_write', ['action' => 'reserve_paths', 'project_id' => $this->projectId, 'repo' => '/srv/repo/.git', 'paths' => ['src/Chat/Tools.php']]);
         self::assertStringStartsWith('leased by another agent', $refused);
         self::assertStringContainsString('chat-agent', $refused);
-        self::assertStringContainsString('ttl_s', $this->error('agent', 'chat_write', ['action' => 'reserve_paths', 'repo' => '/r', 'paths' => ['y'], 'ttl_s' => 0]));
+        self::assertStringContainsString('ttl_s', $this->error('agent', 'chat_write', ['action' => 'reserve_paths', 'project_id' => $this->projectId, 'repo' => '/r', 'paths' => ['y'], 'ttl_s' => 0]));
 
         $live = $this->value('human', 'chat_read', ['action' => 'leases'])['leases'];
         self::assertSame([$lease['id'], $capped['lease']['id']], array_column($live, 'id'));
 
         self::assertSame('held by another agent', $this->error('agent2', 'chat_write', ['action' => 'release_paths', 'id' => $lease['id']]));
         self::assertSame('held by another agent', $this->error('human', 'chat_write', ['action' => 'release_paths', 'id' => $lease['id']]));
+        self::assertSame('no such live lease', $this->error('outsider', 'chat_write', ['action' => 'release_paths', 'id' => $lease['id']]));
         self::assertSame(['released' => $lease['id']], $this->value('agent', 'chat_write', ['action' => 'release_paths', 'id' => $lease['id']]));
         self::assertSame('no such live lease', $this->error('agent', 'chat_write', ['action' => 'release_paths', 'id' => $lease['id']]));
         self::assertSame([$capped['lease']['id']], array_column($this->value('agent', 'chat_read', ['action' => 'leases'])['leases'], 'id'));
+
+        $admin = $this->user('chat-admin', null);
+        $this->container['userModel']->update(['id' => $admin['id'], 'role' => Role::APP_ADMIN]);
+        $this->users['admin'] = $admin;
+        self::assertSame(['released' => $capped['lease']['id']], $this->value('admin', 'chat_write', ['action' => 'release_paths', 'id' => $capped['lease']['id']]));
+    }
+
+    public function testLeasesStayInsideTheirProject(): void
+    {
+        $this->chatFixture();
+        $other = (int) $this->container['projectModel']->create(['name' => 'Other chat project']);
+        $this->container['projectUserRoleModel']->addUser($other, $this->users['outsider']['id'], Role::PROJECT_MEMBER);
+        $mine = $this->value('agent', 'chat_write', ['action' => 'reserve_paths', 'project_id' => $this->projectId, 'repo' => '/srv/shared/.git', 'paths' => ['src'], 'reason' => 'secret plan'])['lease'];
+
+        self::assertSame('Access denied', $this->error('outsider', 'chat_write', ['action' => 'reserve_paths', 'project_id' => $this->projectId, 'repo' => '/srv/x/.git', 'paths' => ['a']]));
+        self::assertSame('Access denied', $this->error('viewer', 'chat_write', ['action' => 'reserve_paths', 'project_id' => $this->projectId, 'repo' => '/srv/x/.git', 'paths' => ['a']]));
+
+        $elsewhere = $this->error('outsider', 'chat_write', ['action' => 'reserve_paths', 'project_id' => $other, 'repo' => '/srv/shared/.git', 'paths' => ['src/a.php']]);
+        self::assertSame('held in another project', $elsewhere);
+
+        $theirs = $this->value('outsider', 'chat_write', ['action' => 'reserve_paths', 'project_id' => $other, 'repo' => '/srv/shared/.git', 'paths' => ['docs']])['lease'];
+        self::assertSame([$theirs['id']], array_column($this->value('outsider', 'chat_read', ['action' => 'leases'])['leases'], 'id'));
+        self::assertSame([$mine['id']], array_column($this->value('viewer', 'chat_read', ['action' => 'leases'])['leases'], 'id'));
+        self::assertSame([], $this->value('agent', 'chat_read', ['action' => 'leases', 'project_id' => $other])['leases']);
+        self::assertSame([$mine['id']], array_column($this->value('agent', 'chat_read', ['action' => 'leases', 'project_id' => $this->projectId])['leases'], 'id'));
     }
 
     public function testAnAgentPostsInAProjectRoomOnlyFromItsClaimedParentSession(): void
@@ -212,11 +241,11 @@ final class ChatToolsTest extends TestCase
         self::assertSame('parent-1', $inbox['open'][0]['sender_session']);
     }
 
-    public function testChatToolsWaitForAgentChatSchemaSix(): void
+    public function testChatToolsWaitForAgentChatSchemaSeven(): void
     {
-        // agentchat_sessions arrived in schema 6 (AgentChat 0.4.0); the models write it on every inbox read.
+        // Leases gained their project in schema 7; the lease tools pass it on every reserve.
         $this->chatFixture();
-        (new SchemaHandler($this->container))->setSchemaVersion('AgentChat', 5);
+        (new SchemaHandler($this->container))->setSchemaVersion('AgentChat', 6);
         $registry = new ToolRegistry();
         Chat::register($registry, $this->container);
         foreach (self::CHAT_TOOLS as $name) {
