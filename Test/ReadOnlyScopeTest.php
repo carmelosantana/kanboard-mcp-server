@@ -6,11 +6,43 @@ namespace McpServerTests;
 
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
+use Kanboard\Plugin\McpServer\Ops\BodyLimit;
+use Kanboard\Plugin\McpServer\Ops\Limits;
 
 require_once __DIR__ . '/ControllerTest.php';
 
 final class ReadOnlyScopeTest extends McpRequestTestCase
 {
+    public function testWrongKbmcpTokensHitTheFailedAuthLimit(): void
+    {
+        self::assertTrue($this->container['configModel']->save([Limits::FAILED_IP_USER => '3']));
+        $this->container['memoryCache']->flush();
+        $authorization = $this->mcpTokenAuthorization('route-member', 'read');
+        $last = $authorization[-1];
+        $wrong = substr($authorization, 0, -1) . ($last === '0' ? '1' : '0');
+        $server = ['REMOTE_ADDR' => '192.0.2.4'];
+
+        for ($i = 0; $i < 3; ++$i) {
+            [$status] = $this->request('/mcp', $wrong, server: $server);
+            self::assertSame(401, $status);
+        }
+        [$status, $headers] = $this->request('/mcp', $authorization, server: $server);
+        self::assertSame(429, $status);
+        self::assertGreaterThan(0, (int) ($headers['retry-after'] ?? 0));
+    }
+
+    public function testMcpTokenRequestStillCapsTheBodyAt8MiB(): void
+    {
+        $authorization = $this->mcpTokenAuthorization('route-member', 'read');
+        [$status] = $this->request('/mcp', $authorization, server: [
+            'CONTENT_LENGTH' => (string) (BodyLimit::HARD_MAX + 1),
+        ]);
+
+        self::assertSame(413, $status);
+        self::assertSame(0, $this->container['db']->table('mcpserver_limit_windows')->count());
+        self::assertNull($this->container['db']->table('mcpserver_tokens')->findOne()['last_used_at']);
+    }
+
     public function testReadTokenListsOnlyReadOnlyTools(): void
     {
         $read = $this->mcpTokenAuthorization('route-admin', 'read');

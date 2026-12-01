@@ -12,6 +12,7 @@ use Kanboard\Core\Security\Role;
 use Kanboard\Core\Session\SessionHandler;
 use Kanboard\Core\Session\SessionManager;
 use Kanboard\Plugin\McpServer\Auth\TokenStore;
+use Kanboard\Plugin\McpServer\Ops\Limits;
 use Kanboard\Plugin\McpServer\Plugin;
 use PHPUnit\Framework\TestCase;
 use Pimple\Container;
@@ -48,8 +49,9 @@ abstract class McpRequestTestCase extends TestCase
         string $rpc = 'tools/list',
         array $params = [],
         array $cookies = [],
+        array $server = [],
     ): array {
-        $server = [
+        $server += [
             'REQUEST_URI' => $path,
             'REQUEST_METHOD' => $path === '/mcp/health' ? 'GET' : 'POST',
             'SERVER_PROTOCOL' => 'HTTP/1.1',
@@ -128,6 +130,40 @@ abstract class McpRequestTestCase extends TestCase
 
 final class ControllerTest extends McpRequestTestCase
 {
+    public function testCoreTokenRepliesCarryTheDeprecationNotice(): void
+    {
+        self::assertTrue($this->container['configModel']->save([
+            Limits::MODE => 'enforce',
+            Limits::USER => '3',
+        ]));
+        $this->container['memoryCache']->flush();
+
+        foreach ([
+            ['/mcp', 200],
+            ['/mcp/health', 200],
+            ['/mcp/admin', 403],
+            ['/mcp', 429],
+        ] as [$path, $expectedStatus]) {
+            [$status, $headers] = $this->request($path, $this->memberHeader);
+            self::assertSame($expectedStatus, $status);
+            self::assertSame('true', $headers['deprecation'] ?? null);
+            self::assertSame(
+                'Kanboard API tokens stop working with McpServer 0.5.0. Create an MCP token on your profile page.',
+                $headers['x-mcpserver-notice'] ?? null,
+            );
+        }
+
+        foreach ([
+            [$this->mcpTokenAuthorization('route-admin', 'read'), 200],
+            [null, 401],
+        ] as [$authorization, $expectedStatus]) {
+            [$status, $headers] = $this->request('/mcp', $authorization);
+            self::assertSame($expectedStatus, $status);
+            self::assertArrayNotHasKey('deprecation', $headers);
+            self::assertArrayNotHasKey('x-mcpserver-notice', $headers);
+        }
+    }
+
     public function testAdminDeniesMemberBeforeRegisteringTools(): void
     {
         $register = $this->container['mcpServerRegisterTools'];
