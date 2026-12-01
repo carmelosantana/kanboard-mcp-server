@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Moved to its own repository, carmelosantana/kanboard-mcp-server.
 - The recent audit events table scrolls inside its section on phones instead of widening the page.
 
 ## 0.2.0 — 2026-11-30
