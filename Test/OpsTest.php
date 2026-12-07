@@ -592,7 +592,7 @@ final class OpsTest extends TestCase
     {
         $logger = new class extends Logger {
             public array $events = [];
-            public function log($level, $message, array $context = [])
+            public function log($level, \Stringable|string $message, array $context = []): void
             {
                 $this->events[] = [$level, $message, $context];
             }
