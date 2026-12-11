@@ -108,7 +108,9 @@ final class Limits
             $frequencies = [];
             if ($setting === self::MAX_BODY || $setting === self::MAX_FILE) {
                 $sizes->execute([$now, $prefix . '%']);
-                while ([$bucket, $hits] = $sizes->fetch(PDO::FETCH_NUM)) {
+                // fetch() ends with false; destructuring it warns in PHP 8.5.
+                while (($row = $sizes->fetch(PDO::FETCH_NUM)) !== false) {
+                    [$bucket, $hits] = $row;
                     [, $size] = explode(':', $bucket, 3);
                     $frequencies[$size] = ($frequencies[$size] ?? 0) + (int) $hits;
                 }
