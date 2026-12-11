@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Kanboard\Plugin\McpServer\Mcp;
 
 use BadFunctionCallException;
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolError;
 use InvalidArgumentException;
 use JsonRPC\Exception\AccessDeniedException;
 use JsonRPC\Exception\ResponseException;

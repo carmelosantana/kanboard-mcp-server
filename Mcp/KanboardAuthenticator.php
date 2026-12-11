@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Kanboard\Plugin\McpServer\Mcp;
 
-use CarmeloSantana\PHPAgents\Mcp\Server\Authenticator;
+use McpServerVendor\PHPAgents\Mcp\Server\Authenticator;
 use Kanboard\Auth\ApiAccessTokenAuth;
 use Kanboard\Model\UserModel;
 use Kanboard\Plugin\McpServer\Auth\TokenStore;

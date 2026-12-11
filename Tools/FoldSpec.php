@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Kanboard\Plugin\McpServer\Tools;
 
-use CarmeloSantana\PHPAgents\Mcp\Server\CallContext;
+use McpServerVendor\PHPAgents\Mcp\Server\CallContext;
 use Closure;
 
 final readonly class FoldSpec

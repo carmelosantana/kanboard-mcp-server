@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace McpServerTests;
 
-use CarmeloSantana\PHPAgents\Mcp\Server\CallContext;
-use CarmeloSantana\PHPAgents\Mcp\Server\SchemaValidator;
-use CarmeloSantana\PHPAgents\Mcp\Server\Server;
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
+use McpServerVendor\PHPAgents\Mcp\Server\CallContext;
+use McpServerVendor\PHPAgents\Mcp\Server\SchemaValidator;
+use McpServerVendor\PHPAgents\Mcp\Server\Server;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Core\Security\Role;
 use Kanboard\Plugin\McpServer\Mcp\KanboardAuthenticator;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;

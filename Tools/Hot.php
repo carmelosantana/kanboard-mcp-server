@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Kanboard\Plugin\McpServer\Tools;
 
 use BadFunctionCallException;
-use CarmeloSantana\PHPAgents\Mcp\Server\CallContext;
-use CarmeloSantana\PHPAgents\Mcp\Server\Tool;
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
+use McpServerVendor\PHPAgents\Mcp\Server\CallContext;
+use McpServerVendor\PHPAgents\Mcp\Server\Tool;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolError;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Core\Security\Role;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Mcp\Scrub;

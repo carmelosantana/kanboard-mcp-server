@@ -79,3 +79,9 @@ Run from the kanboard-plugins checkout with a clean php-agents checkout:
 The sync copies the committed `src/Mcp/Server/` tree and regenerates the
 autoload file and SHA-256 manifest. The manifest records the source commit.
 Commit the regenerated files together.
+
+The copy is renamed from `CarmeloSantana\PHPAgents\Mcp\Server` to the private
+namespace `McpServerVendor\PHPAgents\Mcp\Server`, and the plugin only uses that
+name. Another plugin that ships php-agents (AiConnector does) therefore cannot
+replace the code that serves `/mcp`, whatever order the plugins load in. The
+checksums in the manifest are those of the renamed files.

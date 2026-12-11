@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace McpServerTests;
 
-use CarmeloSantana\PHPAgents\Mcp\Server\CallContext;
-use CarmeloSantana\PHPAgents\Mcp\Server\Server;
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
+use McpServerVendor\PHPAgents\Mcp\Server\CallContext;
+use McpServerVendor\PHPAgents\Mcp\Server\Server;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Core\Security\Role;
 use Kanboard\Model\TaskModel;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
@@ -208,7 +208,7 @@ final class TaskAssignTest extends TestCase
         try {
             $assignment->assign($this->task, $this->bob['id']);
             self::fail('The losing claim was accepted');
-        } catch (\CarmeloSantana\PHPAgents\Mcp\Server\ToolError $error) {
+        } catch (\McpServerVendor\PHPAgents\Mcp\Server\ToolError $error) {
             self::assertStringStartsWith("Conflict: task {$this->task} is assigned to claim-alice", $error->getMessage());
         }
         self::assertSame($this->alice['id'], $this->owner());

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Kanboard\Plugin\McpServer\Mcp;
 
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolError;
 use Closure;
 use JsonRPC\Exception\AccessDeniedException;
 use Kanboard\Api\Authorization\TaskAuthorization;

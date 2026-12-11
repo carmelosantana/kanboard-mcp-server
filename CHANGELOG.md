@@ -6,6 +6,8 @@
 
 - Two agents claiming the same task at once no longer both get `true`. `task_write` `assign` and `update_task` with an `owner_id` now change the assignee in one step, and only while the task is unassigned or assigned to the caller. The caller who loses gets a `Conflict` error that names the holder (Kanboard #7472).
 
+- `/mcp` is now always served by McpServer's own bundled MCP core. With AiConnector installed, AiConnector's copy of the same library was loaded in its place, so the checksummed copy in this plugin was not the code that ran. The bundled copy now has a private namespace (Kanboard #7946).
+
 ### Changed
 
 - Assigning a task that another user holds now needs `force: true` on `task_write` `assign`. `update_task` cannot take a held task.

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Kanboard\Plugin\McpServer\Tools;
 
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolError;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use InvalidArgumentException;
 use JsonException;
 use JsonRPC\Exception\ResponseException;

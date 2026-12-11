@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace McpServerTests;
 
-use CarmeloSantana\PHPAgents\Mcp\Server\CallContext;
-use CarmeloSantana\PHPAgents\Mcp\Server\Server;
-use CarmeloSantana\PHPAgents\Mcp\Server\Tool;
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
+use McpServerVendor\PHPAgents\Mcp\Server\CallContext;
+use McpServerVendor\PHPAgents\Mcp\Server\Server;
+use McpServerVendor\PHPAgents\Mcp\Server\Tool;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolError;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use JsonRPC\Exception\ResponseException;
 use Kanboard\Core\Plugin\SchemaHandler;
 use Kanboard\Core\Security\Role;
