@@ -61,6 +61,15 @@ per IP) are already being verified. A bad token commits a failure; a valid one j
 reservation, so parallel valid calls never refuse each other. A reservation whose request
 died lapses after 30 seconds. Bad tokens never touch Kanboard's account lock.
 
+The per-IP limit counts failures for every username from that address, and an address
+over the limit is refused before its token is read. On a machine where several agents
+share one address, five bad attempts within 15 minutes (a client sending a bare token
+without `username:`, or an old token) therefore lock out every agent there until the
+window passes. Valid calls never count: 260 reads from four users, 16 at a time, drew no
+429. If agents share an address, fix the misconfigured client first; raise
+`mcpserver_limit_failed_auth_ip_per_15min` on the MCP Server settings page only if that
+keeps happening.
+
 The client IP is `REMOTE_ADDR`. Behind a reverse proxy, list the proxies' CIDRs in
 `TRUSTED_PROXY_CIDRS` (a `config.php` constant or environment variable, comma-separated,
 default empty): when `REMOTE_ADDR` is one of them, `X-Forwarded-For` is read right to left
