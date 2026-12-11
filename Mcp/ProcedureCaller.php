@@ -75,6 +75,12 @@ final class ProcedureCaller
         return (new TaskAssignment($this->container))->assign($taskId, $ownerId, $force);
     }
 
+    /** Refuses, before anything is written, a task that assignTask would refuse now. */
+    public function checkTaskAssignment(int $taskId, int $ownerId): void
+    {
+        (new TaskAssignment($this->container))->check($taskId, $ownerId);
+    }
+
     /** The session and token-scope checks every call makes before it reaches Kanboard. */
     public static function guardSession(Container $container, string $procedure): void
     {

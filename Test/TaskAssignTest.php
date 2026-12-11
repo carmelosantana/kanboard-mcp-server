@@ -156,6 +156,52 @@ final class TaskAssignTest extends TestCase
         self::assertSame('Claimed and renamed', $task['title']);
     }
 
+    public function testHotUpdateTaskLeavesTheOwnerAloneWhenAnotherFieldIsRefused(): void
+    {
+        // Kanboard's validation refuses a reference over 191 characters.
+        $result = $this->tool($this->bob, 'update_task', [
+            'id' => $this->task, 'owner_id' => $this->bob['id'], 'reference' => str_repeat('r', 200),
+        ]);
+        self::assertTrue($result['isError']);
+        self::assertSame(0, $this->owner());
+        self::assertSame([], $this->assigneeEvents);
+    }
+
+    public function testTaskMovedToAnotherProjectAfterTheChecksIsNotAssigned(): void
+    {
+        $other = (int) $this->container['projectModel']->create(['name' => 'Elsewhere']);
+        $holder = $this->user('claim-elsewhere');
+        // The task leaves the project the caller was authorized for, and gains a holder there, before the UPDATE.
+        $assignment = new TaskAssignment($this->container, function () use ($other, $holder): void {
+            $this->container['db']->table(TaskModel::TABLE)->eq('id', $this->task)
+                ->update(['project_id' => $other, 'owner_id' => $holder['id']]);
+        });
+        $this->container['userSession']->initialize($this->bob);
+
+        foreach ([false, true] as $force) {
+            try {
+                $assignment->assign($this->task, $this->bob['id'], $force);
+                self::fail('Assigned a task in a project the caller cannot write');
+            } catch (\McpServerVendor\PHPAgents\Mcp\Server\ToolError $error) {
+                self::assertSame('Access denied', $error->getMessage());
+            }
+        }
+        self::assertSame($holder['id'], $this->owner());
+        self::assertSame([], $this->assigneeEvents);
+    }
+
+    public function testUnassigningATaskDeletedMeanwhileIsNotReportedAsDone(): void
+    {
+        $assignment = new TaskAssignment($this->container, function (): void {
+            $this->container['db']->table(TaskModel::TABLE)->eq('id', $this->task)->remove();
+        });
+        $this->container['userSession']->initialize($this->alice);
+
+        $this->expectException(\McpServerVendor\PHPAgents\Mcp\Server\ToolError::class);
+        $this->expectExceptionMessage('Access denied');
+        $assignment->assign($this->task, 0);
+    }
+
     public function testViewerAndOutsiderAreDeniedBeforeTheOwnerChanges(): void
     {
         $outsider = $this->user('claim-outsider');

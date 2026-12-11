@@ -69,6 +69,41 @@ final class VendorTest extends TestCase
         self::assertGreaterThan(30, $checked);
     }
 
+    public function testSyncRenamesClassNamesInsideStringsAndRefusesOtherPhpAgentsClasses(): void
+    {
+        $work = sys_get_temp_dir() . '/mcp-sync-' . bin2hex(random_bytes(6));
+        $run = static function (string $cwd, string $command): int {
+            exec('cd ' . escapeshellarg($cwd) . ' && ' . $command . ' >/dev/null 2>&1', $output, $status);
+            return $status;
+        };
+        if ($run(sys_get_temp_dir(), 'git --version && bash --version') !== 0) {
+            self::markTestSkipped('The sync script needs git and bash.');
+        }
+        $git = 'git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false';
+        try {
+            mkdir("$work/source/src/Mcp/Server", 0700, true);
+            mkdir("$work/plugin/scripts", 0700, true);
+            copy(self::VENDOR_DIR . '/../scripts/sync-mcp-server.sh', "$work/plugin/scripts/sync-mcp-server.sh");
+            file_put_contents("$work/source/src/Mcp/Server/Map.php", "<?php\nnamespace CarmeloSantana\\PHPAgents\\Mcp\\Server;\n"
+                . "const MAP = ['CarmeloSantana\\\\PHPAgents\\\\Mcp\\\\Server\\\\Tool', \\CarmeloSantana\\PHPAgents\\Mcp\\Server\\Tool::class];\n");
+            self::assertSame(0, $run("$work/source", "git init -q && git add . && $git commit -q -m one"));
+            self::assertSame(0, $run($work, 'bash plugin/scripts/sync-mcp-server.sh source'));
+            $synced = file_get_contents("$work/plugin/vendor-mcp-server/src/Map.php");
+            self::assertStringNotContainsString('CarmeloSantana', $synced);
+            self::assertStringContainsString("'McpServerVendor\\\\PHPAgents\\\\Mcp\\\\Server\\\\Tool'", $synced);
+            self::assertStringContainsString('\\McpServerVendor\\PHPAgents\\Mcp\\Server\\Tool::class', $synced);
+
+            // A class from elsewhere in php-agents would still load from another plugin's copy.
+            file_put_contents("$work/source/src/Mcp/Server/Leak.php", "<?php\nnamespace CarmeloSantana\\PHPAgents\\Mcp\\Server;\n"
+                . "const LEAK = 'CarmeloSantana\\\\PHPAgents\\\\Tool\\\\Thing';\n");
+            self::assertSame(0, $run("$work/source", "git add . && $git commit -q -m two"));
+            self::assertNotSame(0, $run($work, 'bash plugin/scripts/sync-mcp-server.sh source'));
+            self::assertFileDoesNotExist("$work/plugin/vendor-mcp-server/src/Leak.php");
+        } finally {
+            exec('rm -rf -- ' . escapeshellarg($work));
+        }
+    }
+
     public function testAnotherPluginsCopyUnderThePublicNamespaceDoesNotReplaceTheBundledCore(): void
     {
         // Another plugin's loader, registered first, answers for the public class names.

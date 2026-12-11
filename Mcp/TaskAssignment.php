@@ -7,7 +7,7 @@ namespace Kanboard\Plugin\McpServer\Mcp;
 use McpServerVendor\PHPAgents\Mcp\Server\ToolError;
 use Closure;
 use JsonRPC\Exception\AccessDeniedException;
-use Kanboard\Api\Authorization\TaskAuthorization;
+use Kanboard\Api\Authorization\ProjectAuthorization;
 use Kanboard\Model\TaskModel;
 use Pimple\Container;
 
@@ -28,24 +28,23 @@ final class TaskAssignment
     ) {
     }
 
+    /**
+     * The checks of assign() without the write: denies, or throws the Conflict a non-forced assign would get now.
+     * A caller that has other fields to write first uses it to refuse a held task before writing anything.
+     */
+    public function check(int $taskId, int $ownerId): void
+    {
+        $task = $this->authorize($taskId, $ownerId);
+        $holder = (int) $task['owner_id'];
+        if (!in_array($holder, [0, $ownerId, (int) $this->container['userSession']->getId()], true)) {
+            throw new ToolError($this->conflict($taskId, $holder));
+        }
+    }
+
     public function assign(int $taskId, int $ownerId, bool $force = false): bool
     {
-        ProcedureCaller::guardSession($this->container, 'updateTask');
-        ProcedureCaller::guardIds(['task_id' => $taskId, 'owner_id' => $ownerId]);
-
-        // The same checks, in the same order, as TaskProcedure::updateTask.
-        try {
-            TaskAuthorization::getInstance($this->container)->check('TaskProcedure', 'updateTask', $taskId);
-        } catch (AccessDeniedException $error) {
-            throw new ToolError('Access denied', previous: $error);
-        }
-        $task = $this->container['taskFinderModel']->getById($taskId);
-        if (empty($task)) {
-            throw new ToolError('Access denied');
-        }
-        if ($ownerId !== 0 && !$this->container['projectPermissionModel']->isAssignable((int) $task['project_id'], $ownerId)) {
-            throw new ToolError('updateTask returned false');
-        }
+        $task = $this->authorize($taskId, $ownerId);
+        $projectId = (int) $task['project_id'];
 
         if ($this->beforeWrite !== null) {
             ($this->beforeWrite)();
@@ -53,10 +52,11 @@ final class TaskAssignment
 
         $callerId = (int) $this->container['userSession']->getId();
         $now = time();
-        // The new owner is left out of the match, so a changed row always means the assignee changed.
+        // The new owner is left out of the match, so a changed row always means the assignee changed. The project
+        // is in the match too: a task moved since the checks above is not assigned under the old project's rules.
         $sql = 'UPDATE ' . TaskModel::TABLE . ' SET owner_id = ?, date_modification = ?'
-            . ' WHERE id = ? AND (owner_id IS NULL OR owner_id <> ?)';
-        $values = [$ownerId, $now, $taskId, $ownerId];
+            . ' WHERE id = ? AND project_id = ? AND (owner_id IS NULL OR owner_id <> ?)';
+        $values = [$ownerId, $now, $taskId, $projectId, $ownerId];
         if (!$force) {
             $held = array_values(array_diff([0, $callerId], [$ownerId]));
             $sql .= ' AND (owner_id IS NULL OR owner_id IN (' . implode(', ', array_fill(0, count($held), '?')) . '))';
@@ -68,7 +68,12 @@ final class TaskAssignment
             throw new ToolError('updateTask returned false');
         }
         if ($statement->rowCount() === 0) {
-            $holder = (int) ($this->container['taskFinderModel']->getById($taskId)['owner_id'] ?? 0);
+            $current = $this->container['taskFinderModel']->getById($taskId);
+            // Gone, or moved out of the project the caller was authorized for: say no more than a denial.
+            if (empty($current) || (int) $current['project_id'] !== $projectId) {
+                throw new ToolError('Access denied');
+            }
+            $holder = (int) $current['owner_id'];
             if ($holder === $ownerId) {
                 return true;
             }
@@ -85,6 +90,30 @@ final class TaskAssignment
         ));
 
         return true;
+    }
+
+    /** @return array<string, mixed> the task, once the caller may assign it to $ownerId */
+    private function authorize(int $taskId, int $ownerId): array
+    {
+        ProcedureCaller::guardSession($this->container, 'updateTask');
+        ProcedureCaller::guardIds(['task_id' => $taskId, 'owner_id' => $ownerId]);
+
+        // The checks of TaskProcedure::updateTask, made against the project of the one task row read here, which
+        // is also the project the UPDATE is pinned to.
+        $task = $this->container['taskFinderModel']->getById($taskId);
+        if (empty($task)) {
+            throw new ToolError('Access denied');
+        }
+        try {
+            ProjectAuthorization::getInstance($this->container)->check('TaskProcedure', 'updateTask', (int) $task['project_id']);
+        } catch (AccessDeniedException $error) {
+            throw new ToolError('Access denied', previous: $error);
+        }
+        if ($ownerId !== 0 && !$this->container['projectPermissionModel']->isAssignable((int) $task['project_id'], $ownerId)) {
+            throw new ToolError('updateTask returned false');
+        }
+
+        return $task;
     }
 
     private function conflict(int $taskId, int $holder): string

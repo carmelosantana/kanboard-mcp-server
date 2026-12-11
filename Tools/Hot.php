@@ -150,12 +150,16 @@ final class Hot
             self::checkBoardPosition($caller, $args);
         }
         if ($name === 'update_task' && isset($args['owner_id'])) {
-            // A held task is refused here, before any other field is written.
-            $caller->assignTask($args['id'], $args['owner_id']);
+            $ownerId = $args['owner_id'];
             unset($args['owner_id']);
             if (array_keys($args) === ['id']) {
-                return true;
+                return $caller->assignTask($args['id'], $ownerId);
             }
+            // A held task is refused before any field is written. The other fields go first, so a field Kanboard
+            // refuses leaves the assignee alone; the claim itself is the last, atomic step.
+            $caller->checkTaskAssignment($args['id'], $ownerId);
+            $caller->call($procedure, $args);
+            return $caller->assignTask($args['id'], $ownerId);
         }
         if ($name === 'create_comment') {
             $args['user_id'] ??= (int) $context->user['id'];
