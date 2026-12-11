@@ -8,8 +8,11 @@
 
 - `/mcp` is now always served by McpServer's own bundled MCP core. With AiConnector installed, AiConnector's copy of the same library was loaded in its place, so the checksummed copy in this plugin was not the code that ran. The bundled copy now has a private namespace (Kanboard #7946).
 
+- `server/discover` answers in the MCP 2026-07-28 shape (`resultType`, `ttlMs`, `cacheScope`, server name and version under `_meta`), and an unsupported `MCP-Protocol-Version` gets HTTP 400 with JSON-RPC error `-32022` listing the supported versions. Clients that start with `initialize` see no change (Kanboard #7946).
+
 ### Changed
 
+- The bundled MCP core moves from php-agents 2cd9ea8 to fec19db. That includes the tool-result size cap and reply-encoding fix from php-agents 0.24.2, which installs with AiConnector were already running.
 - Assigning a task that another user holds now needs `force: true` on `task_write` `assign`. `update_task` cannot take a held task.
 
 ## 0.4.0 — 2026-12-01
