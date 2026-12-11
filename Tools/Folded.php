@@ -215,8 +215,17 @@ final class Folded
         $schemas['blob']['description'] = 'Base64-encoded file contents.';
         $taskPlacement = ['swimlane_id', 'column_id', 'category_id', 'owner_id'];
 
-        self::group($registry, $caller, $schemas, 'task_write', 'Assign, schedule, reopen, transfer, or copy a task.', [
-            'assign' => ['updateTask', ['task_id', 'user_id'], [], ['task_id' => 'id', 'user_id' => 'owner_id']],
+        $schemas['force'] = [
+            'type' => 'boolean',
+            'description' => 'Reassign a task that another user holds. Without it, assign only takes a task that is unassigned or yours.',
+        ];
+        $taskWrite = 'Assign, schedule, reopen, transfer, or copy a task. assign is a claim: it is refused with a Conflict '
+            . 'naming the holder when another user already holds the task.';
+        self::group($registry, $caller, $schemas, 'task_write', $taskWrite, [
+            'assign' => [
+                static fn (array $args) => $caller->assignTask((int) $args['task_id'], (int) $args['user_id'], $args['force'] ?? false),
+                ['task_id', 'user_id'], ['force'],
+            ],
             'set_due' => ['updateTask', ['task_id', 'due_date'], [], ['task_id' => 'id', 'due_date' => 'date_due']],
             'open' => ['openTask', ['task_id']],
             'transfer' => [

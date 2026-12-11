@@ -87,7 +87,9 @@ final class Hot
                     . ' To remove an artifact, use delete with kind=artifact. Read local files on the client and pass their contents inline.',
                 'create_comment' => 'Create a new comment. Returns its id and a ready-to-paste cite.',
                 'update_task', 'update_subtask' => $definition['description']
-                    . '. Empty strings, zero values, and empty lists are ignored. These values cannot clear fields or unassign users.',
+                    . '. Empty strings, zero values, and empty lists are ignored. These values cannot clear fields or unassign users.'
+                    . ($name === 'update_task' ? ' owner_id is a claim: it is refused with a Conflict naming the holder when another'
+                        . ' user holds the task (task_write assign with force=true reassigns).' : ''),
                 default => $definition['description'],
             };
 
@@ -146,6 +148,14 @@ final class Hot
         }
         if ($name === 'move_task_position') {
             self::checkBoardPosition($caller, $args);
+        }
+        if ($name === 'update_task' && isset($args['owner_id'])) {
+            // A held task is refused here, before any other field is written.
+            $caller->assignTask($args['id'], $args['owner_id']);
+            unset($args['owner_id']);
+            if (array_keys($args) === ['id']) {
+                return true;
+            }
         }
         if ($name === 'create_comment') {
             $args['user_id'] ??= (int) $context->user['id'];
