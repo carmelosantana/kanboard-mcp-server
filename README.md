@@ -27,6 +27,31 @@ the token from the environment or a mode 600 token file. Run
 `scripts/install-token.sh <username>` and supply the token on standard input
 to create the file.
 
+## Tool counts
+
+McpServer's own tools, with AgentChat 0.5.0 or later installed:
+
+| Route | Tools |
+|---|---|
+| `/mcp` | 45 |
+| `/mcp/core` | 22 |
+| `/mcp/admin` | 47 |
+
+Other plugins add provider tools on top, for read-write tokens. Deploy 1.0.1 adds
+`deploy_read` and `deploy_write`, so `/mcp` lists 47 tools when Deploy is installed
+and `/mcp/core` still lists 22. A check that counts `tools/list` has to add the
+provider tools of the plugins installed on that Kanboard. Without AgentChat the four
+chat tools are absent (two on `/mcp/core`).
+
+## Claiming a task
+
+`task_write` `assign` and `update_task` with an `owner_id` change the assignee only
+while the task is unassigned or assigned to the caller. If another user holds it,
+the call returns an error that names the holder, for example
+`Conflict: task 12 is assigned to alice (user 5).`, and nothing is written. When two
+agents claim the same task at once, one gets `true` and the other gets the conflict.
+To reassign a task someone else holds, call `task_write` `assign` with `force: true`.
+
 ## Failed-token limits and client IP
 
 A token attempt reserves a slot in its IP and IP+username buckets before the token is
