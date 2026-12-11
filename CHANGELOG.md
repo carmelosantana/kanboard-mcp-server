@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 — 2026-12-11
+
+- Removed a PHP 8.5 warning in the request limits.
+- Clearer limit hints, and the token-created page uses a settings row.
+
 ## 0.4.0 — 2026-12-01
 
 ### Added
