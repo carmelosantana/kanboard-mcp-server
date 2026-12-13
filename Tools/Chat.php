@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Kanboard\Plugin\McpServer\Tools;
 
-use CarmeloSantana\PHPAgents\Mcp\Server\CallContext;
-use CarmeloSantana\PHPAgents\Mcp\Server\Tool;
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
+use McpServerVendor\PHPAgents\Mcp\Server\CallContext;
+use McpServerVendor\PHPAgents\Mcp\Server\Tool;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolError;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use ChatParts\Model\Part\TextPart;
 use InvalidArgumentException;
 use Kanboard\Core\Plugin\SchemaHandler;

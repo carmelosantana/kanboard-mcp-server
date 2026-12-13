@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace CarmeloSantana\PHPAgents\Mcp\Server;
+namespace McpServerVendor\PHPAgents\Mcp\Server;
 
 final class SchemaValidator
 {

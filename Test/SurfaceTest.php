@@ -14,7 +14,8 @@ final class SurfaceTest extends McpRequestTestCase
 {
     private const COMPOSITES = ['seed_plan', 'promote', 'create_board', 'wip', 'whoami'];
     // Per route: the tools without composites, then with them. The spec's 45/21/47 are the full and admin totals
-    // and the core count without whoami (core also carries delete for artifacts, so its total is 22).
+    // and the core count without whoami (core also carries delete for artifacts, so its total is 22). Provider
+    // plugins add theirs on a live Kanboard: with Deploy installed, /mcp lists 47 (deploy_read, deploy_write).
     private const ROUTES = [
         '/mcp' => [40, 45],
         '/mcp/core' => [21, 22],

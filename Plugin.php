@@ -2,7 +2,7 @@
 
 namespace Kanboard\Plugin\McpServer;
 
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Core\Plugin\Base;
 use Kanboard\Core\Security\Role;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
@@ -16,7 +16,7 @@ use Kanboard\Plugin\McpServer\Tools\Providers;
 
 class Plugin extends Base
 {
-    public const VERSION = '0.4.1';
+    public const VERSION = '0.4.2';
 
     public function initialize()
     {

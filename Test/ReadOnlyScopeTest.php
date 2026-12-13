@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace McpServerTests;
 
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolError;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Ops\BodyLimit;
 use Kanboard\Plugin\McpServer\Ops\Limits;

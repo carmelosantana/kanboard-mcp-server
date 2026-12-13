@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Kanboard\Plugin\McpServer\Controller;
 
-use CarmeloSantana\PHPAgents\Mcp\Server\Authenticator;
-use CarmeloSantana\PHPAgents\Mcp\Server\HttpAdapter;
-use CarmeloSantana\PHPAgents\Mcp\Server\Server;
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
+use McpServerVendor\PHPAgents\Mcp\Server\Authenticator;
+use McpServerVendor\PHPAgents\Mcp\Server\HttpAdapter;
+use McpServerVendor\PHPAgents\Mcp\Server\Server;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use Closure;
 use Kanboard\Controller\BaseController;
 use Kanboard\Core\Security\Role;

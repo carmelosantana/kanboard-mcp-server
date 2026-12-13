@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Kanboard\Plugin\McpServer\Tools\Composite;
 
-use CarmeloSantana\PHPAgents\Mcp\Server\Tool;
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
+use McpServerVendor\PHPAgents\Mcp\Server\Tool;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Plugin\Agents\Model\AgentTable;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Mcp\Scrub;

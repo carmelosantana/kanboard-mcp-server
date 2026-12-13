@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Kanboard\Plugin\McpServer\Mcp;
 
 use BadFunctionCallException;
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolError;
 use InvalidArgumentException;
 use JsonRPC\Exception\AccessDeniedException;
 use JsonRPC\Exception\ResponseException;
@@ -49,13 +49,7 @@ final class ProcedureCaller
 
     public function call(string $procedure, array $params): mixed
     {
-        // Kanboard skips procedure authorization for the app token's anonymous session.
-        if (!$this->container['userSession']->isLogged()) {
-            throw new ToolError('not authenticated');
-        }
-        if (($this->container['mcpServerTokenScope'] ?? 'write') !== 'write' && !self::isReadProcedure($procedure)) {
-            throw new ToolError('read-only token');
-        }
+        self::guardSession($this->container, $procedure);
         self::guardIds($params);
 
         try {
@@ -73,6 +67,30 @@ final class ProcedureCaller
         }
 
         return $result;
+    }
+
+    /** Assigns a task without overwriting another user's claim; see TaskAssignment. */
+    public function assignTask(int $taskId, int $ownerId, bool $force = false): bool
+    {
+        return (new TaskAssignment($this->container))->assign($taskId, $ownerId, $force);
+    }
+
+    /** Refuses, before anything is written, a task that assignTask would refuse now. */
+    public function checkTaskAssignment(int $taskId, int $ownerId): void
+    {
+        (new TaskAssignment($this->container))->check($taskId, $ownerId);
+    }
+
+    /** The session and token-scope checks every call makes before it reaches Kanboard. */
+    public static function guardSession(Container $container, string $procedure): void
+    {
+        // Kanboard skips procedure authorization for the app token's anonymous session.
+        if (!$container['userSession']->isLogged()) {
+            throw new ToolError('not authenticated');
+        }
+        if (($container['mcpServerTokenScope'] ?? 'write') !== 'write' && !self::isReadProcedure($procedure)) {
+            throw new ToolError('read-only token');
+        }
     }
 
     public static function isReadProcedure(string $procedure): bool

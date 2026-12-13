@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace McpServerTests;
 
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
-use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolError;
 use Dom\HTMLDocument;
 use Kanboard\Core\Controller\Runner;
 use Kanboard\Core\Http\Request;
