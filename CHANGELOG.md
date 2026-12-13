@@ -15,6 +15,11 @@
 - The bundled MCP core moves from php-agents 2cd9ea8 to fec19db. That includes the tool-result size cap and reply-encoding fix from php-agents 0.24.2, which installs with AiConnector were already running.
 - Assigning a task that another user holds now needs `force: true` on `task_write` `assign`. `update_task` cannot take a held task.
 
+## 0.4.1 — 2026-12-11
+
+- Removed a PHP 8.5 warning in the request limits.
+- Clearer limit hints, and the token-created page uses a settings row.
+
 ## 0.4.0 — 2026-12-01
 
 ### Added

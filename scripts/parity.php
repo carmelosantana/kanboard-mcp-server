@@ -95,7 +95,6 @@ function plugin_call(string $url, string $profile, array $user, string $tool, ar
     ]);
     $body = curl_exec($ch);
     $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    curl_close($ch);
     $message = is_string($body) ? json_decode($body, true) : null;
     if (!is_array($message)) {
         return ['error' => ['message' => "HTTP $status: " . trim((string) $body)]];
