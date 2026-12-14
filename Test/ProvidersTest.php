@@ -22,7 +22,7 @@ final class ProvidersTest extends McpRequestTestCase
         $this->logger = new class extends Logger {
             public array $messages = [];
 
-            public function log($level, \Stringable|string $message, array $context = []): void
+            public function log($level, $message, array $context = [])
             {
                 $this->messages[] = $message;
             }

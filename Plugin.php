@@ -16,7 +16,7 @@ use Kanboard\Plugin\McpServer\Tools\Providers;
 
 class Plugin extends Base
 {
-    public const VERSION = '0.4.2';
+    public const VERSION = '0.4.3';
 
     public function initialize()
     {
