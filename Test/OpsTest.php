@@ -590,13 +590,23 @@ final class OpsTest extends TestCase
 
     public function testAuditInsertFailureLogsOnlyASafeMessageAndServesTheCall(): void
     {
-        $logger = new class extends Logger {
-            public array $events = [];
-            public function log($level, $message, array $context = [])
-            {
-                $this->events[] = [$level, $message, $context];
-            }
-        };
+        if ((new \ReflectionMethod(Logger::class, 'log'))->hasReturnType()) {
+            $logger = new class extends Logger {
+                public array $events = [];
+                public function log($level, \Stringable|string $message, array $context = []): void
+                {
+                    $this->events[] = [$level, $message, $context];
+                }
+            };
+        } else {
+            $logger = new class extends Logger {
+                public array $events = [];
+                public function log($level, $message, array $context = [])
+                {
+                    $this->events[] = [$level, $message, $context];
+                }
+            };
+        }
         $this->container['logger'] = $logger;
         $this->container['db']->getConnection()->exec('DROP TABLE mcpserver_audit');
         $response = $this->rpc($this->memberHeader, params: ['name' => 'get_me', 'arguments' => ['sentinel' => 'private-argument']]);

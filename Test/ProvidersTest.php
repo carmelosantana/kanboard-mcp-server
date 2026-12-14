@@ -19,14 +19,25 @@ final class ProvidersTest extends McpRequestTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->logger = new class extends Logger {
-            public array $messages = [];
+        if ((new \ReflectionMethod(Logger::class, 'log'))->hasReturnType()) {
+            $this->logger = new class extends Logger {
+                public array $messages = [];
 
-            public function log($level, $message, array $context = [])
-            {
-                $this->messages[] = $message;
-            }
-        };
+                public function log($level, \Stringable|string $message, array $context = []): void
+                {
+                    $this->messages[] = $message;
+                }
+            };
+        } else {
+            $this->logger = new class extends Logger {
+                public array $messages = [];
+
+                public function log($level, $message, array $context = [])
+                {
+                    $this->messages[] = $message;
+                }
+            };
+        }
         $this->container['logger'] = $this->logger;
         $this->container['pluginLoader'] = new class($this->container) extends Loader {
             public function loadPlugin($pluginName)
