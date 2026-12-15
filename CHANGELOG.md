@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3 — 2026-12-15
+
+- Support both older and current Kanboard logger signatures in the test suite.
+
 ## 0.4.2 — 2026-12-13
 
 ### Fixed
