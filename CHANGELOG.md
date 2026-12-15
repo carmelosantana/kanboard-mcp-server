@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.4.3 — 2026-12-14
+## 0.4.3 — 2026-12-15
 
-- Restore the test suite on Kanboard 1.2.58 by matching its logger method signature.
+- Support both older and current Kanboard logger signatures in the test suite.
 
 ## 0.4.2 — 2026-12-13
 
