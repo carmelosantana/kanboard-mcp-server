@@ -62,16 +62,8 @@ final class GoProfile
                 continue;
             }
             $action = $entry['action'];
-            $schema = $entry['inputSchema'];
-            $description = match ($name) {
-                'create_test_task' => 'Create a task with the same permissions as create_task.',
-                'create_agent' => 'Create an agent. Issue a separate token for its client.',
-                'claim_project' => 'Claim your agent session for this project room.',
-                'list_leases' => 'List active leases in projects you can view.',
-                'get_projects' => 'List projects visible to you.',
-                'assign_task' => 'Claim a task. Set force only for an intentional reassignment.',
-                default => $entry['description'],
-            };
+            $schema = $entry['inputSchema'] ?? $target->inputSchema;
+            $description = $entry['description'];
             $confirm = null;
             if ($entry['tool'] === 'delete') {
                 if (!in_array($action, $target->inputSchema['properties']['kind']['enum'], true)) {
@@ -87,19 +79,8 @@ final class GoProfile
                 $description .= " Repeat $confirm as confirm_id to confirm.";
             }
             if ($name === 'reserve_paths') {
-                $schema = $target->inputSchema;
                 unset($schema['properties']['action'], $schema['properties']['id']);
                 $schema['required'] = ['project_id', 'repo', 'paths'];
-                $description = 'Reserve repo-relative paths in a Kanboard project for up to 3600 seconds.';
-            }
-            if ($name === 'read_room') {
-                $schema['properties']['room']['description'] = 'Project room, e.g. project:94.';
-            }
-            if (in_array($name, ['get_categories', 'create_column', 'create_category', 'assign_user_to_project'], true)) {
-                $schema['properties']['project_id']['type'] = ['integer', 'string'];
-            }
-            if ($name === 'create_tag' || $name === 'update_tag') {
-                $schema['properties']['color_id']['type'] = 'string';
             }
             if ($name === 'assign_task') {
                 $schema['properties']['force'] = $target->inputSchema['properties']['force'];

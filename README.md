@@ -52,6 +52,17 @@ AgentChat 0.5+ adds seven Go names, four grouped tools and two core tools.
 Agents supplies roster functions, Broadside supplies artifacts and TimeReport supplies progress and XP.
 Some tools require those plugins to execute even if listed.
 
+### Tool discovery
+
+Register a single route. For a client with native tool search, let the client defer
+individual definitions. McpServer leaves every tool eligible for search. Clients
+that load the entire list can use `/mcp/core`. A smaller route limits what can be
+called, even with search. A client needing all individual board operations can use
+the Go route with native search. Admin operations still require a separate admin role.
+
+See [MCP discovery, ACP and programmatic calls](docs/tool-discovery.md) for host
+support. Kanboard never needs to execute model-written code.
+
 ### Move a Go client
 
 Keep its existing configuration for rollback. Add the HTTP connection under a temporary
@@ -65,9 +76,9 @@ removal require the admin route. `create_test_task` uses normal permissions.
 Use `get_me` on the Go routes in place of the compact routes' `whoami`.
 
 Use [T3 for agent dispatch](docs/t3-dispatch.md) and Kanboard for ownership and results.
-Only install AgentChat for project rooms and leases. It does not implement the standalone
-overseer's direct messages, team room, wake hooks or targeted sessions. Keep the old service
-for clients that still need those features. Leases require a project ID and repository.
+The standalone overseer and its wake hooks are retired. Remove its inbox, doorbell and
+stop hooks from your client configuration. T3 handles session coordination. AgentChat
+is optional for project rooms and leases. Leases require a project ID and repository.
 
 ### Troubleshooting
 
@@ -125,7 +136,8 @@ Run from the kanboard-plugins checkout with a clean php-agents checkout:
 ./testing/run-plugin-tests.sh McpServer
 ```
 
-The sync copies the committed `src/Mcp/Server/` tree and regenerates the
+The sync applies a local tool-list cache fix for the pinned fec19db core.
+It copies the committed `src/Mcp/Server/` tree and regenerates the
 autoload file and SHA-256 manifest. The manifest records the source commit.
 Commit the regenerated files together.
 

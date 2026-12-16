@@ -80,6 +80,8 @@ final readonly class Server
             ]),
             'ping' => $this->result($id, new \stdClass()),
             'tools/list' => $this->result($id, [
+                'ttlMs' => 0,
+                'cacheScope' => 'private',
                 'tools' => array_map(
                     static fn (Tool $tool): array => $tool->definition(),
                     $this->registry->forProfile($ctx->profile)->list(),

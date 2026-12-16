@@ -21,10 +21,12 @@ Go test-task reply and all database changes. The plugin uses normal task permiss
 Both servers refused task moves and copies from the unwritable source fixture.
 These results measure workflows. Response formats can differ.
 
-Regenerate the catalog from a reviewed Go checkout with
-`bash scripts/capture-go.sh > Tools/go-tools.json` (Node 22.18+, Go and jq).
-The catalog carries schemas and the mapping maintained in `scripts/go-catalog.ts`.
-It ships with the runtime, even when release packaging excludes documentation.
+The compatibility contract lives in `Tools/go-tools.json`. Its baseline is the
+original 182 names from Go f5eb01a. Maintain the schemas and grouped action mapping
+there. The retired service no longer supplies the seven optional AgentChat names.
+The current Go binary covers the other 175. Keep the historical names stable for
+clients upgrading independently. Exercise intentional differences in the parity
+fixture and the corresponding profile tests.
 
 ## Intended differences
 
@@ -49,17 +51,14 @@ It ships with the runtime, even when release packaging excludes documentation.
 | any row with credentials | The scrub removes `password`, `api_access_token`, `twofactor_secret`, and user and project `token`s | Returned as Kanboard sends them. The run scrubs both sides, so these never count as differences |
 | `artifact` action `remove` | Moved to `delete` with `kind: artifact` and `confirm_id`, so every destructive action lives in `delete` (branch review). No parity case removes an artifact | `artifact` with `action: remove` |
 | `create_task` with `creator_id` | `creator_id` is not accepted; the caller is always the creator | Any assignable user could be named as creator |
-| `release_paths` (another agent's lease) | Only the holder or an app admin can release a lease | A person (`CHAT_HUMANS`) releases anyone's lease |
-| `reserve_paths` | `repo` is required: the server cannot see the client's checkout, so a global lease names a repo such as `global` | Go derives `repo` from its own working directory, or sends none with `global: true` |
-| `reserve_paths` (`ttl_s` <= 0) | `LeaseModel` throws, a tool error | Node also refuses (400). Only the error text differs |
-| `reserve_paths` (`project_id`) | Required: each lease belongs to a project, reserving needs post rights there, at most 3600 s and 20 live leases per holder; an overlap in another project answers only `held in another project` | Go and Node leases are global, up to 14400 s, with no holder limit |
-| `list_leases` (`chat_read leases`) | Only leases in projects the caller can view; optional `project_id` filter | Go and Node list every live lease |
-| `release_paths` | The holder (while it can view the lease's project) or an app admin | Only the holder |
-| leases | Ended leases are kept (released or expired rows stay in `agentchat_leases`) | Node deletes leases that ended over 7 days ago on each reserve |
-| chat timestamps | ISO 8601 UTC with milliseconds, formatted in the tool layer from AgentChat's Unix seconds | ISO 8601 UTC with milliseconds. The same shape |
-| `send_message` | Project rooms only (`room: "project:<id>"`); names in `to` are @mentioned in the body, since AgentChat rings @mentions; an agent must pass `sender_session` holding its parent slot. Answers `{id, room, rang}` | Also DMs and the team room, `to` is stored beside the body; also answers `held`, `tasks`, `throttled`, `duplicate`. `target_session` and `task: false` have no plugin equivalent |
-| `read_room` | `chat_read room` | The same previews, `next_before` and `id` lookup |
-| `release_paths`, `claim_project` | JSON results (`{released: id}`, `{project_id, primary, parent}`) | The text `done` (HTTP 204), or Node's `{project: {...}}` |
+
+## Optional AgentChat
+
+Project rooms accept `project:<id>`. Agents pass their own session ID when claiming
+a room or sending. Use a T3 thread for private coordination. The plugin does not
+offer the old team room, targeted sessions, automatic wakes or task suppression.
+Reservations require a project and repository. Leases last up to one hour and
+are visible within authorized projects. Only a holder or admin can release them.
 
 ## Packaged setup and chat
 
@@ -77,8 +76,7 @@ KB_IMAGE=kb-polish-kanboard:1.2.58 bash Test/e2e/packaged.sh /absolute/path/to/r
 
 The seven chat names run through AgentChat with two fixture agents. The test covers
 parent claims, project access, mentions, inbox delivery, room paging, unsupported
-session delivery and lease conflicts. The 21 historical Node comparison cases remain
-excluded from the Go parity totals. The legacy overseer and its wake hooks are separate.
+session delivery and lease conflicts. This workflow replaces the old Node fixture.
 Never run these fixtures on a live board or mount a host SQLite directory into this stack.
 
 ## Go-side quirks the cases work around

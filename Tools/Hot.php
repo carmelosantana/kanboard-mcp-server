@@ -115,7 +115,6 @@ final class Hot
                     'destructiveHint' => false,
                 ],
                 profiles: ['core', 'full', 'admin'],
-                hot: true,
             ));
         }
     }

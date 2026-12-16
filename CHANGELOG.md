@@ -1,7 +1,9 @@
 # Changelog
 
-## 0.4.4-rc.2 — candidate
+## 0.4.4-rc.3 — candidate
 
+- Allow clients to defer every tool and report private tool lists with zero cache lifetime.
+- Retire the standalone overseer comparison and keep project chat optional.
 - Use a portable chmod invocation for the macOS token installer.
 - Ship the tool catalog with the plugin, including when the release omits documentation.
 - Add optional Go tool names at `/mcp/go` and `/mcp/go-admin`. Existing routes keep their compact tool sets.

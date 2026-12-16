@@ -34,12 +34,15 @@ assert.equal(discover.cacheScope, 'private');
 assert.equal(discover.ttlMs, 300000);
 assert.equal((await rpc('agent', '', 'ping', {}, {'MCP-Protocol-Version':'1900-01-01'}, 400)).code, -32022);
 assert.equal((await rpc('agent', '', 'initialize', {protocolVersion:'2025-06-18'})).protocolVersion, '2025-06-18');
-for (const [path, expected] of [['',45], ['/core',22], ['/admin',47], ['/go-admin',182], ['/go',null]]) {
+for (const [path, expected] of [['',45], ['/core',22], ['/admin',47], ['/go-admin',182], ['/go',155]]) {
     const admin = path.endsWith('admin');
-    const {tools} = await rpc(admin ? 'admin' : 'agent', path, 'tools/list');
-    if (expected) assert.equal(tools.length, expected, path);
+    const {tools, cacheScope, ttlMs} = await rpc(admin ? 'admin' : 'agent', path, 'tools/list');
+    assert.equal(cacheScope, 'private');
+    assert.equal(ttlMs, 0);
+    assert.equal(tools.length, expected, path);
+    assert.ok(tools.every(tool => !tool._meta?.['anthropic/alwaysLoad']));
     if (admin) await rpc('agent', path, 'tools/list', {}, {}, 403);
-    console.log('/mcp' + path, tools.length);
+    console.log('/mcp' + path, tools.length, 'tools,', Buffer.byteLength(JSON.stringify(tools)), 'catalog bytes');
 }
 for (const as of ['agent','agent2']) {
     await call(as, 'claim_project', {project_id:1, session:as});

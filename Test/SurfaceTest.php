@@ -91,6 +91,9 @@ final class SurfaceTest extends McpRequestTestCase
         $authorization = $path === '/mcp/admin' ? $this->adminHeader : $this->memberHeader;
         [$status, , $body] = $this->request($path, $authorization);
         self::assertSame(200, $status, $path);
-        return array_column(json_decode($body, true, flags: JSON_THROW_ON_ERROR)['result']['tools'], null, 'name');
+        $result = json_decode($body, true, flags: JSON_THROW_ON_ERROR)['result'];
+        self::assertSame('private', $result['cacheScope']);
+        self::assertSame(0, $result['ttlMs']);
+        return array_column($result['tools'], null, 'name');
     }
 }

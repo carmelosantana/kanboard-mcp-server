@@ -44,7 +44,7 @@ final class HotToolsTest extends TestCase
         KanboardFixture::release($this->container ?? null);
     }
 
-    public function testHotToolsKeepTheGoSchemasAndAreAlwaysLoadedInEachProfile(): void
+    public function testCoreToolsKeepTheirSchemasAndAllowClientDeferral(): void
     {
         $names = [
             'artifact', 'close_task', 'create_comment', 'create_subtask', 'create_task', 'create_task_link',
@@ -68,7 +68,7 @@ final class HotToolsTest extends TestCase
                     json_encode($tool['inputSchema'], JSON_THROW_ON_ERROR),
                     $name,
                 );
-                self::assertTrue($tool['_meta']['anthropic/alwaysLoad'], $name);
+                self::assertFalse($tool['_meta']['anthropic/alwaysLoad'] ?? false, $name);
             }
         }
     }

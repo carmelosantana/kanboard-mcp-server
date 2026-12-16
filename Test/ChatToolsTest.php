@@ -52,7 +52,7 @@ final class ChatToolsTest extends TestCase
             $tools = $this->tools($profile);
             foreach (['send_message', 'read_inbox'] as $hot) {
                 self::assertArrayHasKey($hot, $tools, $profile);
-                self::assertTrue($tools[$hot]['_meta']['anthropic/alwaysLoad'], "$profile $hot");
+                self::assertFalse($tools[$hot]['_meta']['anthropic/alwaysLoad'] ?? false, "$profile $hot");
             }
             self::assertSame($profile !== 'core', isset($tools['chat_read'], $tools['chat_write']), $profile);
         }
@@ -222,7 +222,7 @@ final class ChatToolsTest extends TestCase
         self::assertStringContainsString('4', json_encode($model['notice'] ?? array_column($model['messages'], 'body')));
 
         foreach ($tool['open'] as $i => $open) {
-            self::assertSame($model['open'][$i]['next_ring_at'], $open['next_ring_at'], 'epoch seconds, as the doorbell reads it');
+            self::assertSame($model['open'][$i]['next_ring_at'], $open['next_ring_at'], 'epoch seconds');
             self::assertSame(gmdate('Y-m-d\\TH:i:s.000\\Z', $model['open'][$i]['next_ring_at']), $open['next_ring_at_iso']);
             unset($tool['open'][$i]['next_ring_at_iso']);
         }
