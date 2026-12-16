@@ -52,7 +52,9 @@ of the work. No harness token count was measured.
   Refresh after a scope or plugin change.
 - **Cache policy.** The 2026 [list result][list] requires [`ttlMs` and
   `cacheScope`][cache]. The [bundled server][server] returns `cacheScope: "private"` and
-  `ttlMs: 0` for authorization-dependent lists in rc.3. Keep any client index separate per endpoint and identity/scope.
+  `ttlMs: 0` alongside `resultType: "complete"` for MCP 2026-07-28. Legacy and
+  unversioned clients receive `tools` alone. Keep any search index private to the
+  current connection, identity and scope. Refresh before reusing stale results.
 
 ## What clients actually do
 
@@ -78,6 +80,72 @@ with v1 fallback. Its [runtime][runtime] selects transport by capability. The
 [deferred modes][exposure] offer a core plus `tool_search`, with a `tool_call`
 proxy for agents that freeze the list. This does not establish automatic deferral
 for Kanboard across [T3 providers](t3-dispatch.md). Plan for eager loading.
+
+### T3 rollout plan
+
+On 2026-12-16, `t3 --version` reported v0.1.16. Its [exposure modes][installed]
+apply to T3's own tools. The installed adapter bundle builds separate user-server
+lists for Codex, Claude Code and ACP. In the active Codex session, filtering
+`ALL_TOOLS` by the Kanboard prefix yielded 175 names. Comparing them with
+[the catalog](../Tools/go-tools.json) by `old` name left seven AgentChat names
+and zero unexpected names. Nine names matched `subtask`. This proves the host
+can select definitions on demand in that session. It does not identify the
+connected server build or measure initial context use.
+
+1. **Start with one route.** For a Go migration use `/mcp/go`. For new clients
+   use `/mcp`. A host can search only the tools that route advertises. Leave
+   administrative access out of normal sessions.
+2. **Measure per harness.** In a fresh T3 session on a disposable board, record
+   provider, model, route, scope, initial tool tokens if exposed and total input
+   tokens. Ask for the subtasks of task 1, then a less common operation such as
+   listing swimlanes. Check the selected definition, arguments, result and retries.
+   Compare cold and repeated runs with identical permissions. Use packaged
+   [workflow checks](../Test/e2e/workflow.mjs) as the server control. These checks
+   simulate selection locally and cannot measure what a model actually saw.
+3. **Pick by outcome.** Prefer individual Go names when lookup works reliably and
+   improves total context cost without losing task success. Keep grouped actions
+   for eager providers and core for limited tasks. Reconnect after changing the
+   token or plugins. Verify a revoked token stops working with an already selected tool.
+
+### Where php-agents fits
+
+The server core pinned in [CHECKSUMS](../vendor-mcp-server/CHECKSUMS) handles
+discovery, listing and invocation. The independent php-agents change adds
+version-aware list metadata. The PHP client already follows `nextCursor`.
+When T3 dispatches to a harness, that harness owns provider tool search. No
+second search service is needed in Kanboard.
+
+For a standalone PHP worker, the next client work is to preserve tool `_meta`,
+respect TTL and scope, and expose names and descriptions to a local selector or
+provider search. Load the selected schema before calling, allow only registered
+names and keep an eager fallback. Test refresh, two users with different
+permissions and the cost of repeated listing before enabling it by default.
+
+### Simplification order
+
+1. **Consolidate definitions.** Keep one explicit mapping from Go names to
+   reviewed handlers and build grouped action schemas from the same argument
+   definitions. Start with simple reads in [Folded](../Tools/Folded.php).
+   Preserve parameter renames, required fields, admin checks and exceptions
+   such as file size checks. Compare both catalogs and run the two
+   [parity suites](parity.md) before changing defaults.
+2. **Review custom workflows with users.** `seed_plan` and `create_board` account
+   for 286 lines outside the Go catalog. Check audit usage before retiring
+   them. A host recipe must preserve repeatability, error recovery and write
+   approvals. Keep `whoami` for setup and leave `promote` intact while it owns
+   recovery from partial writes.
+3. **Finish the token migration.** Remove the legacy personal API token path
+   after moving clients and parity fixtures to named tokens. Keep Go as the
+   comparison baseline while the migration is active.
+4. **Set an explicit feature budget.** [Chat](../Tools/Chat.php) accounts for
+   361 lines and seven optional Go names. Removing it also removes project
+   rooms, inbox and leases. Moving it into AgentChat changes ownership without
+   reducing the combined code. Keep it optional pending a usage decision.
+
+Track first-party runtime lines separately from migration scripts, tests,
+documentation and bundled code. Even removing both custom workflows and chat
+would save at most 647 lines of their implementations. Reaching half of the
+original runtime needs a larger scope decision.
 
 ## Who runs code and approves changes
 
@@ -107,6 +175,24 @@ user permissions](../Mcp/ProcedureCaller.php) and [output scrubbing](../Mcp/Scru
 on each call. A matching [`confirm_id`](../Tools/Delete.php) checks the target.
 It cannot prove human consent.
 
+## Credentials for programmatic calls
+
+Configure a separate named McpServer token per client. Start read-only with a
+30-day expiry. The trusted client or [stdio shim](../shim/mcp-stdio.php) sends
+`Authorization: Bearer <username>:<MCP token>` over HTTPS. McpServer checks the
+identity and calls Kanboard procedures in process. It issues no temporary
+credential for generated code. No extra Kanboard JSON-RPC token is needed.
+
+For example, a trusted host selects `get_all_subtasks` and exposes a function
+limited to an approved task. The program asks that function for rows, counts
+them and returns the count. The host owns the network call and credential.
+Keep secrets, client files, unrelated tools and unrestricted network access
+outside the execution environment. A shell with the user's home directory
+mounted does not provide that isolation. If the host cannot isolate code, use
+ordinary MCP calls. Give a future independent worker its own revocable identity
+and consider short-lived, narrowly scoped grants when an issuer is available.
+
+[installed]: https://github.com/pingdotgg/t3code/blob/64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff/packages/provider-core/src/server/mcpSession.ts#L8-L26
 [tools]: https://modelcontextprotocol.io/specification/2026-07-28/server/tools
 [schema]: https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/schema/2026-07-28/schema.ts#L1792-L1900
 [list]: https://github.com/modelcontextprotocol/modelcontextprotocol/blob/2026-07-28/schema/2026-07-28/schema.ts#L1659-L1681

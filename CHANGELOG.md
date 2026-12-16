@@ -1,8 +1,9 @@
 # Changelog
 
-## 0.4.4-rc.3 — candidate
+## 0.4.4-rc.4 — candidate
 
-- Allow clients to defer every tool and report private tool lists with zero cache lifetime.
+- Retire traffic-based limit suggestions and their sampling writes. Keep saved limits, manual controls and audit metrics.
+- Allow clients to defer every tool. Report complete, private tool lists with zero cache lifetime for MCP 2026-07-28 and keep legacy lists unchanged.
 - Retire the standalone overseer comparison and keep project chat optional.
 - Use a portable chmod invocation for the macOS token installer.
 - Ship the tool catalog with the plugin, including when the release omits documentation.

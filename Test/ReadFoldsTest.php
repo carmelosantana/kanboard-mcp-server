@@ -222,6 +222,19 @@ final class ReadFoldsTest extends TestCase
         self::assertSame(0, $this->storageReads);
     }
 
+    public function testDownloadsCheckActualBytesWhenMetadataIsStale(): void
+    {
+        $fixture = $this->fixture(cap: 5);
+        foreach (array_keys($this->files) as $path) {
+            $this->files[$path] .= 'x';
+        }
+        foreach ($this->downloads($fixture) as [$action, $args]) {
+            $result = $this->call('file_read', $action, $args)['result'];
+            self::assertTrue($result['isError']);
+            self::assertSame(['size' => 6, 'limit' => 5], $result['structuredContent']['data']);
+        }
+    }
+
     public function testProjectFileReadsRequireMatchingProjectAndAdminListRequiresAdminLane(): void
     {
         $fixture = $this->fixture();

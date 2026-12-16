@@ -40,12 +40,6 @@ if grep -rlE 'CarmeloSantana\\+PHPAgents' "$staging_dir/src"; then
     exit 1
 fi
 
-# Local compatibility fix for the pinned upstream core. The tool list depends on the caller.
-# Drop when updating to a core with 2026-07-28 list caching (covered by SurfaceTest).
-if [[ "$source_commit" == fec19dbc7d76e4174fc0d1695fac13d3d05a560f ]]; then
-    sed -i "/'tools\/list' =>/a\\                'ttlMs' => 0,\n                'cacheScope' => 'private'," "$staging_dir/src/Server.php"
-fi
-
 cat > "$staging_dir/autoload.php" <<'PHP'
 <?php
 

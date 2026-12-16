@@ -60,8 +60,10 @@ that load the entire list can use `/mcp/core`. A smaller route limits what can b
 called, even with search. A client needing all individual board operations can use
 the Go route with native search. Admin operations still require a separate admin role.
 
-See [MCP discovery, ACP and programmatic calls](docs/tool-discovery.md) for host
-support. Kanboard never needs to execute model-written code.
+The harness controls search for external MCP servers in T3. For
+[programmatic calls](docs/tool-discovery.md#credentials-for-programmatic-calls),
+keep the named MCP token in the client and expose only approved operations to
+isolated code. A direct Kanboard API token is unnecessary.
 
 ### Move a Go client
 
@@ -136,8 +138,7 @@ Run from the kanboard-plugins checkout with a clean php-agents checkout:
 ./testing/run-plugin-tests.sh McpServer
 ```
 
-The sync applies a local tool-list cache fix for the pinned fec19db core.
-It copies the committed `src/Mcp/Server/` tree and regenerates the
+The sync copies the committed `src/Mcp/Server/` tree and regenerates the
 autoload file and SHA-256 manifest. The manifest records the source commit.
 Commit the regenerated files together.
 

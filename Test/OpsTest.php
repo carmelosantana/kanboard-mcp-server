@@ -687,11 +687,6 @@ final class OpsTest extends TestCase
         $this->container['userSession']->initialize($user);
         self::assertSame(403, $this->settingsRequest('show')->status);
         self::assertSame(403, $this->settingsRequest('save', ['mcpserver_limits_mode' => 'enforce'])->status);
-        self::assertSame(403, $this->settingsRequest('confirmApply')->status);
-        self::assertSame(403, $this->settingsRequest('applyRecommendations', [
-            'confirmed' => '1',
-            'csrf_token' => $this->container['token']->getCSRFToken(),
-        ])->status);
         self::assertSame('observe', $this->container['configModel']->get('mcpserver_limits_mode', 'observe'));
     }
 
@@ -745,21 +740,14 @@ final class OpsTest extends TestCase
         self::assertFalse($this->container['configModel']->exists(Limits::MAX_FILE));
     }
 
-    public function testApplyRecommendationsRefusesWithoutConfirmation(): void
+    public function testOnlyEnforcementWindowsAreWritten(): void
     {
-        $this->container['userSession']->initialize($this->container['userModel']->getById($this->adminId));
-        $this->settings([Limits::MAX_BODY => '1234']);
-        (new Metrics($this->container['db']))->recordBodySize(21);
-        $csrf = $this->container['token']->getCSRFToken();
-
-        self::assertSame(403, $this->settingsRequest('applyRecommendations')->status);
-        self::assertSame(403, $this->settingsRequest('applyRecommendations', ['csrf_token' => $csrf])->status);
-        self::assertSame(403, $this->settingsRequest('applyRecommendations', [
-            'csrf_token' => $csrf,
-            'confirmed' => '0',
-        ])->status);
-        self::assertSame(403, $this->settingsRequest('applyRecommendations', ['confirmed' => '1'])->status);
-        self::assertSame('1234', $this->container['configModel']->getOption(Limits::MAX_BODY));
+        $limits = $this->limits();
+        $limits->checkBody(21);
+        $limits->claimUser($this->memberId);
+        $windows = $this->container['db']->table('mcpserver_limit_windows')->findAll();
+        self::assertCount(1, $windows);
+        self::assertSame(1, (int) $windows[0]['hits']);
     }
 
     private function settingsRequest(string $action, array $values = []): Response

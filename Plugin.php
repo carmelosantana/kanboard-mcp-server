@@ -16,7 +16,7 @@ use Kanboard\Plugin\McpServer\Tools\Providers;
 
 class Plugin extends Base
 {
-    public const VERSION = '0.4.4-rc.3';
+    public const VERSION = '0.4.4-rc.4';
 
     public function initialize()
     {
@@ -35,7 +35,7 @@ class Plugin extends Base
         foreach ($routes as $path => $action) {
             $this->route->addRoute($path, 'McpController', $action, 'McpServer');
         }
-        $this->applicationAccessMap->add('SettingsController', ['show', 'save', 'confirmApply', 'applyRecommendations'], Role::APP_ADMIN);
+        $this->applicationAccessMap->add('SettingsController', ['show', 'save'], Role::APP_ADMIN);
         $this->applicationAccessMap->add('TokenController', ['index', 'create', 'revoke'], Role::APP_USER);
         $this->hook->on('template:config:sidebar', ['template' => 'McpServer:config/sidebar']);
         $this->hook->on('template:user:sidebar:actions', ['template' => 'McpServer:user/sidebar']);

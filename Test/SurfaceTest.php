@@ -86,12 +86,24 @@ final class SurfaceTest extends McpRequestTestCase
         self::assertSame(404, $status);
     }
 
+    public function testLegacyAndUnversionedListsKeepTheirOriginalShape(): void
+    {
+        foreach ([[], ['HTTP_MCP_PROTOCOL_VERSION' => '2025-11-25']] as $headers) {
+            [$status, , $body] = $this->request('/mcp', $this->memberHeader, server: $headers);
+            self::assertSame(200, $status);
+            self::assertSame(['tools'], array_keys(json_decode($body, true, flags: JSON_THROW_ON_ERROR)['result']));
+        }
+    }
+
     private function tools(string $path): array
     {
         $authorization = $path === '/mcp/admin' ? $this->adminHeader : $this->memberHeader;
-        [$status, , $body] = $this->request($path, $authorization);
+        [$status, , $body] = $this->request($path, $authorization, params: [
+            '_meta' => ['io.modelcontextprotocol/protocolVersion' => '2026-07-28'],
+        ]);
         self::assertSame(200, $status, $path);
         $result = json_decode($body, true, flags: JSON_THROW_ON_ERROR)['result'];
+        self::assertSame('complete', $result['resultType']);
         self::assertSame('private', $result['cacheScope']);
         self::assertSame(0, $result['ttlMs']);
         return array_column($result['tools'], null, 'name');

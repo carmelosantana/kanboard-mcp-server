@@ -41,7 +41,7 @@ if (isset($errors[Limits::MODE])) {
                             <?php if ($isMode) : ?>
                                 <?= t('Observe records events that would be refused. Enforce refuses requests that exceed a limit. Failed authentication limits always refuse, in either mode.') ?>
                             <?php else : ?>
-                                <?= isset($recommendations[$key]) ? t('Recommended value %s.', $recommendations[$key]) : t('No recommendation available.') ?>
+                                <?= t('Default value is %d.', Limits::DEFAULTS[$key]) ?>
                                 <?= t('Enter 1 to 2147483647.') ?>
                             <?php endif ?>
                         </p>
@@ -74,34 +74,36 @@ if (isset($errors[Limits::MODE])) {
         </div>
     </form>
 
-    <section id="mcpserver-metrics" data-slot="settings-section" data-own-actions>
-        <header><h3><?= t('Metrics') ?></h3></header>
-        <div data-part="body">
-            <?php foreach ([
-                'user' => t('Requests by user ID'),
-                'ip' => t('Requests by IP'),
-                'tool' => t('Requests by tool'),
-                'outcome' => t('Requests by outcome'),
-                'latency_ms' => t('Latency in milliseconds'),
-                'would_refuse' => t('Requests that would have been refused'),
-            ] as $key => $label) : ?>
-                <div>
-                    <h4><?= $this->text->e($label) ?></h4>
-                    <?php if ($metrics[$key] === []) : ?>
-                        <p><?= t('No events recorded.') ?></p>
-                    <?php else : ?>
-                        <dl data-slot="fact-list">
-                            <?php foreach ($metrics[$key] as $name => $value) : ?>
-                                <dt><?= $this->text->e((string) $name) ?></dt>
-                                <dd><?= $this->text->e($value === null ? '—' : (string) $value) ?></dd>
-                                <dd></dd>
-                            <?php endforeach ?>
-                        </dl>
-                    <?php endif ?>
-                </div>
-            <?php endforeach ?>
-        </div>
-    </section>
+    <?php if ($metrics['outcome'] !== []) : ?>
+        <section id="mcpserver-metrics" data-slot="settings-section" data-own-actions>
+            <header><h3><?= t('Metrics') ?></h3></header>
+            <div data-part="body">
+                <?php foreach ([
+                    'user' => t('Requests by user ID'),
+                    'ip' => t('Requests by IP'),
+                    'tool' => t('Requests by tool'),
+                    'outcome' => t('Requests by outcome'),
+                    'latency_ms' => t('Latency in milliseconds'),
+                    'would_refuse' => t('Requests that would have been refused'),
+                ] as $key => $label) : ?>
+                    <div>
+                        <h4><?= $this->text->e($label) ?></h4>
+                        <?php if ($metrics[$key] === []) : ?>
+                            <p><?= t('No events recorded.') ?></p>
+                        <?php else : ?>
+                            <dl data-slot="fact-list">
+                                <?php foreach ($metrics[$key] as $name => $value) : ?>
+                                    <dt><?= $this->text->e((string) $name) ?></dt>
+                                    <dd><?= $this->text->e($value === null ? '—' : (string) $value) ?></dd>
+                                    <dd></dd>
+                                <?php endforeach ?>
+                            </dl>
+                        <?php endif ?>
+                    </div>
+                <?php endforeach ?>
+            </div>
+        </section>
+    <?php endif ?>
 
     <section id="mcpserver-audit" data-slot="settings-section" data-own-actions>
         <header><h3><?= t('Recent audit events') ?></h3></header>
@@ -184,19 +186,4 @@ if (isset($errors[Limits::MODE])) {
             <?php endif ?>
         </div>
     </section>
-
-    <?php if ($recommendations !== []) : ?>
-        <section id="mcpserver-apply" data-slot="settings-section" data-tone="danger" data-own-actions>
-            <header><h3><?= t('Update limits') ?></h3></header>
-            <div data-part="body">
-                <div data-slot="setting" data-kind="action">
-                    <span data-part="label"><?= t('Recommended limits') ?></span>
-                    <p class="form-help" data-part="desc"><?= t('Replace sampled limits with values calculated from observed traffic.') ?></p>
-                    <div data-part="control">
-                        <?= $this->modal->confirm('warning', t('Apply recommendations'), 'SettingsController', 'confirmApply', ['plugin' => 'McpServer']) ?>
-                    </div>
-                </div>
-            </div>
-        </section>
-    <?php endif ?>
 </div>

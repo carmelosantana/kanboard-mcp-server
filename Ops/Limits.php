@@ -30,15 +30,6 @@ final class Limits
         self::MAX_FILE => 1_048_576,
     ];
 
-    private const SAMPLE_PREFIXES = [
-        self::USER => 'user:',
-        self::UNAUTH_IP => 'unauth-ip:',
-        self::FAILED_IP => 'failed-ip:',
-        self::FAILED_IP_USER => 'failed-ip-user:',
-        self::MAX_BODY => Metrics::BODY_SIZE_PREFIX,
-        self::MAX_FILE => Metrics::FILE_SIZE_PREFIX,
-    ];
-
     /** Token attempts being verified at once per bucket: generous for parallel agents, a bound on a burst. */
     public const IN_FLIGHT_IP_USER = 8;
     public const IN_FLIGHT_IP = 16;
@@ -76,56 +67,6 @@ final class Limits
         return $number === false ? null : $number;
     }
 
-    /** @param array<int, int> $frequencies Sample value to observation count. */
-    public static function recommend(array $frequencies): ?int
-    {
-        unset($frequencies[0]);
-        $count = array_sum($frequencies);
-        $rank = $count - intdiv($count, 100); // Nearest-rank p99.
-        ksort($frequencies, SORT_NUMERIC);
-        foreach ($frequencies as $value => $frequency) {
-            $rank -= $frequency;
-            if ($rank <= 0) {
-                return (int) min(ceil($value * 3 / 10) * 10, 2_147_483_640);
-            }
-        }
-        return null;
-    }
-
-    /** @return array<string, int> Recommendations for limits with observations. */
-    public function recommendations(): array
-    {
-        $pdo = $this->db->getConnection();
-        $rates = $pdo->prepare(
-            'SELECT hits, COUNT(*) FROM mcpserver_limit_windows WHERE expires_at > ? AND bucket LIKE ? GROUP BY hits',
-        );
-        $sizes = $pdo->prepare(
-            'SELECT bucket, hits FROM mcpserver_limit_windows WHERE expires_at > ? AND bucket LIKE ?',
-        );
-        $now = time();
-        $recommendations = [];
-        foreach (self::SAMPLE_PREFIXES as $setting => $prefix) {
-            $frequencies = [];
-            if ($setting === self::MAX_BODY || $setting === self::MAX_FILE) {
-                $sizes->execute([$now, $prefix . '%']);
-                // fetch() ends with false; destructuring it warns in PHP 8.5.
-                while (($row = $sizes->fetch(PDO::FETCH_NUM)) !== false) {
-                    [$bucket, $hits] = $row;
-                    [, $size] = explode(':', $bucket, 3);
-                    $frequencies[$size] = ($frequencies[$size] ?? 0) + (int) $hits;
-                }
-            } else {
-                $rates->execute([$now, $prefix . '%']);
-                $frequencies = $rates->fetchAll(PDO::FETCH_KEY_PAIR);
-            }
-            $recommended = self::recommend($frequencies);
-            if ($recommended !== null) {
-                $recommendations[$setting] = $recommended;
-            }
-        }
-        return $recommendations;
-    }
-
     public function claimUser(int $userId): void
     {
         $this->charge(self::USER, 60, (string) $userId);
@@ -160,7 +101,7 @@ final class Limits
         $retryAfter = 0;
         $handle = ['buckets' => $buckets, 'ids' => []];
         $this->atomic(function () use ($pdo, $buckets, $now, &$retryAfter, &$handle): void {
-            $touch = self::bucketTouch($pdo);
+            $touch = self::bucketUpdate($pdo, increment: false);
             $read = $pdo->prepare('SELECT hits, expires_at FROM mcpserver_limit_windows WHERE bucket = ?');
             $lapse = $pdo->prepare('DELETE FROM mcpserver_auth_reservations WHERE bucket = ? AND expires_at <= ?');
             $count = $pdo->prepare('SELECT COUNT(*) FROM mcpserver_auth_reservations WHERE bucket = ?');
@@ -224,16 +165,17 @@ final class Limits
         }
     }
 
-    /** Creates or locks a bucket row without counting, resetting a lapsed window. */
-    private static function bucketTouch(PDO $pdo): \PDOStatement
+    /** Reserve with zero hits or charge one hit, resetting a lapsed window. */
+    private static function bucketUpdate(PDO $pdo, bool $increment): \PDOStatement
     {
-        $sql = 'INSERT INTO mcpserver_limit_windows (bucket, expires_at, hits) VALUES (?, ?, 0) ';
+        $delta = (int) $increment;
+        $sql = "INSERT INTO mcpserver_limit_windows (bucket, expires_at, hits) VALUES (?, ?, $delta) ";
         $sql .= $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
             ? 'ON DUPLICATE KEY UPDATE
-                hits = CASE WHEN expires_at <= ? THEN 0 ELSE hits END,
+                hits = CASE WHEN expires_at <= ? THEN VALUES(hits) ELSE hits + VALUES(hits) END,
                 expires_at = CASE WHEN expires_at <= ? THEN VALUES(expires_at) ELSE expires_at END'
             : 'ON CONFLICT (bucket) DO UPDATE SET
-                hits = CASE WHEN mcpserver_limit_windows.expires_at <= ? THEN 0 ELSE mcpserver_limit_windows.hits END,
+                hits = CASE WHEN mcpserver_limit_windows.expires_at <= ? THEN excluded.hits ELSE mcpserver_limit_windows.hits + excluded.hits END,
                 expires_at = CASE WHEN mcpserver_limit_windows.expires_at <= ? THEN excluded.expires_at ELSE mcpserver_limit_windows.expires_at END';
         return $pdo->prepare($sql);
     }
@@ -288,11 +230,6 @@ final class Limits
         return mb_check_encoding($credential, 'UTF-8') && !str_contains($credential, "\0");
     }
 
-    private static function sample(string $setting, string $bucket, int $expires): string
-    {
-        return self::SAMPLE_PREFIXES[$setting] . substr(hash('sha256', $bucket . ':' . $expires), 0, 48);
-    }
-
     private static function reason(string $setting): string
     {
         return substr($setting, strlen('mcpserver_limit_'));
@@ -305,7 +242,6 @@ final class Limits
 
     public function checkBody(int $bytes): void
     {
-        (new Metrics($this->db))->recordBodySize($bytes);
         if ($bytes > $this->settings[self::MAX_BODY]) {
             $this->violations['max_body_bytes'] = true;
         }
@@ -354,20 +290,17 @@ final class Limits
         }
     }
 
-    /** Increments a bucket and its sample inside the caller's transaction. @return array{int, int} hits, expires_at */
+    /** Increments a bucket inside the caller's transaction. @return array{int, int} hits, expires_at */
     private function increment(PDO $pdo, string $setting, int $window, string $identity, int $now): array
     {
         $bucket = self::bucket($setting, $identity);
-        $increment = Metrics::limitBucketIncrement($pdo);
+        $increment = self::bucketUpdate($pdo, increment: true);
         $increment->execute([$bucket, $now + $window, $now, $now]);
         $query = $pdo->prepare('SELECT hits, expires_at FROM mcpserver_limit_windows WHERE bucket = ?');
         $query->execute([$bucket]);
         [$hits, $expires] = $query->fetch(PDO::FETCH_NUM);
         $query->closeCursor();
 
-        // Preserve each charged window as one sample. The prefix separates
-        // observations from enforcement buckets, and the identity stays hashed.
-        $increment->execute([self::sample($setting, $bucket, (int) $expires), (int) $expires + Metrics::LIMIT_SAMPLE_RETENTION, $now, $now]);
         return [(int) $hits, (int) $expires];
     }
 
