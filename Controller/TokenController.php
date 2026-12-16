@@ -11,7 +11,7 @@ use Kanboard\Plugin\McpServer\Auth\TokenStore;
 
 final class TokenController extends BaseController
 {
-    private const EXPIRY_DAYS = ['', '7', '30', '90', '365'];
+    private const EXPIRY_DAYS = ['7', '30', '90', '365', ''];
 
     public function index(): void
     {
@@ -36,7 +36,7 @@ final class TokenController extends BaseController
 
         $days = $form['expiry'];
         if (!in_array($days, self::EXPIRY_DAYS, true)) {
-            $this->renderIndex($form, e('Choose one of the listed expiry options.'));
+            $this->renderIndex($form, t('Choose one of the listed expiry options.'));
             return;
         }
 
@@ -64,6 +64,9 @@ final class TokenController extends BaseController
         $this->response->html($this->helper->layout->user('McpServer:tokens/created', [
             'user' => $this->userSession->getAll(),
             'token' => $issued['token'],
+            'name' => $form['name'],
+            'scope' => $scope,
+            'expiresAt' => $expiresAt,
         ]));
     }
 
@@ -108,7 +111,7 @@ final class TokenController extends BaseController
         $this->response->html($this->helper->layout->user('McpServer:tokens/index', [
             'user' => $this->userSession->getAll(),
             'tokens' => $tokens,
-            'form' => $form,
+            'form' => $form + ['scope' => 'read', 'expiry' => '30'],
             'nonce' => $nonce,
             'error' => $error,
             'expiryDays' => self::EXPIRY_DAYS,

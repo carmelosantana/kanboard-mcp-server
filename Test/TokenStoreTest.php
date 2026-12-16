@@ -107,6 +107,7 @@ final class TokenStoreTest extends TestCase
     }
 
     /** @dataProvider invalidIssueValues */
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidIssueValues')]
     public function testIssueValidatesNameScopeAndExpiry(string $name, string $scope, ?int $expiryOffset): void
     {
         $this->expectException(InvalidArgumentException::class);

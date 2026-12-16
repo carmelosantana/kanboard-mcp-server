@@ -12,6 +12,11 @@ if (isset($errors[Limits::MODE])) {
 ?>
 <div class="page-header"><h2><?= t('MCP Server') ?></h2></div>
 
+<p><?= t('Check that the server responds, then create a token. You can keep the default limits.') ?></p>
+<p>
+    <?= $this->url->link(t('Check server health'), 'McpController', 'health', ['plugin' => 'McpServer']) ?>
+    · <?= $this->url->link(t('Connect a client'), 'TokenController', 'index', ['plugin' => 'McpServer']) ?>
+</p>
 <div data-slot="settings-page" data-layout="split">
     <form method="post" action="<?= $this->url->href('SettingsController', 'save', ['plugin' => 'McpServer']) ?>" data-settings-form>
         <?= $this->form->csrf() ?>
@@ -114,6 +119,9 @@ if (isset($errors[Limits::MODE])) {
                     </tr>
                 </thead>
                 <tbody>
+                    <?php if (!$audit): ?>
+                        <tr><td colspan="7"><?= t('No requests yet. Call whoami from your client to verify the connection.') ?></td></tr>
+                    <?php endif ?>
                     <?php foreach ($audit as $event) : ?>
                         <tr>
                             <td><?= $this->text->e(gmdate('Y-m-d H:i:s', (int) $event['created_at'])) ?></td>

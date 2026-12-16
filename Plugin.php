@@ -16,7 +16,7 @@ use Kanboard\Plugin\McpServer\Tools\Providers;
 
 class Plugin extends Base
 {
-    public const VERSION = '0.4.3';
+    public const VERSION = '0.4.4-rc.1';
 
     public function initialize()
     {
@@ -26,6 +26,8 @@ class Plugin extends Base
             '/mcp' => 'full',
             '/mcp/core' => 'core',
             '/mcp/admin' => 'admin',
+            '/mcp/go' => 'go',
+            '/mcp/go-admin' => 'goAdmin',
             '/mcp/health' => 'health',
             '/mcp/:unmatched' => 'unknownPath',
         ];
@@ -114,7 +116,7 @@ class Plugin extends Base
 
     public function getPluginHomepage()
     {
-        return 'https://github.com/carmelosantana/kanboard-plugins';
+        return 'https://github.com/carmelosantana/kanboard-mcp-server';
     }
 
     public function getCompatibleVersion()

@@ -111,6 +111,9 @@ final class Chat
             $description,
             $schema,
             static function (array $args, CallContext $context) use ($handler, $properties): mixed {
+                if (isset($args['target_session']) || ($args['task'] ?? true) === false) {
+                    throw new ToolError('AgentChat supports project rooms only. Use T3 for session delivery.', -32602);
+                }
                 return Scrub::secrets($handler(array_intersect_key($args, $properties), $context));
             },
             annotations: ['readOnlyHint' => false, 'destructiveHint' => false],

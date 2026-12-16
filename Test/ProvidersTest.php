@@ -146,6 +146,7 @@ final class ProvidersTest extends McpRequestTestCase
     }
 
     /** @dataProvider destructiveActionNames */
+    #[\PHPUnit\Framework\Attributes\DataProvider('destructiveActionNames')]
     public function testDestructiveActionNameRefusesTheWholeProvider(string $name): void
     {
         $manifest = $this->manifest();
@@ -186,6 +187,7 @@ final class ProvidersTest extends McpRequestTestCase
     }
 
     /** @dataProvider reservedChatNames */
+    #[\PHPUnit\Framework\Attributes\DataProvider('reservedChatNames')]
     public function testReservedChatNameRefusesTheWholeProvider(string $name): void
     {
         $manifest = $this->manifest();
@@ -209,6 +211,7 @@ final class ProvidersTest extends McpRequestTestCase
     }
 
     /** @dataProvider undeclaredErrors */
+    #[\PHPUnit\Framework\Attributes\DataProvider('undeclaredErrors')]
     public function testUndeclaredErrorsReturnOnlyGenericText(string $tool, array $arguments): void
     {
         $this->install();

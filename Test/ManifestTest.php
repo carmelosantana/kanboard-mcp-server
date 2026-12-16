@@ -17,8 +17,8 @@ final class ManifestTest extends TestCase
 
     public function testVersionMatchesTheRelease(): void
     {
-        self::assertSame('0.4.3', $this->manifest()['version']);
-        self::assertSame('0.4.3', \Kanboard\Plugin\McpServer\Plugin::VERSION);
+        self::assertSame('0.4.4-rc.1', $this->manifest()['version']);
+        self::assertSame('0.4.4-rc.1', \Kanboard\Plugin\McpServer\Plugin::VERSION);
     }
 
     public function testTestWorkflowCallsTheSharedPluginCi(): void

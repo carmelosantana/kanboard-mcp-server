@@ -46,7 +46,7 @@ final class AdminToolsTest extends TestCase
 
     public function testAdminToolsAreListedOnlyOnTheAdminProfile(): void
     {
-        $mapping = json_decode(file_get_contents(__DIR__ . '/fixtures/old-to-new.json'), true, flags: JSON_THROW_ON_ERROR);
+        $mapping = json_decode(file_get_contents(__DIR__ . '/../Tools/go-tools.json'), true, flags: JSON_THROW_ON_ERROR);
         $adminTools = $this->tools('admin');
         foreach (['user_read', 'user_write'] as $name) {
             self::assertArrayHasKey($name, $adminTools);

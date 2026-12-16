@@ -55,6 +55,9 @@ final class TokenControllerTest extends TestCase
 
         $this->assertSame(200, $response->statusCode);
         $this->assertSame('no-store', $response->headers['Cache-Control'] ?? null);
+        $page = HTMLDocument::createFromString($response->body, LIBXML_NOERROR);
+        $this->assertSame('read', $page->querySelector('select[name="scope"] option[selected]')?->getAttribute('value'));
+        $this->assertSame('30', $page->querySelector('select[name="expiry"] option[selected]')?->getAttribute('value'));
         $this->assertStringContainsString('&lt;Work client&gt;', $response->body);
         $this->assertStringContainsString('kbmcp_' . $own['id'] . '_…', $response->body);
         $this->assertStringNotContainsString('Other client', $response->body);
@@ -76,6 +79,9 @@ final class TokenControllerTest extends TestCase
         $this->assertSame('no-store', $response->headers['Cache-Control'] ?? null);
         $token = $this->shownToken($response->body);
         $this->assertSame(1, substr_count($response->body, $token));
+        $this->assertStringContainsString('member:&lt;token&gt;', $response->body);
+        $this->assertStringContainsString('whoami', $response->body);
+        $this->assertStringContainsString('value="/mcp"', $response->body);
         [$row] = $this->store->forUser($this->member);
         $this->assertSame(['id' => (int) $row['id'], 'scope' => 'read'], $this->store->verify($this->member, $token));
         $this->assertSame('Desktop client', $row['name']);

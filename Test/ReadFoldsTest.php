@@ -32,7 +32,7 @@ final class ReadFoldsTest extends TestCase
     {
         $this->container = KanboardFixture::container();
         $this->container->register(new ExternalLinkProvider());
-        $storage = $this->createMock(ObjectStorageInterface::class);
+        $storage = $this->createStub(ObjectStorageInterface::class);
         $storage->method('put')->willReturnCallback(function ($path, $data): void {
             $this->files[$path] = $data;
         });
@@ -159,18 +159,12 @@ final class ReadFoldsTest extends TestCase
             }
         }
 
-        $inventory = json_decode(file_get_contents(__DIR__ . '/../docs/tools.json'), true, flags: JSON_THROW_ON_ERROR);
+        $inventory = json_decode(file_get_contents(__DIR__ . '/../Tools/go-tools.json'), true, flags: JSON_THROW_ON_ERROR);
         $expected = [];
         foreach ($inventory as $row) {
-            if ($row['rw'] !== 'read' || $row['final'] !== 'fold') {
-                continue;
+            if (str_ends_with($row['tool'], '_read') && !in_array($row['tool'], ['user_read', 'chat_read'], true)) {
+                $expected[] = $row['old'];
             }
-            $domain = $row['domain'];
-            // The admin user/group, chat and whoami folds are covered by their own tasks.
-            if (in_array($domain, ['chat', 'system'], true) || ($domain === 'user' && $row['admin'])) {
-                continue;
-            }
-            $expected[] = $row['name'];
         }
         self::assertEqualsCanonicalizing($expected, $mapped);
 

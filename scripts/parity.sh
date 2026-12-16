@@ -4,8 +4,8 @@
 #   bash McpServer/scripts/parity.sh [tool ...]     # no args: every case in parity-cases.json
 #
 # Starts Kanboard v1.2.49 on 127.0.0.1:8195 with McpServer, Agents, Broadside and TimeReport (the XP and
-# progress procedures) mounted read-only, seeds a fixture with personal tokens (kept in the git-ignored,
-# mode-600 Test/.tokens, never printed), builds the Go server into a temp dir, and runs parity.php. Both
+# progress procedures) mounted read-only, seeds a fixture with personal tokens (kept in a private,
+# mode-600 temporary file, never printed), builds the Go server into a temp dir, and runs parity.php. Both
 # sides act as the same user: the Go server in user_token mode with that user's personal token, the plugin
 # over HTTP with the same token. The stack is torn down on exit.
 #
@@ -20,17 +20,16 @@ plugin=$(cd "$here/.." && pwd)
 GO_SRC=${GO_SRC:-$HOME/MCP/kanboard-mcp}
 GO_BIN=${GO_BIN:-$HOME/.local/go/bin/go}
 [ -x "$GO_BIN" ] || GO_BIN=$(command -v go)
-PLUGINS=${PLUGINS:-$(git -C "$plugin" worktree list --porcelain | awk '/^worktree /{print $2; exit}')}
-PORT=8195
-NAME=kb-parity-mcpserver
-TOKENS="$plugin/Test/.tokens"
+PLUGINS=${PLUGINS:-$(dirname "$plugin")}
+PORT=${PARITY_PORT:-8195}
+NAME=kb-parity-mcpserver-$PORT-$$
 
 for dir in Agents Broadside TimeReport; do
     [ -f "$PLUGINS/$dir/Plugin.php" ] || { echo "missing $PLUGINS/$dir" >&2; exit 2; }
 done
-git -C "$plugin" check-ignore -q "$TOKENS" || { echo "$TOKENS is not git-ignored" >&2; exit 2; }
 
 tmp=$(mktemp -d)
+TOKENS="$tmp/users.json"
 compose="$tmp/docker-compose.yml"
 down() {
     if [ "${PARITY_KEEP:-0}" = 1 ]; then
@@ -46,7 +45,7 @@ cat >"$compose" <<YAML
 name: $NAME
 services:
   kanboard:
-    image: kanboard/kanboard:v1.2.49
+    image: ${KB_IMAGE:-kanboard/kanboard:v1.2.49}
     container_name: $NAME
     network_mode: bridge
     ports: ["127.0.0.1:$PORT:80"]
@@ -84,8 +83,7 @@ docker exec "$NAME" sh -c 'rm -rf /tmp/seed && cp -a /var/www/app/data /tmp/seed
 
 php "$here/parity.php" \
     --cases "$here/parity-cases.json" \
-    --map "$plugin/Test/fixtures/old-to-new.json" \
-    --go-tools "$plugin/docs/go-tools.json" \
+    --map "$plugin/Tools/go-tools.json" \
     --tokens "$TOKENS" \
     --go "$tmp/kanboard-mcp" \
     --url "http://127.0.0.1:$PORT" \

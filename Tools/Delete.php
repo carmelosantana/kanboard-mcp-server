@@ -43,6 +43,11 @@ final class Delete
         'group_member' => ['removeGroupMember', 'user_id', 'group_id'],
     ];
 
+    public static function idParameter(string $kind): string
+    {
+        return (self::KINDS + self::ADMIN_KINDS)[$kind][1];
+    }
+
     /** The host builds a separate registry for each route profile to advertise its own enum. */
     public static function register(ToolRegistry $registry, ProcedureCaller $caller, Container $container, string $profile): void
     {

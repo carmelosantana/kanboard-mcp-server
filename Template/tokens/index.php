@@ -10,13 +10,15 @@ foreach ($expiryDays as $days) {
     $expiries[$days] = $days === '' ? t('Never') : t('%d days', $days);
 }
 ?>
+<link rel="stylesheet" href="<?= $this->text->e($this->url->dir()) ?>plugins/McpServer/Assets/setup.css">
+<div class="mcp-setup">
 <div class="page-header">
     <h2><?= t('MCP tokens') ?></h2>
 </div>
 
-<p class="alert"><?= t('Kanboard API tokens stop working with McpServer 0.5.0. Create an MCP token to keep your clients connected.') ?></p>
+<p><?= t('Create a separate token for each client. You can disconnect one client later without affecting the others.') ?></p>
 
-<h3><?= t('Create an MCP token') ?></h3>
+<h3><?= t('1. Choose access') ?></h3>
 <?php if ($error !== null): ?>
     <p class="alert alert-error" role="alert"><?= $this->text->e($error) ?></p>
 <?php endif ?>
@@ -25,10 +27,12 @@ foreach ($expiryDays as $days) {
     <input type="hidden" name="nonce" value="<?= $this->text->e($nonce) ?>">
 
     <?= $this->form->label(t('Name'), 'name') ?>
-    <?= $this->form->text('name', $form, [], ['required', 'maxlength="' . TokenStore::NAME_MAX . '"']) ?>
+    <?= $this->form->text('name', $form, [], ['required', 'placeholder="T3 Code (laptop)"', 'maxlength="' . TokenStore::NAME_MAX . '"']) ?>
 
     <?= $this->form->label(t('Scope'), 'scope') ?>
     <?= $this->form->select('scope', $scopes, $form) ?>
+
+    <p class="mcp-note"><?= t('Read-only lets you browse your boards. Choose read-write to edit tasks, use the inbox or call tools from other plugins. Your Kanboard permissions still apply.') ?></p>
 
     <?= $this->form->label(t('Expiry'), 'expiry') ?>
     <?= $this->form->select('expiry', $expiries, $form) ?>
@@ -38,11 +42,13 @@ foreach ($expiryDays as $days) {
     </div>
 </form>
 
+</div>
 <h3><?= t('Your tokens') ?></h3>
+<p class="mcp-note"><?= t('Kanboard API tokens stop working with McpServer 0.5.0. Move existing clients to MCP tokens before upgrading.') ?></p>
 <?php if ($tokens === []): ?>
-    <p><?= t('You have no MCP tokens.') ?></p>
+    <p><?= t('No tokens yet. After connecting, check Last used here to confirm your client signed in.') ?></p>
 <?php else: ?>
-    <div class="table-wrap">
+    <div class="table-wrap mcp-tokens">
         <table>
             <thead>
                 <tr>
@@ -62,13 +68,16 @@ foreach ($expiryDays as $days) {
                         <td><code><?= $this->text->e(TokenStore::PREFIX . $token['id'] . '_…') ?></code></td>
                         <td><?= $this->text->e($scopes[$token['scope'] === 'write' ? 'write' : 'read']) ?></td>
                         <td><?= $this->text->e($this->dt->datetime((int) $token['created_at'])) ?></td>
-                        <td><?= $token['expires_at'] === null ? t('Never') : $this->text->e($this->dt->datetime((int) $token['expires_at'])) ?></td>
+                        <td><?= $token['expires_at'] === null ? t('Never') : $this->text->e($this->dt->datetime((int) $token['expires_at'])) ?>
+                            <?php if ($token['expires_at'] !== null && (int) $token['expires_at'] <= time()): ?>
+                                <strong><?= t('Expired') ?></strong>
+                            <?php endif ?></td>
                         <td><?= $token['last_used_at'] === null ? t('Never') : $this->text->e($this->dt->datetime((int) $token['last_used_at'])) ?></td>
                         <td>
                             <form method="post" action="<?= $this->url->href('TokenController', 'revoke', ['plugin' => 'McpServer']) ?>">
                                 <?= $this->form->csrf() ?>
                                 <input type="hidden" name="token_id" value="<?= $this->text->e($token['id']) ?>">
-                                <button type="submit" class="btn"><?= t('Revoke') ?></button>
+                                <button type="submit" class="btn btn-red"><?= t('Revoke') ?></button>
                             </form>
                         </td>
                     </tr>

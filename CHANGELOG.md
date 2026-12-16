@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.4-rc.1 — candidate
+
+- Ship the tool catalog with the plugin, including when the release omits documentation.
+- Add optional Go tool names at `/mcp/go` and `/mcp/go-admin`. Existing routes keep their compact tool sets.
+- Guide users from health check to token creation, HTTP or stdio configuration, and identity verification.
+- Apply the Agents plugin's access sync and project ownership rules to in-process requests.
+- Refuse unsupported private delivery and task suppression in project chat.
+
 ## 0.4.3 — 2026-12-15
 
 - Support both older and current Kanboard logger signatures in the test suite.

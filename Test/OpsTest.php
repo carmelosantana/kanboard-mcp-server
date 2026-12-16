@@ -619,6 +619,7 @@ final class OpsTest extends TestCase
     }
 
     /** @dataProvider outOfRangeIds */
+    #[\PHPUnit\Framework\Attributes\DataProvider('outOfRangeIds')]
     public function testGuardIdsDeniesOutOfRangeIds(array $params): void
     {
         ProcedureCaller::guardIds(['task_id' => 999999, 'column_ids' => [['2147483647', 2]], 'title' => '2147483648']);

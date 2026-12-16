@@ -7,6 +7,7 @@ namespace Kanboard\Plugin\McpServer\Mcp;
 use McpServerVendor\PHPAgents\Mcp\Server\Authenticator;
 use Kanboard\Auth\ApiAccessTokenAuth;
 use Kanboard\Model\UserModel;
+use Kanboard\Plugin\Agents\Model\AgentAccess;
 use Kanboard\Plugin\McpServer\Auth\TokenStore;
 use Kanboard\Plugin\McpServer\Ops\ClientIp;
 use Kanboard\Plugin\McpServer\Ops\Limits;
@@ -65,6 +66,10 @@ final class KanboardAuthenticator implements Authenticator
 
         $session = $this->container['userSession'];
         $session->initialize($identity);
+        if (isset($this->container['pluginLoader']) && array_key_exists('Agents', $this->container['pluginLoader']->getPlugins())
+            && class_exists(AgentAccess::class)) {
+            (new AgentAccess($this->container))->syncAfterSignIn();
+        }
         $identity = $session->getAll();
         unset($identity['api_access_token']);
         $identity['mcp_token_scope'] = $scope;

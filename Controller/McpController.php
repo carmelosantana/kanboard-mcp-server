@@ -17,6 +17,8 @@ use Kanboard\Plugin\McpServer\Ops\BodyLimit;
 use Kanboard\Plugin\McpServer\Ops\ClientIp;
 use Kanboard\Plugin\McpServer\Ops\Limits;
 use Kanboard\Plugin\McpServer\Plugin;
+use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
+use Kanboard\Plugin\McpServer\Tools\GoProfile;
 
 final class McpController extends BaseController
 {
@@ -35,6 +37,16 @@ final class McpController extends BaseController
         $this->handleProfile('admin');
     }
 
+    public function go(): void
+    {
+        $this->handleProfile('full', go: true);
+    }
+
+    public function goAdmin(): void
+    {
+        $this->handleProfile('admin', go: true);
+    }
+
     public function health(): void
     {
         $this->handleProfile('full', health: true);
@@ -46,17 +58,17 @@ final class McpController extends BaseController
         $this->respond(404, ['Content-Type' => 'text/plain; charset=utf-8'], 'Not found.');
     }
 
-    private function handleProfile(string $profile, bool $health = false): void
+    private function handleProfile(string $profile, bool $health = false, bool $go = false): void
     {
         try {
-            [$status, $headers, $body] = $this->dispatchProfile($profile, $health);
+            [$status, $headers, $body] = $this->dispatchProfile($profile, $health, $go);
         } finally {
             $this->removeSessionCookie();
         }
         $this->respond($status, $headers, $body);
     }
 
-    private function dispatchProfile(string $profile, bool $health): array
+    private function dispatchProfile(string $profile, bool $health, bool $go): array
     {
         $registry = new ToolRegistry();
         $limits = new Limits($this->db, $this->configModel);
@@ -80,7 +92,7 @@ final class McpController extends BaseController
         $isAdmin = false;
         $legacy = false;
         $event = [];
-        $authorize = function (array $user) use ($registry, $profile, $limits, $body, $health, &$denied, &$userId, &$isAdmin, &$legacy): bool {
+        $authorize = function (array $user) use ($registry, $profile, $limits, $body, $health, $go, &$denied, &$userId, &$isAdmin, &$legacy): bool {
             $userId = (int) $user['id'];
             $isAdmin = $user['role'] === Role::APP_ADMIN;
             $legacy = (bool) ($user['mcp_token_legacy'] ?? false);
@@ -97,16 +109,16 @@ final class McpController extends BaseController
             if (!$health) {
                 $limits->checkBody(strlen($body));
                 $register = $this->container['mcpServerRegisterTools'];
-                if ($scope !== 'write') {
-                    $unfiltered = new ToolRegistry();
-                    $register($unfiltered, $profile);
-                    foreach ($unfiltered->list() as $tool) {
-                        if (($tool->annotations['readOnlyHint'] ?? false) === true) {
-                            $registry->add($tool);
-                        }
+                $source = new ToolRegistry();
+                $register($source, $profile);
+                $tools = $source->forProfile($profile);
+                if ($go) {
+                    $tools = GoProfile::adapt($tools, $profile, new ProcedureCaller($this->container));
+                }
+                foreach ($tools->list() as $tool) {
+                    if ($scope === 'write' || ($tool->annotations['readOnlyHint'] ?? false) === true) {
+                        $registry->add($tool);
                     }
-                } else {
-                    $register($registry, $profile);
                 }
             }
             return true;

@@ -1,18 +1,9 @@
-// Generates Test/fixtures/old-to-new.json from docs/tools.json (the tool vote).
-// Zero dependencies; run with node 22+:  node scripts/gen-old-to-new.ts > Test/fixtures/old-to-new.json
-//
-// Each non-deprecated Go tool maps to {tool, action}: "keep" tools keep their own name (action null);
-// "fold" tools map to the grouped tool and action per the plan's registry checklist (tool names and
-// action names there are frozen). The vote's own wording wins only where the plan is silent
-// (chat_*). Test-only: this map is never registered as aliases.
+// Run via capture-go.sh. This is the only mapping from Go names to grouped actions.
+// Keep procedure selection in PHP. No client-provided procedure names are dispatched.
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-type Vote = { name: string; final: 'keep' | 'fold' | 'deprecate' };
-
-// old tool -> "tool action"
 const FOLD: Record<string, string> = {
+  create_test_task: 'create_task',
   // task
   get_tasks: 'task_read list', get_all_tasks: 'task_read list', get_task_by_reference: 'task_read by_reference',
   get_overdue_tasks: 'task_read overdue', assign_task: 'task_write assign', set_task_due_date: 'task_write set_due',
@@ -93,27 +84,13 @@ const FOLD: Record<string, string> = {
   get_version: 'whoami',
 };
 
-const here = dirname(fileURLToPath(import.meta.url));
-const votes: Vote[] = JSON.parse(readFileSync(join(here, '..', 'docs', 'tools.json'), 'utf8'));
-const out: { tool: string; action: string | null; old: string }[] = [];
-const problems: string[] = [];
-const seen = new Set<string>();
-const names = new Set(votes.map((v) => v.name));
-
-for (const v of votes) {
-  if (v.final === 'deprecate') {
-    if (v.name in FOLD) problems.push(`deprecated tool has a mapping: ${v.name}`);
-    continue;
-  }
-  let tool: string, action: string | null;
-  if (v.final === 'keep') [tool, action] = [v.name, null];
-  else if (FOLD[v.name]) { const [t, a] = FOLD[v.name].split(' '); [tool, action] = [t, a ?? null]; }
-  else { problems.push(`no replacement for ${v.name}`); continue; }
-  const key = `${tool}/${action}`;
-  if (action !== null && seen.has(key)) problems.push(`two old tools map to ${key} (ok only for deliberate merges): ${v.name}`);
-  seen.add(key);
-  out.push({ old: v.name, tool, action });
+const admin = new Set(readFileSync(process.argv[2], 'utf8').split(/\s+/));
+const tools = JSON.parse(readFileSync(0, 'utf8'));
+const catalog = tools.map(({name, description, inputSchema}) => {
+  const [tool, action = null] = (FOLD[name] ?? name).split(' ');
+  return JSON.stringify({old: name, tool, action, admin: admin.has(name), description, inputSchema});
+});
+for (const name of Object.keys(FOLD)) {
+  if (!tools.some(t => t.name === name)) throw new Error('Missing Go tool: ' + name);
 }
-for (const k of Object.keys(FOLD)) if (!names.has(k)) problems.push(`mapping for unknown tool ${k}`);
-if (problems.length) console.error(problems.join('\n'));
-process.stdout.write(JSON.stringify(out, null, 2) + '\n');
+console.log('[\n' + catalog.join(',\n') + '\n]');

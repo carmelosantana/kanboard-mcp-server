@@ -31,7 +31,7 @@ final class WriteFoldsTest extends TestCase
     {
         $this->container = KanboardFixture::container();
         $this->container->register(new ExternalLinkProvider());
-        $this->container['objectStorage'] = $this->createMock(ObjectStorageInterface::class);
+        $this->container['objectStorage'] = $this->createStub(ObjectStorageInterface::class);
         $this->writer = $this->user('write-manager', Role::APP_ADMIN);
         $this->viewer = $this->user('write-viewer', Role::APP_USER);
 
@@ -48,7 +48,7 @@ final class WriteFoldsTest extends TestCase
     public function testEveryWriteActionAnswersAndEveryFoldedGoWriteIsCovered(): void
     {
         $cases = $this->cases();
-        $mapping = json_decode(file_get_contents(__DIR__ . '/fixtures/old-to-new.json'), true, flags: JSON_THROW_ON_ERROR);
+        $mapping = json_decode(file_get_contents(__DIR__ . '/../Tools/go-tools.json'), true, flags: JSON_THROW_ON_ERROR);
         $expected = [];
         foreach ($mapping as $row) {
             $tool = $row['tool'] ?? '';
@@ -104,6 +104,7 @@ final class WriteFoldsTest extends TestCase
     }
 
     /** @dataProvider taskRelocations */
+    #[\PHPUnit\Framework\Attributes\DataProvider('taskRelocations')]
     public function testRelocationRequiresWriteAccessInSource(string $action): void
     {
         $args = $this->cases()['task_write'][$action][0][1];
@@ -135,6 +136,7 @@ final class WriteFoldsTest extends TestCase
     }
 
     /** @dataProvider guardedWrites */
+    #[\PHPUnit\Framework\Attributes\DataProvider('guardedWrites')]
     public function testViewerCannotWriteGuardedRecords(string $tool, string $action): void
     {
         $cases = $this->cases();

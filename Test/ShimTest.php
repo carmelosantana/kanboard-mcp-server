@@ -196,6 +196,20 @@ final class ShimTest extends TestCase
         self::assertSame(self::MCP_TOKEN . "\n", file_get_contents($this->tokenFile));
     }
 
+    public function testInstallerConfiguresTheEndpointAndRejectsRemotePlaintextBeforeReplacingFiles(): void
+    {
+        $install = [__DIR__ . '/../scripts/install-token.sh', self::USERNAME];
+        $url = 'https://board.example.test/sub/mcp';
+        [$status, $output] = $this->runProcess([...$install, $url], $this->token);
+        self::assertSame(0, $status);
+        self::assertStringNotContainsString($this->token, $output);
+        $path = substr($this->tokenFile, 0, -6) . '.json';
+        self::assertSame(['url' => $url, 'username' => self::USERNAME], json_decode(file_get_contents($path), true));
+        self::assertSame(0600, fileperms($path) & 0777);
+        self::assertSame(2, $this->runProcess([...$install, 'http://board.example.test/mcp'], 'different')[0]);
+        self::assertSame($this->token, trim(file_get_contents($this->tokenFile)));
+    }
+
     private function startEndpoint(): void
     {
         file_put_contents($this->home . '/endpoint.php', '<?php $expected = ' .

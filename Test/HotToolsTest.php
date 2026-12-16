@@ -53,8 +53,8 @@ final class HotToolsTest extends TestCase
             'update_task',
         ];
         // Preserve JSON objects, including get_me's empty properties object.
-        $goTools = json_decode(file_get_contents(__DIR__ . '/../docs/go-tools.json'), flags: JSON_THROW_ON_ERROR);
-        $goSchemas = array_column($goTools, 'inputSchema', 'name');
+        $goTools = json_decode(file_get_contents(__DIR__ . '/../Tools/go-tools.json'), flags: JSON_THROW_ON_ERROR);
+        $goSchemas = array_column($goTools, 'inputSchema', 'old');
         unset($goSchemas['create_task']->properties->creator_id);
         $action = $goSchemas['artifact']->properties->action;
         $action->enum = array_values(array_diff($action->enum, ['remove']));

@@ -94,7 +94,7 @@ final class Folded
         self::group($registry, $caller, $schemas, 'subtask_read', 'Read a subtask, timer state, or tracked time. Timer and time spent default to the caller.', [
             'get' => ['getSubtask', ['subtask_id']],
             'timer' => [
-                static fn (array $args, CallContext $context) => self::hasTimer($caller, $args + ['user_id' => (int) $context->user['id']]),
+                static fn (array $args, CallContext $context) => $caller->call('hasSubtaskTimer', $args + ['user_id' => (int) $context->user['id']]),
                 ['subtask_id'], ['user_id'],
             ],
             'time_spent' => [
@@ -519,19 +519,6 @@ final class Folded
             array_push($tasks, ...$caller->call('getOverdueTasksByProject', ['project_id' => (int) $projectId]));
         }
         return $tasks;
-    }
-
-    private static function hasTimer(ProcedureCaller $caller, array $args): bool
-    {
-        try {
-            return $caller->call('hasSubtaskTimer', $args);
-        } catch (ToolError $error) {
-            // ProcedureCaller treats false as a failure. For this predicate it means the timer is off.
-            if ($error->getPrevious() === null && $error->getMessage() === 'hasSubtaskTimer returned false') {
-                return false;
-            }
-            throw $error;
-        }
     }
 
     private static function projectList(ProcedureCaller $caller, string $scope, CallContext $context): array|object
