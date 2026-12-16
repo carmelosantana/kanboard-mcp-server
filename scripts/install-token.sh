@@ -45,7 +45,7 @@ temp_file="$(mktemp "$token_dir/.token.XXXXXXXX")"
 trap 'rm -f -- "$temp_file"' EXIT
 printf '%s\n' "$token" > "$temp_file"
 unset token
-chmod 600 -- "$temp_file"
+chmod 600 "$temp_file"
 # Rename atomically without following a destination symlink to a directory.
 # shellcheck disable=SC2016
 php -r 'exit(rename($argv[1], $argv[2]) ? 0 : 1);' -- "$temp_file" "$token_dir/$username.token"

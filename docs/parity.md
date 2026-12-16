@@ -18,7 +18,8 @@ tools across 189 cases. The Go routes matched 175/175 across 207 cases. Each cou
 includes 14 recorded differences. The comparison treats two errors as equivalent,
 including LDAP creation without a configured directory. It compares the ID in the
 Go test-task reply and all database changes. The plugin uses normal task permissions.
-This is workflow coverage, not byte-for-byte equality.
+Both servers refused task moves and copies from the unwritable source fixture.
+These results measure workflows. Response formats can differ.
 
 Regenerate the catalog from a reviewed Go checkout with
 `bash scripts/capture-go.sh > Tools/go-tools.json` (Node 22.18+, Go and jq).
@@ -37,7 +38,6 @@ It ships with the runtime, even when release packaging excludes documentation.
 | `get_overdue_tasks` (agent) | `task_read overdue` gathers overdue tasks from the caller's projects. The admin endpoint calls `getOverdueTasks` | Calls `getOverdueTasks`, which Kanboard refuses to non-admins |
 | `has_subtask_timer`, `get_subtask_time_spent` (no `user_id`) | `user_id` defaults to the caller | Sends no `user_id`, and Kanboard answers Invalid params |
 | `set_subtask_start_time`, `set_subtask_end_time` (no `user_id`) | The timer always belongs to the caller | Sends no `user_id`, and Kanboard answers Invalid params. With `user_id` it matches |
-| `move_task_to_project`, `duplicate_task_to_project` (source the caller cannot write) | Denied: `transfer` and `copy` also authorize the source project | Kanboard checks only the destination, so a member of Alpha could pull or copy a task out of Beta, a project they cannot see |
 | `get_external_task_link_by_id` (wrong task) | Refused when the link is not on the supplied `task_id` | Returns another task's link |
 | `update_task_link` (wrong task) | `Access denied` when the link is not on the supplied `task_id` | Rewrites a link of Alpha by naming a task in Beta |
 | `remove_project_file` (wrong project) | `Access denied` when the file is not in the supplied `project_id` | Deletes a file of Alpha by naming Beta |

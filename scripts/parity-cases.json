@@ -152,9 +152,9 @@
     {"tool": "set_task_due_date", "kind": "write", "go": {"task_id": 2, "due_date": "2030-01-02"}},
     {"tool": "move_task_position", "kind": "write", "go": {"project_id": 1, "task_id": 1, "column_id": 3, "position": 1, "swimlane_id": 1}},
     {"tool": "move_task_to_project", "kind": "write", "go": {"task_id": 5, "project_id": 2}},
-    {"tool": "move_task_to_project", "name": "unwritable source", "as": "agent2", "kind": "write", "go": {"task_id": 4, "project_id": 1}, "intended": "task_write transfer also authorizes the source project. Kanboard checks only the destination, so Go lets a member of Alpha pull a task out of Beta, a project they cannot see."},
+    {"tool": "move_task_to_project", "name": "unwritable source", "as": "agent2", "kind": "write", "go": {"task_id": 4, "project_id": 1}},
     {"tool": "duplicate_task_to_project", "kind": "write", "go": {"task_id": 5, "project_id": 2}},
-    {"tool": "duplicate_task_to_project", "name": "unwritable source", "as": "agent2", "kind": "write", "go": {"task_id": 4, "project_id": 1}, "intended": "task_write copy also authorizes the source project. Kanboard checks only the destination, so Go lets a member of Alpha copy a task out of Beta, a project they cannot see."},
+    {"tool": "duplicate_task_to_project", "name": "unwritable source", "as": "agent2", "kind": "write", "go": {"task_id": 4, "project_id": 1}},
     {"tool": "delete_task", "kind": "write", "go": {"task_id": 5}, "plugin": {"id": 5, "confirm_id": 5}},
 
     {"tool": "create_subtask", "kind": "write", "go": {"task_id": 2, "title": "New step", "time_estimated": 1}},

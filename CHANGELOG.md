@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.4.4-rc.1 — candidate
+## 0.4.4-rc.2 — candidate
 
+- Use a portable chmod invocation for the macOS token installer.
 - Ship the tool catalog with the plugin, including when the release omits documentation.
 - Add optional Go tool names at `/mcp/go` and `/mcp/go-admin`. Existing routes keep their compact tool sets.
 - Guide users from health check to token creation, HTTP or stdio configuration, and identity verification.
