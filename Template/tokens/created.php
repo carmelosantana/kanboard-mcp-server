@@ -1,5 +1,4 @@
 <?php declare(strict_types=1);
-$username = $user['username'];
 $endpoint = $this->url->to('McpController', 'full', ['plugin' => 'McpServer']);
 ?>
 <link rel="stylesheet" href="<?= $this->text->e($this->url->dir()) ?>plugins/McpServer/Assets/setup.css">
@@ -31,7 +30,7 @@ $endpoint = $this->url->to('McpController', 'full', ['plugin' => 'McpServer']);
     <code id="mcp-install"><?= $this->text->e('bash scripts/install-token.sh ' . escapeshellarg($username)) ?></code>
 </details>
 <h3><?= t('3. Verify your connection') ?></h3>
-<p><?= t('Save the server in your client and ask it to call whoami. Check that it returns your username, %s. Last used will update on your tokens page.', $this->text->e($username)) ?></p>
+<p><?= t('Save the server in your client and ask it to call whoami. Check that it returns your username, %s. Check Last used on the token list for this account.', $this->text->e($username)) ?></p>
 <p><?= $this->url->link(t('Back to MCP tokens'), 'TokenController', 'index', ['plugin' => 'McpServer']) ?></p>
 </div>
 <script defer src="<?= $this->text->e($this->url->dir()) ?>plugins/McpServer/Assets/setup.js"></script>

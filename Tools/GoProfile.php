@@ -44,6 +44,29 @@ final class GoProfile
         ), null, 'old');
     }
 
+    /** Only explicitly mapped, reviewed reads share their argument lists across both profiles. */
+    public static function reads(string $tool): array
+    {
+        static $groups;
+        if ($groups === null) {
+            $groups = [];
+            foreach (self::catalog() as $entry) {
+                if (!isset($entry['readProcedure'])) {
+                    continue;
+                }
+                $procedure = $entry['readProcedure'];
+                if (!ProcedureCaller::isReadProcedure($procedure)) {
+                    throw new \LogicException("Unreviewed read procedure $procedure");
+                }
+                $schema = $entry['inputSchema'];
+                $required = $schema['required'] ?? [];
+                $optional = array_diff(array_keys($schema['properties']), $required);
+                $groups[$entry['tool']][$entry['action']] = [$procedure, $required, array_values($optional)];
+            }
+        }
+        return $groups[$tool] ?? [];
+    }
+
     public static function adapt(ToolRegistry $source, string $profile, ProcedureCaller $caller): ToolRegistry
     {
         $registry = new ToolRegistry();

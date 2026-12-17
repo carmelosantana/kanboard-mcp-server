@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Kanboard\Plugin\McpServer\Mcp;
 
 use McpServerVendor\PHPAgents\Mcp\Server\Authenticator;
-use Kanboard\Auth\ApiAccessTokenAuth;
 use Kanboard\Model\UserModel;
 use Kanboard\Plugin\Agents\Model\AgentAccess;
 use Kanboard\Plugin\McpServer\Auth\TokenStore;
@@ -30,37 +29,15 @@ final class KanboardAuthenticator implements Authenticator
             return null;
         }
 
-        // Kanboard's personal token provider requires API scope.
-        // Check credentials before the account lock so locked, unknown and wrong-token callers
-        // all run the credential lookup.
         session_set('scope', 'API');
-        $isMcpToken = TokenStore::looksLike($token);
-        $identity = null;
-        $scope = 'write';
-        if ($isMcpToken) {
-            $db = $this->container['db'];
-            $identity = $db->table(UserModel::TABLE)->eq('username', $user)->eq('is_active', 1)->findOne();
-            $verified = (new TokenStore($db))->verify((int) ($identity['id'] ?? 0), $token);
-            if (empty($identity) || $verified === null) {
-                $this->logFailure($user);
-                return null;
-            }
-            $scope = $verified['scope'];
-        } else {
-            $provider = new ApiAccessTokenAuth($this->container);
-            $provider->setUsername($user);
-            $provider->setPassword($token);
-            if (!$provider->authenticate()) {
-                $this->logFailure($user);
-                return null;
-            }
-        }
-        if ($this->container['userLockingModel']->isLocked($user)) {
+        $db = $this->container['db'];
+        $identity = $db->table(UserModel::TABLE)->eq('username', $user)->eq('is_active', 1)->findOne();
+        $verified = (new TokenStore($db))->verify((int) ($identity['id'] ?? 0), $token);
+        if (empty($identity) || $verified === null) {
+            $this->logFailure($user);
             return null;
         }
-
-        $identity ??= $this->container['userCacheDecorator']->getByUsername($user);
-        if (empty($identity)) {
+        if ($this->container['userLockingModel']->isLocked($user)) {
             return null;
         }
 
@@ -72,8 +49,7 @@ final class KanboardAuthenticator implements Authenticator
         }
         $identity = $session->getAll();
         unset($identity['api_access_token']);
-        $identity['mcp_token_scope'] = $scope;
-        $identity['mcp_token_legacy'] = !$isMcpToken;
+        $identity['mcp_token_scope'] = $verified['scope'];
         return $identity;
     }
 

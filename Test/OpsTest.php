@@ -50,8 +50,8 @@ final class OpsTest extends TestCase
         (new SchemaHandler($this->container))->loadSchema('McpServer');
 
         $suffix = bin2hex(random_bytes(6));
-        [$this->memberId, $this->memberHeader] = $this->personalAuthorization('alice-' . $suffix, Role::APP_USER);
-        [$this->adminId, $this->adminHeader] = $this->personalAuthorization('admin-' . $suffix, Role::APP_ADMIN);
+        [$this->memberId, $this->memberHeader] = $this->fixtureAuthorization('alice-' . $suffix, Role::APP_USER);
+        [$this->adminId, $this->adminHeader] = $this->fixtureAuthorization('admin-' . $suffix, Role::APP_ADMIN);
     }
 
     protected function tearDown(): void
@@ -284,7 +284,8 @@ final class OpsTest extends TestCase
         $suffix = bin2hex(random_bytes(3));
         $real = "jos\u{e9}-$suffix";
         $token = bin2hex(random_bytes(16));
-        KanboardFixture::agent($this->container, $real, $token);
+        $id = KanboardFixture::agent($this->container, $real, $token);
+        $token = KanboardFixture::mcpToken($this->container, $id);
         $series = [
             [self::IP_A, ["JOS\u{c9}-$suffix", "jose\u{301}-$suffix", "\u{ff4a}os\u{e9}-$suffix"], "Basic " . base64_encode("$real:$token")],
             [self::IP_B, ["GH\u{d6}ST-$suffix", "gho\u{308}st-$suffix", "\u{ff47}h\u{f6}st-$suffix"], "Basic " . base64_encode("gh\u{f6}st-$suffix:x")],
@@ -336,7 +337,8 @@ final class OpsTest extends TestCase
         self::assertTrue((new \ReflectionMethod(Limits::class, 'usernameKey'))->isStatic(), 'the key cannot query users');
         $suffix = bin2hex(random_bytes(3));
         $token = bin2hex(random_bytes(16));
-        KanboardFixture::agent($this->container, "jos\u{e9}-$suffix", $token);
+        $id = KanboardFixture::agent($this->container, "jos\u{e9}-$suffix", $token);
+        $token = KanboardFixture::mcpToken($this->container, $id);
         $answers = [];
         foreach ([[self::IP_A, "jose-$suffix", "jos\u{e9}-$suffix:$token"], [self::IP_B, "ghost-$suffix", "gh\u{f6}st-$suffix:x"]] as [$ip, $plain, $last]) {
             $statuses = [];
@@ -405,7 +407,7 @@ final class OpsTest extends TestCase
     public function testHealthSharesTheFailedAuthBudgetAndAudit(): void
     {
         $this->settings([Limits::MODE => 'enforce', Limits::FAILED_IP => '1']);
-        self::assertSame(200, $this->rpc('Bearer bogus:incorrect', action: 'health')->status);
+        self::assertSame(401, $this->rpc('Bearer bogus:incorrect', action: 'health')->status);
         $this->assertThrottled($this->rpc($this->adminHeader), 900);
         $this->assertThrottled($this->rpc($this->adminHeader, action: 'health'), 900);
         $health = $this->rpc($this->adminHeader, self::IP_B, 'health');
@@ -765,10 +767,11 @@ final class OpsTest extends TestCase
         return $response;
     }
 
-    private function personalAuthorization(string $username, string $role): array
+    private function fixtureAuthorization(string $username, string $role): array
     {
         $token = bin2hex(random_bytes(32));
         $id = KanboardFixture::agent($this->container, $username, $token);
+        $token = KanboardFixture::mcpToken($this->container, $id);
         $this->container['db']->table('users')->eq('id', $id)->update(['role' => $role]);
         return [$id, 'Bearer ' . $username . ':' . $token];
     }

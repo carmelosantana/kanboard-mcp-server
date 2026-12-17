@@ -39,7 +39,7 @@ final class GoClient
             'KANBOARD_API_ENDPOINT' => "$url/jsonrpc.php",
             'KANBOARD_AUTH_METHOD' => 'user_token',
             'KANBOARD_USERNAME' => $user['username'],
-            'KANBOARD_API_KEY' => $user['token'],
+            'KANBOARD_API_KEY' => $user['goToken'],
             'KANBOARD_AGENT_PROFILE_DIR' => "$home/profiles",
         ];
         $this->proc = proc_open([$binary], [['pipe', 'r'], ['pipe', 'w'], ['file', "$home/go-stderr.log", 'a']], $this->pipes, $home, $env);

@@ -4,6 +4,11 @@ Connect T3 Code or another MCP client directly to Kanboard over Streamable HTTP.
 The plugin uses your Kanboard account and project permissions. No separate Go process,
 Node chat server, supervisor or background worker is required.
 
+**Upgrading to 0.5** — Switch every client to a named MCP token. Kanboard personal
+API tokens no longer authenticate to McpServer. The public health check still
+works without credentials. Update client workflows that called `create_board`
+or `seed_plan` to use the grouped project, board, task and metadata operations.
+
 ## Connect your first client
 
 1. Install **McpServer** through ModMenu or [unpack the release ZIP](https://docs.kanboard.org/v1/admin/plugins/)
@@ -41,9 +46,9 @@ environment variable takes precedence over the file. Omit the URL to keep the ex
 
 | Route | Use | Write-token tools with AgentChat |
 |---|---|---:|
-| `/mcp` | Default for new clients | 45 |
+| `/mcp` | Default for new clients | 43 |
 | `/mcp/core` | Smaller working set | 22 |
-| `/mcp/admin` | Grouped tools with user and group management | 47 |
+| `/mcp/admin` | Grouped tools with user and group management | 45 |
 | `/mcp/go` | Existing Go tool names | 155 |
 | `/mcp/go-admin` | All Go names, app administrators only | 182 |
 
@@ -51,6 +56,40 @@ Read-only tokens advertise fewer tools. Provider plugins extend the grouped rout
 AgentChat 0.5+ adds seven Go names, four grouped tools and two core tools.
 Agents supplies roster functions, Broadside supplies artifacts and TimeReport supplies progress and XP.
 Some tools require those plugins to execute even if listed.
+
+### Add a plugin tool
+
+Place `mcp-tools.json` next to your plugin’s `Plugin.php` so release packaging
+includes it. Existing `docs/mcp-tools.json` files are a fallback. McpServer
+loads one manifest per enabled plugin. A named read-write token is required.
+A client may need to refresh its tools after installation.
+
+```json
+{
+  "plugin": "Example", "version": "1.0.0", "errors": {},
+  "tools": [{
+    "name": "example_forms", "description": "List project forms.",
+    "profiles": ["full", "admin"], "annotations": {"readOnlyHint": true},
+    "argumentSchemas": {"project_id": {"type": "integer", "minimum": 1}},
+    "actions": [{"name": "list", "handler": "listForms",
+      "params": {"required": ["project_id"], "optional": []}, "errors": []}]
+  }]
+}
+```
+
+Return `['listForms' => $forms->listForms(...)]` from the plugin’s public
+`getMcpHandlers(): array`. The closure receives the declared argument array.
+Enforce project membership and any extra permissions in the handler using
+Kanboard’s authenticated session. Return only fields the caller may see.
+Use `procedure` instead of `handler` to call an existing Kanboard procedure.
+A local handler never needs the user's API password. Scalar schemas support
+string, integer, number and boolean, plus description and integer minimum.
+Destructive actions, duplicate names and invalid manifests are rejected.
+
+Packet 1.1 adds `packet_forms` to the grouped full and admin routes, and
+`packet_admin` to the grouped admin route. For a first check, call
+`packet_forms` with `{"action":"list","project_id":12}` using a project you
+belong to. The Go vocabulary stays fixed.
 
 ### Tool discovery
 
@@ -93,7 +132,10 @@ is optional for project rooms and leases. Leases require a project ID and reposi
 | 429 | Stop automatic retries, fix the client, then wait for Retry-After. |
 | Missing tools | Check the selected endpoint, token scope and installed plugins. Refresh the client. |
 
-Personal API tokens are deprecated in the 0.4 series. Move clients to named MCP tokens before 0.5.0.
+For an API-only agent, an administrator opens **Profile → MCP tokens** on
+their own profile and selects the active roster account under **Account**.
+Check the displayed username before saving. Use **Settings → MCP Server**
+to check last use or revoke an agent token.
 McpServer stores only a SHA-256 hash of each secret. Administrators can revoke tokens from **Settings → MCP Server**.
 
 ## Claiming a task

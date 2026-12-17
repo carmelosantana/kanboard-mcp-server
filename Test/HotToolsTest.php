@@ -30,6 +30,7 @@ final class HotToolsTest extends TestCase
         $this->container = KanboardFixture::container();
         $token = bin2hex(random_bytes(16));
         $this->userId = KanboardFixture::agent($this->container, 'hot-agent', $token);
+        $token = KanboardFixture::mcpToken($this->container, $this->userId);
         $user = (new KanboardAuthenticator($this->container))->authenticate('hot-agent', $token);
         self::assertNotNull($user);
         $this->user = $user;

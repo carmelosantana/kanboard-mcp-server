@@ -7,7 +7,7 @@
 # progress procedures) mounted read-only, seeds a fixture with personal tokens (kept in a private,
 # mode-600 temporary file, never printed), builds the Go server into a temp dir, and runs parity.php. Both
 # sides act as the same user: the Go server in user_token mode with that user's personal token, the plugin
-# over HTTP with the same token. The stack is torn down on exit.
+# over HTTP with a separate named MCP token. The stack is torn down on exit.
 #
 #   GO_SRC    Go server source (default ~/MCP/kanboard-mcp; read-only)
 #   GO_BIN    go binary (default ~/.local/go/bin/go)

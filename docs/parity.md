@@ -5,7 +5,7 @@ Kanboard (set `KB_IMAGE` to select a local image, default v1.2.49) on loopback p
 
 - **Scope:** 157 tools on the compact routes. Set `PARITY_GO=1` to send the original names and arguments to `/mcp/go` and `/mcp/go-admin`, including 18 more tools. Deletions require confirmation on both profiles. Chat is tested separately.
 - **Fixture:** `scripts/parity-seed.php` seeds it. The ids are listed under `fixture` in `scripts/parity-cases.json`.
-- **Same user on both sides:** the Go server runs in `user_token` mode with the caller's personal token. The plugin is called over HTTP with the same token: `/mcp` for the agents, `/mcp/admin` for the admin.
+- **Same user on both sides:** the Go server runs in `user_token` mode with the caller's personal token. The plugin is called over HTTP with a separate named MCP token for the same user: `/mcp` for the agents, `/mcp/admin` for the admin.
 - **Fresh copy for every call:** before each call the seeded data dir is restored, so write and destructive cases never see each other's effects.
 - **Write cases** also dump the database after each side's call and compare it row by row.
 - **Normalising:** both results go through the plugin's scrub rules. Unix times, date strings and random upload paths are masked. Ids are compared as they are, because both sides start from the same restored database.
@@ -13,7 +13,7 @@ Kanboard (set `KB_IMAGE` to select a local image, default v1.2.49) on loopback p
 
 ## Linux results, 2026-12-16
 
-On Kanboard 1.2.58 with Go checkout `f5eb01a`, the compact routes matched 157/157
+On Kanboard 1.2.58 with Go checkout `00df800`, the compact routes matched 157/157
 tools across 189 cases. The Go routes matched 175/175 across 207 cases. Each count
 includes 14 recorded differences. The comparison treats two errors as equivalent,
 including LDAP creation without a configured directory. It compares the ID in the
@@ -34,7 +34,7 @@ fixture and the corresponding profile tests.
 | --- | --- | --- |
 | every denied call | Bare `Access denied` | Kanboard's `HTTP 403 Forbidden` with a troubleshooting paragraph, or Go's own RBAC text naming the user and roles |
 | `get_task` (out-of-range id), and any `*_id` outside 32-bit INTEGER | Denied before Kanboard runs, the same as a missing record | Passed through. On SQLite it ends in a 403. On MySQL or Postgres it would raise an SQL error |
-| `create_agent` | `user_write agent_create` throws away the issued token and returns how to make a personal token | Returns the token and writes a local agent profile file |
+| `create_agent` | `user_write agent_create` throws away the issued token and returns how to create a named MCP token | Returns the token and writes a local agent profile file |
 | `get_version` | Folded into `whoami` as `kanboard_version`. Compared on that field, which matches | A bare version string |
 | `get_projects` (agent) | `project_read list` returns the projects the caller can see | Calls `getAllProjects`, which Kanboard refuses below app-manager |
 | `get_overdue_tasks` (agent) | `task_read overdue` gathers overdue tasks from the caller's projects. The admin endpoint calls `getOverdueTasks` | Calls `getOverdueTasks`, which Kanboard refuses to non-admins |

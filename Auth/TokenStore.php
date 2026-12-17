@@ -42,11 +42,6 @@ final class TokenStore
         return [(int) $matches[1], $matches[2]];
     }
 
-    public static function looksLike(#[SensitiveParameter] string $token): bool
-    {
-        return str_starts_with($token, self::PREFIX);
-    }
-
     /** @return array{id: int, token: string} */
     public function issue(int $userId, string $name, string $scope, ?int $expiresAt): array
     {

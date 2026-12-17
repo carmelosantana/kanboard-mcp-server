@@ -51,6 +51,24 @@ final class ReadFoldsTest extends TestCase
         KanboardFixture::release($this->container ?? null);
     }
 
+    public function testGroupedReadsDescribeTheSameArgumentsAsTheirIndividualTools(): void
+    {
+        $this->fixture();
+        $tools = array_column($this->dispatch('tools/list', [], 'full')['result']['tools'], null, 'name');
+        foreach (\Kanboard\Plugin\McpServer\Tools\GoProfile::catalog() as $entry) {
+            if (!in_array($entry['tool'], ['board_read', 'metadata_read', 'tag_read', 'project_read'], true)
+                || $entry['action'] === 'list') {
+                continue;
+            }
+            $properties = $tools[$entry['tool']]['inputSchema']['properties'];
+            foreach ($entry['inputSchema']['properties'] as $key => $field) {
+                $usage = in_array($key, $entry['inputSchema']['required'] ?? [], true) ? 'required' : 'optional';
+                self::assertStringContainsString($entry['action'] . " ($usage)", $properties[$key]['description']);
+                self::assertSame(str_ends_with($key, "_id") ? "integer" : $field["type"], $properties[$key]['type']);
+            }
+        }
+    }
+
     public function testEveryFoldedGoReadHasExactlyOneActionAndEveryActionAnswers(): void
     {
         [
@@ -302,6 +320,7 @@ final class ReadFoldsTest extends TestCase
     {
         $token = bin2hex(random_bytes(16));
         $id = KanboardFixture::agent($this->container, $name, $token);
+        $token = KanboardFixture::mcpToken($this->container, $id);
         $this->container['db']->table('users')->eq('id', $id)->update(['role' => $role]);
         $user = (new KanboardAuthenticator($this->container))->authenticate($name, $token);
         self::assertNotNull($user);

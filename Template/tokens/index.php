@@ -26,6 +26,11 @@ foreach ($expiryDays as $days) {
     <?= $this->form->csrf() ?>
     <input type="hidden" name="nonce" value="<?= $this->text->e($nonce) ?>">
 
+    <?php if ($agents !== []): ?>
+        <?= $this->form->label(t('Account'), 'agent_id') ?>
+        <?= $this->form->select('agent_id', ['' => t('My account')] + $agents, $form) ?>
+        <p class="mcp-note"><?= t('An agent token uses that agent’s project permissions. Manage it in Settings → MCP Server.') ?></p>
+    <?php endif ?>
     <?= $this->form->label(t('Name'), 'name') ?>
     <?= $this->form->text('name', $form, [], ['required', 'placeholder="T3 Code (laptop)"', 'maxlength="' . TokenStore::NAME_MAX . '"']) ?>
 
@@ -44,7 +49,7 @@ foreach ($expiryDays as $days) {
 
 </div>
 <h3><?= t('Your tokens') ?></h3>
-<p class="mcp-note"><?= t('Kanboard API tokens stop working with McpServer 0.5.0. Move existing clients to MCP tokens before upgrading.') ?></p>
+<p class="mcp-note"><?= t('Only named MCP tokens work here. Create one per device.') ?></p>
 <?php if ($tokens === []): ?>
     <p><?= t('No tokens yet. After connecting, check Last used here to confirm your client signed in.') ?></p>
 <?php else: ?>

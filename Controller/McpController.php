@@ -90,12 +90,10 @@ final class McpController extends BaseController
         $reservation = null;
         $denied = false;
         $isAdmin = false;
-        $legacy = false;
         $event = [];
-        $authorize = function (array $user) use ($registry, $profile, $limits, $body, $health, $go, &$denied, &$userId, &$isAdmin, &$legacy): bool {
+        $authorize = function (array $user) use ($registry, $profile, $limits, $body, $health, $go, &$denied, &$userId, &$isAdmin): bool {
             $userId = (int) $user['id'];
             $isAdmin = $user['role'] === Role::APP_ADMIN;
-            $legacy = (bool) ($user['mcp_token_legacy'] ?? false);
             $limits->claimUser($userId);
             if ($profile === 'admin' && !$isAdmin) {
                 $denied = true;
@@ -171,7 +169,7 @@ final class McpController extends BaseController
                 'Content-Type' => 'text/plain; charset=utf-8',
                 'Retry-After' => (string) $retryAfter,
             ], 'Too many requests.'];
-        } elseif ($health) {
+        } elseif ($health && ($anonymousHealth || $userId !== null)) {
             $status = ['status' => 'ok', 'version' => Plugin::VERSION];
             if ($isAdmin) {
                 $counters = $this->container['mcpServerHealthCounters'] ?? static fn (): array => [];
@@ -181,11 +179,6 @@ final class McpController extends BaseController
             if ($anonymousHealth) {
                 return $reply;
             }
-        }
-
-        if ($legacy) {
-            $reply[1]['Deprecation'] = 'true';
-            $reply[1]['X-McpServer-Notice'] = 'Kanboard API tokens stop working with McpServer 0.5.0. Create an MCP token on your profile page.';
         }
 
         // The adapter may return an arbitrary client-supplied name. Persist

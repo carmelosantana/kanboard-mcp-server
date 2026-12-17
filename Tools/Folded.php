@@ -83,15 +83,13 @@ final class Folded
                 static fn (array $args) => self::taskList($caller, $args),
                 [], ['project_id', 'project_name', 'status_id'],
             ],
-            'by_reference' => ['getTaskByReference', ['project_id', 'reference']],
             'overdue' => [
                 static fn (array $args, CallContext $context) => self::overdue($caller, $args, $context),
                 [], ['project_id'],
             ],
-        ]);
+        ] + GoProfile::reads('task_read'));
 
         self::group($registry, $caller, $schemas, 'subtask_read', 'Read a subtask, timer state, or tracked time. Timer and time spent default to the caller.', [
-            'get' => ['getSubtask', ['subtask_id']],
             'timer' => [
                 static fn (array $args, CallContext $context) => $caller->call('hasSubtaskTimer', $args + ['user_id' => (int) $context->user['id']]),
                 ['subtask_id'], ['user_id'],
@@ -100,14 +98,9 @@ final class Folded
                 static fn (array $args, CallContext $context) => $caller->call('getSubtaskTimeSpent', $args + ['user_id' => (int) $context->user['id']]),
                 ['subtask_id'], ['user_id'],
             ],
-        ]);
+        ] + GoProfile::reads('subtask_read'));
 
         self::group($registry, $caller, $schemas, 'link_read', 'Read relation types and a task’s internal or external links.', [
-            'types' => ['getAllLinks'],
-            'by_label' => ['getLinkByLabel', ['label']],
-            'by_id' => ['getLinkById', ['link_id']],
-            'task_link' => ['getTaskLinkById', ['task_link_id']],
-            'external_types' => ['getExternalTaskLinkTypes'],
             'external_deps' => ['getExternalTaskLinkProviderDependencies', ['provider'], [], ['provider' => 'providerName']],
             'external_get' => [
                 static function (array $args) use ($caller): array {
@@ -117,23 +110,13 @@ final class Folded
                 },
                 ['task_id', 'link_id'],
             ],
-            'external_list' => ['getAllExternalTaskLinks', ['task_id']],
-        ]);
+        ] + GoProfile::reads('link_read'));
 
-        self::group($registry, $caller, $schemas, 'tag_read', 'List all tags or a project’s tags.', [
-            'all' => ['getAllTags'],
-            'by_project' => ['getTagsByProject', ['project_id']],
-        ]);
+        self::group($registry, $caller, $schemas, 'tag_read', 'List all tags or a project’s tags.', GoProfile::reads('tag_read'));
 
-        self::group($registry, $caller, $schemas, 'metadata_read', 'Read all metadata or a named value on a task or project.', [
-            'task' => ['getTaskMetadata', ['task_id']],
-            'task_by_name' => ['getTaskMetadataByName', ['task_id', 'name']],
-            'project' => ['getProjectMetadata', ['project_id']],
-            'project_by_name' => ['getProjectMetadataByName', ['project_id', 'name']],
-        ]);
+        self::group($registry, $caller, $schemas, 'metadata_read', 'Read all metadata or a named value on a task or project.', GoProfile::reads('metadata_read'));
 
         self::group($registry, $caller, $schemas, 'file_read', 'List attachments, read attachment metadata, or download metadata plus base64 contents within the file size limit.', [
-            'project_list' => ['getAllProjectFiles', ['project_id']],
             'project_get' => [
                 static fn (array $args) => self::fileMetadata($caller, 'Project', $args),
                 ['project_id', 'file_id'],
@@ -142,7 +125,6 @@ final class Folded
                 static fn (array $args) => self::download($caller, $container, 'Project', $args),
                 ['project_id', 'file_id'],
             ],
-            'task_list' => ['getAllTaskFiles', ['task_id']],
             'task_get' => [
                 static fn (array $args) => self::fileMetadata($caller, 'Task', $args),
                 ['file_id'], ['task_id'],
@@ -151,44 +133,16 @@ final class Folded
                 static fn (array $args) => self::download($caller, $container, 'Task', $args),
                 ['file_id'], ['task_id'],
             ],
-        ]);
+        ] + GoProfile::reads('file_read'));
 
         self::group($registry, $caller, $schemas, 'project_read', 'Read projects, activity, member roles, progress, and XP. Progress and XP require TimeReport.', [
             'list' => [
                 static fn (array $args, CallContext $context) => self::projectList($caller, $args['scope'] ?? 'visible', $context),
                 [], ['scope'],
             ],
-            'by_id' => ['getProjectById', ['project_id']],
-            'by_name' => ['getProjectByName', ['name']],
-            'by_identifier' => ['getProjectByIdentifier', ['identifier']],
-            'activity' => ['getProjectActivity', ['project_id']],
-            'my_activity' => ['getMyActivityStream'],
-            'my_overdue' => ['getMyOverdueTasks'],
-            'user_role' => ['getProjectUserRole', ['project_id', 'user_id']],
-            'roles' => ['getProjectRoles'],
-            'progress' => ['getProjectProgress', ['project_id']],
-            'task_progress' => ['getTaskProgress', ['task_id']],
-            'milestone_progress' => ['getMilestoneProgress', ['task_id']],
-            'xp' => ['getUserXp', ['user_id'], ['project_id', 'from', 'to']],
-            'xp_leaderboard' => ['getXpLeaderboard', ['project_id'], ['from', 'to']],
-            'members' => ['getProjectUsers', ['project_id']],
-            'assignable' => ['getAssignableUsers', ['project_id'], ['prepend_unassigned']],
-        ]);
+        ] + GoProfile::reads('project_read'));
 
-        self::group($registry, $caller, $schemas, 'board_read', 'Read board structure, colors, and automatic actions.', [
-            'board' => ['getBoard', ['project_id']],
-            'column' => ['getColumn', ['column_id']],
-            'categories' => ['getAllCategories', ['project_id']],
-            'category' => ['getCategory', ['category_id']],
-            'swimlanes' => ['getAllSwimlanes', ['project_id']],
-            'active_swimlanes' => ['getActiveSwimlanes', ['project_id']],
-            'swimlane' => ['getSwimlane', ['swimlane_id']],
-            'swimlane_by_name' => ['getSwimlaneByName', ['project_id', 'name']],
-            'colors' => ['getColorList'],
-            'actions' => ['getActions', ['project_id']],
-            'available_actions' => ['getAvailableActions'],
-            'compatible_events' => ['getCompatibleActionEvents', ['action_name']],
-        ]);
+        self::group($registry, $caller, $schemas, 'board_read', 'Read board structure, colors, and automatic actions.', GoProfile::reads('board_read'));
     }
 
     public static function registerWrites(ToolRegistry $registry, ProcedureCaller $caller, Container $container): void
@@ -398,8 +352,8 @@ final class Folded
                         'username' => $agent['username'],
                         'owner_user_id' => $args['owner_user_id'],
                         'kind' => strtolower(trim($args['kind'])),
-                        'note' => "The issued token was discarded. Generate a new personal token for {$agent['username']}"
-                            . ' under Users > API access, then install it with install-token.sh.',
+                        'note' => "The issued token was discarded. Create a named MCP token for {$agent['username']}"
+                            . ' under Profile > MCP tokens as an administrator, then install it with install-token.sh.',
                     ];
                 },
                 ['owner_user_id', 'kind'], ['label'],

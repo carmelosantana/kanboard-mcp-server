@@ -315,7 +315,8 @@ final class ChatToolsTest extends TestCase
         }
 
         $token = bin2hex(random_bytes(16));
-        KanboardFixture::agent($this->container, 'no-chat', $token);
+        $id = KanboardFixture::agent($this->container, 'no-chat', $token);
+        $token = KanboardFixture::mcpToken($this->container, $id);
         $user = (new KanboardAuthenticator($this->container))->authenticate('no-chat', $token);
         (new Plugin($this->container))->initialize();
         $registry = new ToolRegistry();
@@ -382,6 +383,7 @@ final class ChatToolsTest extends TestCase
     {
         $token = bin2hex(random_bytes(16));
         $id = KanboardFixture::agent($this->container, $username, $token);
+        $token = KanboardFixture::mcpToken($this->container, $id);
         if ($projectRole !== null) {
             $this->container['projectUserRoleModel']->addUser($this->projectId, $id, $projectRole);
         }

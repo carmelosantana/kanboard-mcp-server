@@ -5,7 +5,7 @@ export LC_ALL=C
 username=${1:-}
 token_suffix="$(printf '%s' "$username" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9' '_')"
 if [[ $# -lt 1 || $# -gt 2 || ! "$username" =~ ^[A-Za-z0-9_.@+-]+$ || "$token_suffix" == JSONRPC ]]; then
-    printf 'Usage: %s <personal-username> [endpoint-url] (letters, digits, or _.@+-), with token on stdin\n' "${0##*/}" >&2
+    printf 'Usage: %s <username> [endpoint-url] (letters, digits, or _.@+-), with token on stdin\n' "${0##*/}" >&2
     exit 2
 fi
 
@@ -34,8 +34,8 @@ IFS= read -rs token || true
 if [[ -t 0 ]]; then
     printf '\n' >&2
 fi
-if [[ -z "$token" || "$token" =~ [[:space:][:cntrl:]] ]]; then
-    printf 'Provide a personal token on stdin.\n' >&2
+if [[ ! "$token" =~ ^kbmcp_[1-9][0-9]{0,9}_[0-9a-f]{64}$ ]]; then
+    printf 'Paste only the named MCP token from Profile > MCP tokens.\n' >&2
     exit 2
 fi
 

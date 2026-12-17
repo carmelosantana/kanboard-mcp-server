@@ -12,14 +12,12 @@ require_once __DIR__ . '/ControllerTest.php';
 
 final class SurfaceTest extends McpRequestTestCase
 {
-    private const COMPOSITES = ['seed_plan', 'promote', 'create_board', 'wip', 'whoami'];
-    // Per route: the tools without composites, then with them. The spec's 45/21/47 are the full and admin totals
-    // and the core count without whoami (core also carries delete for artifacts, so its total is 22). Provider
-    // plugins add theirs on a live Kanboard: with Deploy installed, /mcp lists 47 (deploy_read, deploy_write).
+    private const COMPOSITES = ['promote', 'wip', 'whoami'];
+    // Counts before and after registering built-in workflows, with AgentChat loaded.
     private const ROUTES = [
-        '/mcp' => [40, 45],
+        '/mcp' => [40, 43],
         '/mcp/core' => [21, 22],
-        '/mcp/admin' => [42, 47],
+        '/mcp/admin' => [42, 45],
     ];
     private const CHAT_TOOLS = ['send_message', 'read_inbox', 'chat_read', 'chat_write'];
     private const HOT_CHAT_TOOLS = ['send_message', 'read_inbox'];
@@ -69,6 +67,22 @@ final class SurfaceTest extends McpRequestTestCase
             self::assertCount($count, $tools, $path);
             $expected = $path === '/mcp/core' ? ['whoami'] : self::COMPOSITES;
             self::assertEqualsCanonicalizing($expected, array_intersect(array_keys($tools), self::COMPOSITES));
+        }
+    }
+
+    public function testBoardAndPlanWorkflowsUseTheGroupedOperations(): void
+    {
+        $tools = $this->tools('/mcp');
+        foreach (['create_board', 'seed_plan'] as $name) {
+            self::assertArrayNotHasKey($name, $tools);
+        }
+        foreach (['project_write' => ['create', 'member_add', 'update'],
+                  'board_write' => ['column_create', 'column_update', 'columns_reorder'],
+                  'tag_write' => ['create'], 'metadata_write' => ['task']] as $name => $actions) {
+            self::assertSame([], array_diff($actions, $tools[$name]['inputSchema']['properties']['action']['enum']));
+        }
+        foreach (['get_columns', 'create_task', 'create_subtask', 'get_all_subtasks'] as $name) {
+            self::assertArrayHasKey($name, $tools);
         }
     }
 

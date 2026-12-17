@@ -34,13 +34,26 @@ final class TokenController extends BaseController
             $form[$key] = is_string($value) ? $value : null;
         }
 
+        $actor = $this->userSession->getId();
+        $uid = $actor;
+        $username = $this->userSession->getUsername();
+        if (($values['agent_id'] ?? '') !== '') {
+            $agents = $this->agents();
+            $id = $values['agent_id'];
+            if (!is_string($id) || !isset($agents[$id])) {
+                throw new AccessForbiddenException();
+            }
+            $form['agent_id'] = $id;
+            $uid = (int) $id;
+            $username = $agents[$id];
+        }
+
         $days = $form['expiry'];
         if (!in_array($days, self::EXPIRY_DAYS, true)) {
             $this->renderIndex($form, t('Choose one of the listed expiry options.'));
             return;
         }
 
-        $uid = $this->userSession->getId();
         $scope = $form['scope'] ?? '';
         $expiresAt = $days === '' ? null : time() + (int) $days * 86400;
         try {
@@ -59,11 +72,12 @@ final class TokenController extends BaseController
             return;
         }
 
-        $this->logger->info("McpServer: user $uid created token {$issued['id']} ($scope)");
+        $this->logger->info("McpServer: user $actor created token {$issued['id']} ($scope) for user $uid");
         $this->response->withHeader('Cache-Control', 'no-store');
         $this->response->html($this->helper->layout->user('McpServer:tokens/created', [
             'user' => $this->userSession->getAll(),
             'token' => $issued['token'],
+            'username' => $username,
             'name' => $form['name'],
             'scope' => $scope,
             'expiresAt' => $expiresAt,
@@ -102,6 +116,17 @@ final class TokenController extends BaseController
         return $values;
     }
 
+    private function agents(): array
+    {
+        if (!$this->userSession->isAdmin() || !isset($this->container['pluginLoader'])
+            || !array_key_exists('Agents', $this->container['pluginLoader']->getPlugins())) {
+            return [];
+        }
+        return $this->db->getConnection()->query(
+            'SELECT u.id, u.username FROM users u JOIN agents a ON a.agent_user_id = u.id WHERE u.is_active = 1 ORDER BY u.username'
+        )->fetchAll(\PDO::FETCH_KEY_PAIR);
+    }
+
     private function renderIndex(array $form = [], ?string $error = null): void
     {
         $store = new TokenStore($this->db);
@@ -111,6 +136,7 @@ final class TokenController extends BaseController
         $this->response->html($this->helper->layout->user('McpServer:tokens/index', [
             'user' => $this->userSession->getAll(),
             'tokens' => $tokens,
+            'agents' => $this->agents(),
             'form' => $form + ['scope' => 'read', 'expiry' => '30'],
             'nonce' => $nonce,
             'error' => $error,

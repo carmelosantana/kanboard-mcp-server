@@ -136,7 +136,7 @@ final class AdminToolsTest extends TestCase
         self::assertSame($owner_user_id, $agent['owner_user_id']);
         self::assertSame('codex', $agent['kind']);
         self::assertSame(
-            'The issued token was discarded. Generate a new personal token for fixture.codex under Users > API access, then install it with install-token.sh.',
+            'The issued token was discarded. Create a named MCP token for fixture.codex under Profile > MCP tokens as an administrator, then install it with install-token.sh.',
             $agent['note'],
         );
 

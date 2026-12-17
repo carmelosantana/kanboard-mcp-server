@@ -221,7 +221,7 @@
     {"tool": "update_user", "kind": "write", "go": {"id": 4, "name": "Codex Agent"}, "plugin": {"user_id": 4, "name": "Codex Agent"}},
     {"tool": "disable_user", "kind": "write", "go": {"user_id": 4}},
     {"tool": "enable_user", "kind": "write", "go": {"user_id": 4}},
-    {"tool": "create_agent", "kind": "write", "go": {"owner_user_id": 2, "kind": "gemini", "label": "Parity Gemini"}, "intended": "user_write agent_create never returns a token: it discards the issued one and says how to make a personal token. Go returns the token and writes a local profile file."},
+    {"tool": "create_agent", "kind": "write", "go": {"owner_user_id": 2, "kind": "gemini", "label": "Parity Gemini"}, "intended": "user_write agent_create never returns a token: it discards the issued one and says how to create a named MCP token. Go returns the token and writes a local profile file."},
     {"tool": "disable_agent", "kind": "write", "go": {"agent_user_id": 4}},
     {"tool": "create_group", "kind": "write", "go": {"name": "Parity Third", "external_id": "third"}},
     {"tool": "update_group", "kind": "write", "go": {"group_id": 2, "name": "Parity Spare Two"}},

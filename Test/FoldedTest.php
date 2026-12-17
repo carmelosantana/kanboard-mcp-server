@@ -27,7 +27,8 @@ final class FoldedTest extends TestCase
     {
         $container = $this->container = KanboardFixture::container();
         $token = bin2hex(random_bytes(16));
-        KanboardFixture::agent($container, 'fold-agent', $token);
+        $id = KanboardFixture::agent($container, 'fold-agent', $token);
+        $token = KanboardFixture::mcpToken($container, $id);
         $user = (new KanboardAuthenticator($container))->authenticate('fold-agent', $token);
         self::assertNotNull($user);
         $this->context = new CallContext($user, 'full');

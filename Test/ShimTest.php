@@ -24,7 +24,7 @@ final class ShimTest extends TestCase
         $dir = $this->home . '/.config/kanboard';
         mkdir($dir, 0700, true);
         $this->tokenFile = $dir . '/' . self::USERNAME . '.token';
-        $this->token = bin2hex(random_bytes(24));
+        $this->token = 'kbmcp_42_' . bin2hex(random_bytes(32));
     }
 
     protected function tearDown(): void
@@ -181,6 +181,22 @@ final class ShimTest extends TestCase
         self::assertTrue(str_contains($stdout, '"mcpServers"'));
         self::assertTrue(str_contains($stdout, '[mcp_servers.'));
         self::assertSame(3, substr_count($stdout, self::TOKEN_VAR));
+    }
+
+    public function testInstallerAndShimRejectPersonalTokensWithoutChangingSavedCredentials(): void
+    {
+        $old = bin2hex(random_bytes(32));
+        file_put_contents($this->tokenFile, $this->token);
+        chmod($this->tokenFile, 0600);
+        [$status, $out, $err] = $this->runProcess([__DIR__ . '/../scripts/install-token.sh', self::USERNAME], $old);
+        self::assertSame(2, $status);
+        self::assertStringNotContainsString($old, $out . $err);
+        self::assertSame($this->token, file_get_contents($this->tokenFile));
+        $this->startEndpoint();
+        [$status, $out, $err] = $this->runShim($this->rpc('ping', 1), $old);
+        self::assertNotSame(0, $status);
+        self::assertStringNotContainsString($old, $out . $err);
+        self::assertFileDoesNotExist($this->home . '/methods');
     }
 
     public function testInstallerAcceptsAnMcpToken(): void

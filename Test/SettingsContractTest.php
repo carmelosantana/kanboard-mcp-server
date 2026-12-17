@@ -109,7 +109,7 @@ final class SettingsContractTest extends TestCase
         $section = $document->querySelector('#mcpserver-tokens[data-slot="settings-section"]');
         $this->assertNotNull($section);
         $this->assertNull($section->closest('form'));
-        $this->assertStringContainsString('Kanboard API tokens stop working with McpServer 0.5.0', $section->textContent);
+        $this->assertStringContainsString('Only named MCP tokens work here', $section->textContent);
         $this->assertStringNotContainsString('Showing the newest', $section->textContent);
         $rows = $section->querySelectorAll('tbody tr');
         $this->assertCount(2, $rows);

@@ -16,7 +16,7 @@ use Kanboard\Plugin\McpServer\Tools\Providers;
 
 class Plugin extends Base
 {
-    public const VERSION = '0.4.4-rc.4';
+    public const VERSION = '0.5.0';
 
     public function initialize()
     {
@@ -73,17 +73,9 @@ class Plugin extends Base
                 Delete::register($registry, $caller, $this->container, $profile);
                 Folded::registerAdmin($registry, $caller, $this->container);
 
-                foreach ([
-                    Composite\SeedPlan::class,
-                    Composite\Promote::class,
-                    Composite\CreateBoard::class,
-                    Composite\Wip::class,
-                    Composite\Whoami::class,
-                ] as $composite) {
-                    if (class_exists($composite)) {
-                        $composite::register($registry, $caller, $this->container);
-                    }
-                }
+                Composite\Promote::register($registry, $caller, $this->container);
+                Composite\Wip::register($registry, $caller, $this->container);
+                Composite\Whoami::register($registry, $caller, $this->container);
                 Providers::register($registry, $caller, $this->container);
             },
         );

@@ -12,7 +12,6 @@ use Kanboard\Core\Security\Role;
 use Kanboard\Core\Session\SessionHandler;
 use Kanboard\Core\Session\SessionManager;
 use Kanboard\Plugin\McpServer\Auth\TokenStore;
-use Kanboard\Plugin\McpServer\Ops\Limits;
 use Kanboard\Plugin\McpServer\Plugin;
 use PHPUnit\Framework\TestCase;
 use Pimple\Container;
@@ -34,8 +33,8 @@ abstract class McpRequestTestCase extends TestCase
         };
         (new Plugin($this->container))->initialize();
         (new SchemaHandler($this->container))->loadSchema('McpServer');
-        $this->memberHeader = $this->personalAuthorization('route-member', Role::APP_USER);
-        $this->adminHeader = $this->personalAuthorization('route-admin', Role::APP_ADMIN);
+        $this->memberHeader = $this->fixtureAuthorization('route-member', Role::APP_USER);
+        $this->adminHeader = $this->fixtureAuthorization('route-admin', Role::APP_ADMIN);
     }
 
     protected function tearDown(): void
@@ -119,10 +118,11 @@ abstract class McpRequestTestCase extends TestCase
         return 'Bearer ' . $username . ':' . $issued['token'];
     }
 
-    private function personalAuthorization(string $username, string $role): string
+    private function fixtureAuthorization(string $username, string $role): string
     {
         $token = bin2hex(random_bytes(32));
         $id = KanboardFixture::agent($this->container, $username, $token);
+        $token = KanboardFixture::mcpToken($this->container, $id);
         $this->container['db']->table('users')->eq('id', $id)->update(['role' => $role]);
         return 'Bearer ' . $username . ':' . $token;
     }
@@ -130,37 +130,13 @@ abstract class McpRequestTestCase extends TestCase
 
 final class ControllerTest extends McpRequestTestCase
 {
-    public function testCoreTokenRepliesCarryTheDeprecationNotice(): void
+    public function testPersonalApiTokensAreRejectedEvenForHealth(): void
     {
-        self::assertTrue($this->container['configModel']->save([
-            Limits::MODE => 'enforce',
-            Limits::USER => '3',
-        ]));
-        $this->container['memoryCache']->flush();
-
-        foreach ([
-            ['/mcp', 200],
-            ['/mcp/health', 200],
-            ['/mcp/admin', 403],
-            ['/mcp', 429],
-        ] as [$path, $expectedStatus]) {
-            [$status, $headers] = $this->request($path, $this->memberHeader);
-            self::assertSame($expectedStatus, $status);
-            self::assertSame('true', $headers['deprecation'] ?? null);
-            self::assertSame(
-                'Kanboard API tokens stop working with McpServer 0.5.0. Create an MCP token on your profile page.',
-                $headers['x-mcpserver-notice'] ?? null,
-            );
-        }
-
-        foreach ([
-            [$this->mcpTokenAuthorization('route-admin', 'read'), 200],
-            [null, 401],
-        ] as [$authorization, $expectedStatus]) {
-            [$status, $headers] = $this->request('/mcp', $authorization);
-            self::assertSame($expectedStatus, $status);
-            self::assertArrayNotHasKey('deprecation', $headers);
-            self::assertArrayNotHasKey('x-mcpserver-notice', $headers);
+        $token = bin2hex(random_bytes(32));
+        KanboardFixture::agent($this->container, 'old-client', $token);
+        foreach (['/mcp', '/mcp/health'] as $path) {
+            [$status] = $this->request($path, 'Bearer old-client:' . $token);
+            self::assertSame(401, $status);
         }
     }
 
@@ -183,7 +159,7 @@ final class ControllerTest extends McpRequestTestCase
         self::assertTrue($called);
     }
 
-    public function testHealthOnlyLoadsCountersForPersonalAppAdminCredentials(): void
+    public function testHealthOnlyLoadsCountersForNamedAppAdminCredentials(): void
     {
         $counters = ['route-member' => 3];
         $reads = 0;
@@ -195,7 +171,8 @@ final class ControllerTest extends McpRequestTestCase
         );
         $public = ['status' => 'ok', 'version' => (new Plugin($this->container))->getPluginVersion()];
 
-        foreach ([null, $this->memberHeader, 'Bearer jsonrpc:invalid'] as $authorization) {
+        self::assertSame(401, $this->request('/mcp/health', 'Bearer jsonrpc:invalid')[0]);
+        foreach ([null, $this->memberHeader] as $authorization) {
             [$status, $headers, $body] = $this->request('/mcp/health', $authorization);
             self::assertSame(200, $status);
             self::assertSame('no-store', $headers['cache-control']);

@@ -33,8 +33,8 @@ final class AuthTest extends TestCase
         $this->container = KanboardFixture::container();
         (new SchemaHandler($this->container))->loadSchema('McpServer');
         $this->store = new TokenStore($this->container['db']);
-        $this->token = bin2hex(random_bytes(16));
-        $this->userId = KanboardFixture::agent($this->container, 'agent', $this->token);
+        $this->userId = KanboardFixture::agent($this->container, 'agent', 'unused-core-token');
+        $this->token = KanboardFixture::mcpToken($this->container, $this->userId);
     }
 
     protected function tearDown(): void
@@ -42,7 +42,7 @@ final class AuthTest extends TestCase
         KanboardFixture::release($this->container ?? null);
     }
 
-    public function testPersonalTokenInitializesTheCallerSession(): void
+    public function testWriteTokenInitializesTheCallerSession(): void
     {
         $user = $this->authenticate();
         self::assertSame('agent', $user['username'] ?? null);
@@ -57,18 +57,10 @@ final class AuthTest extends TestCase
         $identity = (new KanboardAuthenticator($this->container))->authenticate('agent', $issued['token']);
 
         self::assertSame('read', $identity['mcp_token_scope'] ?? null);
-        self::assertFalse($identity['mcp_token_legacy']);
+        self::assertArrayNotHasKey('mcp_token_legacy', $identity);
         self::assertArrayNotHasKey('api_access_token', $identity);
         self::assertTrue($this->container['userSession']->isLogged());
         self::assertSame($this->userId, $this->container['userSession']->getId());
-    }
-
-    public function testCoreTokenStillWorksAndIsTaggedLegacy(): void
-    {
-        $identity = $this->authenticate();
-
-        self::assertSame('write', $identity['mcp_token_scope'] ?? null);
-        self::assertTrue($identity['mcp_token_legacy']);
     }
 
     public function testTokenOfAnotherUserIsRefused(): void
@@ -161,10 +153,11 @@ final class AuthTest extends TestCase
         self::assertDoesNotMatchRegularExpression('/[\x00-\x1f\x7f]/', $lines[0]);
     }
 
-    public function testJsonrpcIsRefusedEvenWithAValidPersonalToken(): void
+    public function testJsonrpcIsRefusedEvenWithAValidMcpToken(): void
     {
         // Give the reserved name valid credentials so removing its explicit guard fails this test.
-        KanboardFixture::agent($this->container, 'jsonrpc', $this->token);
+        $id = KanboardFixture::agent($this->container, 'jsonrpc', 'unused');
+        $this->token = KanboardFixture::mcpToken($this->container, $id);
         $this->container['configModel']->save(['api_token' => $this->token]);
         $user = (new KanboardAuthenticator($this->container))->authenticate('jsonrpc', $this->token);
         self::assertNull($user);
@@ -183,7 +176,7 @@ final class AuthTest extends TestCase
         // Locked, unknown and wrong-token callers do the same database work. Mutation: check isLocked first.
         self::assertTrue($this->container['userLockingModel']->lock('agent'));
         $queries = $this->queriesDuring(fn () => self::assertNull($this->authenticate()));
-        self::assertNotEmpty(array_filter($queries, static fn (string $sql) => str_contains($sql, 'api_access_token')));
+        self::assertNotEmpty(array_filter($queries, static fn (string $sql) => str_contains($sql, TokenStore::TABLE)));
     }
 
     public function testUnknownUserStillRunsTheTokenLookup(): void

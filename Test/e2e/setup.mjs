@@ -77,7 +77,7 @@ try {
     assert.equal(who.status(), 200);
     assert.equal(JSON.parse((await who.json()).result.content[0].text).user.username, 'admin');
     const list = await (await rpc({...request, method:'tools/list', params:{}})).json();
-    assert.ok(!list.result.tools.some(t => t.name === 'create_task'));
+    assert.ok(!list.result.tools.some(t => ['create_task', 'packet_forms', 'packet_admin'].includes(t.name)));
     const env = {PATH:process.env.PATH, HOME:home};
     const output = execFileSync('bash', ['scripts/install-token.sh', 'admin', endpoint], {input:token, cwd:root, env});
     assert.ok(!output.includes(token));
@@ -92,6 +92,16 @@ try {
     await row.getByText('Revoke').click();
     await row.waitFor({state:'detached'});
     assert.equal((await rpc(request)).status(), 401);
+    await page.locator('[name=agent_id]').selectOption({label:'parity.claude'});
+    await page.locator('[name=name]').fill('Agent UI check');
+    await page.getByRole('button', {name:'Create token'}).click();
+    const agentToken = await page.locator('#mcp-token').inputValue();
+    assert.equal(await page.locator('#mcp-token').getAttribute('data-username'), 'parity.claude');
+    const agentWho = await page.request.post(endpoint, {
+        headers:{Authorization:'Bearer parity.claude:' + agentToken}, data:request
+    });
+    assert.equal(JSON.parse((await agentWho.json()).result.content[0].text).user.username, 'parity.claude');
+    console.log('PASS admin issued a named token for a roster agent and verified whoami');
     assert.deepEqual(errors, []);
     console.log('PASS settings, health, create, 2 screens × 4 layouts, read scope, HTTP + stdio whoami, Last used, revoke → 401');
 } finally {

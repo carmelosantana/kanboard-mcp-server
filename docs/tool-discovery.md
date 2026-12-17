@@ -6,25 +6,25 @@
 `/mcp/core` for routine tasks on clients that load everything. Reserve `/mcp/go`
 for callers that depend on Go names. Use `/mcp/admin` or `/mcp/go-admin` only for
 administrative work. With AgentChat and a write token the [documented counts](../README.md#choose-one-endpoint)
-are 45 grouped, 22 core, 155 Go and 47 or 182 on the respective admin routes.
+are 43 grouped, 22 core, 155 Go and 45 or 182 on the respective admin routes.
 Scope and plugins affect availability. [Go compatibility](parity.md) preserves names with known differences.
 
 ## Catalog cost
 
 [Packaged workflow](../Test/e2e/workflow.mjs) on Kanboard 1.2.58 with AgentChat,
-Agents, Broadside and TimeReport, using a write token. The measure is UTF-8
+Agents, Broadside, Packet 1.1 and TimeReport, using a write token. The measure is UTF-8
 bytes of `JSON.stringify(result.tools)`. It excludes transport framing. It measures
 the list sent to the client. The client decides what enters the model context.
 
 | Endpoint | Tools | Catalog bytes |
 | --- | ---: | ---: |
 | `/mcp/core` | 22 | 17,034 |
-| `/mcp` | 45 | 39,427 |
+| `/mcp` | 44 | 39,139 |
 | `/mcp/go` | 155 | 66,097 |
-| `/mcp/admin` | 47 | 41,943 |
+| `/mcp/admin` | 47 | 42,951 |
 | `/mcp/go-admin` | 182 | 74,842 |
 
-The grouped catalog is 40% smaller than the non-admin Go catalog. Core saves
+The grouped catalog is 41% smaller than the non-admin Go catalog. Core saves
 74% and omits operations. These are different tool sets. For full Go-name
 coverage, let a search-capable client index the authorized Go route. On an
 eager client, registering the grouped and Go routes together duplicates most
@@ -121,31 +121,24 @@ provider search. Load the selected schema before calling, allow only registered
 names and keep an eager fallback. Test refresh, two users with different
 permissions and the cost of repeated listing before enabling it by default.
 
-### Simplification order
+### Changes in 0.5
 
-1. **Consolidate definitions.** Keep one explicit mapping from Go names to
-   reviewed handlers and build grouped action schemas from the same argument
-   definitions. Start with simple reads in [Folded](../Tools/Folded.php).
-   Preserve parameter renames, required fields, admin checks and exceptions
-   such as file size checks. Compare both catalogs and run the two
-   [parity suites](parity.md) before changing defaults.
-2. **Review custom workflows with users.** `seed_plan` and `create_board` account
-   for 286 lines outside the Go catalog. Check audit usage before retiring
-   them. A host recipe must preserve repeatability, error recovery and write
-   approvals. Keep `whoami` for setup and leave `promote` intact while it owns
-   recovery from partial writes.
-3. **Finish the token migration.** Remove the legacy personal API token path
-   after moving clients and parity fixtures to named tokens. Keep Go as the
-   comparison baseline while the migration is active.
-4. **Set an explicit feature budget.** [Chat](../Tools/Chat.php) accounts for
-   361 lines and seven optional Go names. Removing it also removes project
-   rooms, inbox and leases. Moving it into AgentChat changes ownership without
-   reducing the combined code. Keep it optional pending a usage decision.
-
-Track first-party runtime lines separately from migration scripts, tests,
-documentation and bundled code. Even removing both custom workflows and chat
-would save at most 647 lines of their implementations. Reaching half of the
-original runtime needs a larger scope decision.
+- [Grouped reads](../Tools/Folded.php) share 43 argument definitions with
+  the [Go catalog](../Tools/go-tools.json). Keep the explicit handler mapping
+  and special cases such as parameter renames and file limits.
+- Board creation and plan seeding are harness workflows. Use the grouped
+  operations with recovery and metadata checks described in the [migration
+  guide](../README.md#move-a-go-client). Keep the Go comparison through cutover.
+- Set up a named MCP token for each client. Administrators can issue one for
+  active roster agents. Personal Kanboard API tokens no longer authenticate here.
+- Keep [AgentChat](../Tools/Chat.php) optional for shared project rooms, inboxes
+  and leases. Use T3 for dispatch and private coordination.
+- Enabled plugins can ship a [manifest and local handlers](../README.md#add-a-plugin-tool).
+  With Packet, set Kanboard's application URL to the actual board URL before
+  testing public submissions. Discover forms and validate synthetic inputs via
+  `packet_forms`. An administrator who belongs to the project can create a
+  disabled draft via `packet_admin`. A human enables it in Packet settings.
+  Refresh discovery after enabling a plugin.
 
 ## Who runs code and approves changes
 
