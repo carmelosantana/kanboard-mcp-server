@@ -9,6 +9,7 @@ use McpServerVendor\PHPAgents\Mcp\Server\ToolError;
 use InvalidArgumentException;
 use JsonRPC\Exception\AccessDeniedException;
 use JsonRPC\Exception\ResponseException;
+use Kanboard\Plugin\Agents\Api\AgentAccessMiddleware;
 use Pimple\Container;
 
 final class ProcedureCaller
@@ -53,6 +54,13 @@ final class ProcedureCaller
         self::guardIds($params);
 
         try {
+            // In-process calls skip the JSON-RPC middleware chain. Preserve Agents' owner grants
+            // on project creation, even when it happens inside a composite tool.
+            if (in_array($procedure, ['createProject', 'createMyPrivateProject'], true)
+                && isset($this->container['pluginLoader']) && array_key_exists('Agents', $this->container['pluginLoader']->getPlugins())
+                && class_exists(AgentAccessMiddleware::class)) {
+                (new AgentAccessMiddleware($this->container))->execute(null, null, $procedure);
+            }
             $result = $this->container['api']->getProcedureHandler()->executeProcedure($procedure, $params);
         } catch (AccessDeniedException $error) {
             throw new ToolError('Access denied', previous: $error);
@@ -62,7 +70,7 @@ final class ProcedureCaller
             throw new ToolError($procedure . ': ' . $error->getMessage(), previous: $error);
         }
 
-        if ($result === false) {
+        if ($result === false && !in_array($procedure, ['isActiveUser', 'isGroupMember', 'hasSubtaskTimer'], true)) {
             throw new ToolError($procedure . ' returned false');
         }
 

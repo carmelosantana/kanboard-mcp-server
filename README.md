@@ -1,47 +1,142 @@
 # McpServer
 
-Model Context Protocol server for Kanboard. This development skeleton registers the
-bundled protocol core. Routes and tools are added in later tasks.
+Connect T3 Code or another MCP client directly to Kanboard over Streamable HTTP.
+The plugin uses your Kanboard account and project permissions. No separate Go process,
+Node chat server, supervisor or background worker is required.
 
-Requires Kanboard 1.2.49 or later and PHP 8.4 or later.
+**Upgrading to 0.5** — Switch every client to a named MCP token. Kanboard personal
+API tokens no longer authenticate to McpServer. The public health check still
+works without credentials. Update client workflows that called `create_board`
+or `seed_plan` to use the grouped project, board, task and metadata operations.
 
-## Tokens
+## Connect your first client
 
-Open **MCP tokens** on your Kanboard profile page to create a named token.
-Copy the full `kbmcp_<id>_<secret>` token when you create it. McpServer shows
-it only once and stores only a SHA-256 hash of the secret.
+1. Install **McpServer** through ModMenu or [unpack the release ZIP](https://docs.kanboard.org/v1/admin/plugins/)
+   so `plugins/McpServer/Plugin.php` exists. Use Kanboard 1.2.49+ with PHP 8.4+.
+2. An administrator can open **Settings → MCP Server → Check server health**.
+   Look for `"status":"ok"` and the expected version. The health check only confirms the server responds.
+3. Go to **Profile → MCP tokens**. Name the device and start with **Read-only** for **30 days**.
+   For task edits, plugin providers or the chat inbox choose **Read-write**. Save the token before leaving.
+4. In your client's MCP server settings, add a Streamable HTTP server named `kanboard`.
+   Copy the server URL and use **Copy username and token** for the bearer token field.
+   If the client asks for a header, use `Authorization: Bearer alice:<token>`, replacing alice and the token.
+   Use HTTPS except on loopback. Keep the credential in your client's private secret storage.
+5. Ask the client to call `whoami`. Check the username, roles and version, then check **Last used**
+   on your tokens page. Revoke a lost or unused token there.
 
-- **Read-only** (`read`) allows McpServer's own read tools and blocks write tools. Tools that other plugins add (provider tools) and AgentChat's write and inbox tools need a read-write token.
-- **Read-write** (`write`) allows both, subject to your Kanboard permissions.
+If URL rewriting is off, the page supplies the query-string endpoint automatically.
+For a manual check, use `/?controller=McpController&action=health&plugin=McpServer`.
+Use `action=full` for the default client, `go` for existing Go workflows or `goAdmin` for administrators.
 
-Choose an expiry of 7, 30, 90, or 365 days, or select **Never**. You can revoke
-your own tokens from your profile. Administrators can revoke any user's token
-from the **MCP Server** settings page.
+### Stdio clients
 
-Personal Kanboard API tokens still authenticate MCP requests in McpServer 0.4.0
-and are deprecated for MCP use. McpServer 0.5.0 will remove support for them.
+From a local copy of the plugin, run the command displayed under **Other connection options**.
+The following example uses URL rewriting.
 
-The stdio shim (`shim/mcp-stdio.php`) and token installer
-(`scripts/install-token.sh`) accept either token type in 0.4.0. The shim reads
-the token from the environment or a mode 600 token file. Run
-`scripts/install-token.sh <username>` and supply the token on standard input
-to create the file.
+```sh
+bash scripts/install-token.sh alice https://board.example.com/mcp
+```
 
-## Tool counts
+Paste just the token at the hidden prompt. This replaces the local token and endpoint
+files for that username under `~/.config/kanboard/` (mode 600). It prints client configuration
+for Claude Code and Codex. The shim requires PHP with curl. An existing `KANBOARD_TOKEN_ALICE`
+environment variable takes precedence over the file. Omit the URL to keep the existing JSON config.
 
-McpServer's own tools, with AgentChat 0.5.0 or later installed:
+### Choose one endpoint
 
-| Route | Tools |
+| Route | Use | Write-token tools with AgentChat |
+|---|---|---:|
+| `/mcp` | Default for new clients | 43 |
+| `/mcp/core` | Smaller working set | 22 |
+| `/mcp/admin` | Grouped tools with user and group management | 45 |
+| `/mcp/go` | Existing Go tool names | 155 |
+| `/mcp/go-admin` | All Go names, app administrators only | 182 |
+
+Read-only tokens advertise fewer tools. Provider plugins extend the grouped routes.
+AgentChat 0.5+ adds seven Go names, four grouped tools and two core tools.
+Agents supplies roster functions, Broadside supplies artifacts and TimeReport supplies progress and XP.
+Some tools require those plugins to execute even if listed.
+
+### Add a plugin tool
+
+Place `mcp-tools.json` next to your plugin’s `Plugin.php` so release packaging
+includes it. Existing `docs/mcp-tools.json` files are a fallback. McpServer
+loads one manifest per enabled plugin. A named read-write token is required.
+A client may need to refresh its tools after installation.
+
+```json
+{
+  "plugin": "Example", "version": "1.0.0", "errors": {},
+  "tools": [{
+    "name": "example_forms", "description": "List project forms.",
+    "profiles": ["full", "admin"], "annotations": {"readOnlyHint": true},
+    "argumentSchemas": {"project_id": {"type": "integer", "minimum": 1}},
+    "actions": [{"name": "list", "handler": "listForms",
+      "params": {"required": ["project_id"], "optional": []}, "errors": []}]
+  }]
+}
+```
+
+Return `['listForms' => $forms->listForms(...)]` from the plugin’s public
+`getMcpHandlers(): array`. The closure receives the declared argument array.
+Enforce project membership and any extra permissions in the handler using
+Kanboard’s authenticated session. Return only fields the caller may see.
+Use `procedure` instead of `handler` to call an existing Kanboard procedure.
+A local handler never needs the user's API password. Scalar schemas support
+string, integer, number and boolean, plus description and integer minimum.
+Destructive actions, duplicate names and invalid manifests are rejected.
+
+Packet 1.1 adds `packet_forms` to the grouped full and admin routes, and
+`packet_admin` to the grouped admin route. For a first check, call
+`packet_forms` with `{"action":"list","project_id":12}` using a project you
+belong to. The Go vocabulary stays fixed.
+
+### Tool discovery
+
+Register a single route. For a client with native tool search, let the client defer
+individual definitions. McpServer leaves every tool eligible for search. Clients
+that load the entire list can use `/mcp/core`. A smaller route limits what can be
+called, even with search. A client needing all individual board operations can use
+the Go route with native search. Admin operations still require a separate admin role.
+
+The harness controls search for external MCP servers in T3. For
+[programmatic calls](docs/tool-discovery.md#credentials-for-programmatic-calls),
+keep the named MCP token in the client and expose only approved operations to
+isolated code. A direct Kanboard API token is unnecessary.
+
+### Move a Go client
+
+Keep its existing configuration for rollback. Add the HTTP connection under a temporary
+name, call `get_me` and `get_projects`, then try one test task on a disposable board.
+Switch one client at a time. Disable its old registration only after those checks pass.
+To roll back, restore the old registration and revoke the new token. Avoid running both dispatchers.
+
+The compatibility routes preserve tool names with [documented behavior differences](docs/parity.md).
+Repeat the target ID in `confirm_id` for deletions. Account deletion, LDAP creation and bulk attachment
+removal require the admin route. `create_test_task` uses normal permissions.
+Use `get_me` on the Go routes in place of the compact routes' `whoami`.
+
+Use [T3 for agent dispatch](docs/t3-dispatch.md) and Kanboard for ownership and results.
+The standalone overseer and its wake hooks are retired. Remove its inbox, doorbell and
+stop hooks from your client configuration. T3 handles session coordination. AgentChat
+is optional for project rooms and leases. Leases require a project ID and repository.
+
+### Troubleshooting
+
+| Symptom | Check |
 |---|---|
-| `/mcp` | 45 |
-| `/mcp/core` | 22 |
-| `/mcp/admin` | 47 |
+| 401 | Check the username prefix, token expiry and whether the proxy forwards Authorization. |
+| 403 | Use a non-admin route for a regular account. Check membership for project operations. |
+| 404 or HTML response | Copy the URL shown by Kanboard, including its subdirectory and query string. |
+| 405 | Use POST for MCP calls. Use the health URL in a browser. |
+| 429 | Stop automatic retries, fix the client, then wait for Retry-After. |
+| Missing tools | Check the selected endpoint, token scope and installed plugins. Refresh the client. |
 
-Other plugins add provider tools on top, for read-write tokens. Deploy 1.0.1 adds
-`deploy_read` and `deploy_write`, so `/mcp` lists 47 tools when Deploy is installed
-and `/mcp/core` still lists 22. A check that counts `tools/list` has to add the
-provider tools of the plugins installed on that Kanboard. Without AgentChat the four
-chat tools are absent (two on `/mcp/core`).
+For an API-only agent, an administrator opens **Profile → MCP tokens** on
+their own profile and selects the active roster account under **Account**.
+Check the displayed username before saving. Use **Settings → MCP Server**
+to check last use or revoke an agent token.
+McpServer stores only a SHA-256 hash of each secret. Administrators can revoke tokens from **Settings → MCP Server**.
 
 ## Claiming a task
 

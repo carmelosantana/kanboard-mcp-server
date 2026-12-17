@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0 — 2026-12-17
+
+- Require named MCP credentials on every authenticated route. Replace Kanboard personal API tokens before upgrading. Administrators can create credentials for active Agents roster accounts.
+- Register plugin-provided tools from packaged manifests and explicit local handlers. Packet 1.1 supplies form previews and admin drafts.
+- Replace `create_board` and `seed_plan` with client workflows using grouped operations. Update the Kanboard skills with this release.
+- Share the argument lists of 43 simple reads across grouped and Go endpoints.
+
+- Retire traffic-based limit suggestions and their sampling writes. Keep saved limits, manual controls and audit metrics.
+- Allow clients to defer every tool. Report complete, private tool lists with zero cache lifetime for MCP 2026-07-28 and keep legacy lists unchanged.
+- Retire the standalone overseer comparison and keep project chat optional.
+- Use a portable chmod invocation for the macOS token installer.
+- Ship the tool catalog with the plugin, including when the release omits documentation.
+- Add optional Go tool names at `/mcp/go` and `/mcp/go-admin`. Existing routes keep their compact tool sets.
+- Guide users from health check to token creation, HTTP or stdio configuration, and identity verification.
+- Apply the Agents plugin's access sync and project ownership rules to in-process requests.
+- Refuse unsupported private delivery and task suppression in project chat.
+
 ## 0.4.3 — 2026-12-15
 
 - Support both older and current Kanboard logger signatures in the test suite.

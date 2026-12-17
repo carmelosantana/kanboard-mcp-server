@@ -17,6 +17,8 @@ use Kanboard\Plugin\McpServer\Ops\BodyLimit;
 use Kanboard\Plugin\McpServer\Ops\ClientIp;
 use Kanboard\Plugin\McpServer\Ops\Limits;
 use Kanboard\Plugin\McpServer\Plugin;
+use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
+use Kanboard\Plugin\McpServer\Tools\GoProfile;
 
 final class McpController extends BaseController
 {
@@ -35,6 +37,16 @@ final class McpController extends BaseController
         $this->handleProfile('admin');
     }
 
+    public function go(): void
+    {
+        $this->handleProfile('full', go: true);
+    }
+
+    public function goAdmin(): void
+    {
+        $this->handleProfile('admin', go: true);
+    }
+
     public function health(): void
     {
         $this->handleProfile('full', health: true);
@@ -46,17 +58,17 @@ final class McpController extends BaseController
         $this->respond(404, ['Content-Type' => 'text/plain; charset=utf-8'], 'Not found.');
     }
 
-    private function handleProfile(string $profile, bool $health = false): void
+    private function handleProfile(string $profile, bool $health = false, bool $go = false): void
     {
         try {
-            [$status, $headers, $body] = $this->dispatchProfile($profile, $health);
+            [$status, $headers, $body] = $this->dispatchProfile($profile, $health, $go);
         } finally {
             $this->removeSessionCookie();
         }
         $this->respond($status, $headers, $body);
     }
 
-    private function dispatchProfile(string $profile, bool $health): array
+    private function dispatchProfile(string $profile, bool $health, bool $go): array
     {
         $registry = new ToolRegistry();
         $limits = new Limits($this->db, $this->configModel);
@@ -78,12 +90,10 @@ final class McpController extends BaseController
         $reservation = null;
         $denied = false;
         $isAdmin = false;
-        $legacy = false;
         $event = [];
-        $authorize = function (array $user) use ($registry, $profile, $limits, $body, $health, &$denied, &$userId, &$isAdmin, &$legacy): bool {
+        $authorize = function (array $user) use ($registry, $profile, $limits, $body, $health, $go, &$denied, &$userId, &$isAdmin): bool {
             $userId = (int) $user['id'];
             $isAdmin = $user['role'] === Role::APP_ADMIN;
-            $legacy = (bool) ($user['mcp_token_legacy'] ?? false);
             $limits->claimUser($userId);
             if ($profile === 'admin' && !$isAdmin) {
                 $denied = true;
@@ -97,16 +107,16 @@ final class McpController extends BaseController
             if (!$health) {
                 $limits->checkBody(strlen($body));
                 $register = $this->container['mcpServerRegisterTools'];
-                if ($scope !== 'write') {
-                    $unfiltered = new ToolRegistry();
-                    $register($unfiltered, $profile);
-                    foreach ($unfiltered->list() as $tool) {
-                        if (($tool->annotations['readOnlyHint'] ?? false) === true) {
-                            $registry->add($tool);
-                        }
+                $source = new ToolRegistry();
+                $register($source, $profile);
+                $tools = $source->forProfile($profile);
+                if ($go) {
+                    $tools = GoProfile::adapt($tools, $profile, new ProcedureCaller($this->container));
+                }
+                foreach ($tools->list() as $tool) {
+                    if ($scope === 'write' || ($tool->annotations['readOnlyHint'] ?? false) === true) {
+                        $registry->add($tool);
                     }
-                } else {
-                    $register($registry, $profile);
                 }
             }
             return true;
@@ -159,7 +169,7 @@ final class McpController extends BaseController
                 'Content-Type' => 'text/plain; charset=utf-8',
                 'Retry-After' => (string) $retryAfter,
             ], 'Too many requests.'];
-        } elseif ($health) {
+        } elseif ($health && ($anonymousHealth || $userId !== null)) {
             $status = ['status' => 'ok', 'version' => Plugin::VERSION];
             if ($isAdmin) {
                 $counters = $this->container['mcpServerHealthCounters'] ?? static fn (): array => [];
@@ -169,11 +179,6 @@ final class McpController extends BaseController
             if ($anonymousHealth) {
                 return $reply;
             }
-        }
-
-        if ($legacy) {
-            $reply[1]['Deprecation'] = 'true';
-            $reply[1]['X-McpServer-Notice'] = 'Kanboard API tokens stop working with McpServer 0.5.0. Create an MCP token on your profile page.';
         }
 
         // The adapter may return an arbitrary client-supplied name. Persist

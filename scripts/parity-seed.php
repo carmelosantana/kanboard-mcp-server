@@ -2,7 +2,7 @@
 
 // Seeds the parity fixture into a throwaway Kanboard. Run inside the container by parity.sh:
 //   php plugins/McpServer/scripts/parity-seed.php > tokens.json
-// Prints {"users": {"<role>": {"username", "token"}}} on stdout. Never run it on a real board.
+// Prints {"users": {"<role>": {"username", "token", "goToken"}}} on stdout. Never run it on a real board.
 
 declare(strict_types=1);
 
@@ -108,8 +108,10 @@ $artifact = $broadside->artifactPublish($alpha, 'Parity notes', "# Notes\n\nSeed
 $ok($broadside->artifactCommentCreate($artifact['artifact_id'] ?? $artifact['id'] ?? 0, 'Seeded comment'), 'artifact comment');
 $_SESSION = [];
 
+$store = new \Kanboard\Plugin\McpServer\Auth\TokenStore($c['db']);
+$mcp = static fn (int $id): string => $store->issue($id, 'Fixture', 'write', time() + 3600)['token'];
 echo json_encode(['users' => [
-    'admin' => ['username' => 'admin', 'token' => $adminToken],
-    'agent' => ['username' => $agentA['username'], 'token' => $agentA['token']],
-    'agent2' => ['username' => $agentB['username'], 'token' => $agentB['token']],
+    'admin' => ['username' => 'admin', 'token' => $mcp($adminId), 'goToken' => $adminToken],
+    'agent' => ['username' => $agentA['username'], 'token' => $mcp($a), 'goToken' => $agentA['token']],
+    'agent2' => ['username' => $agentB['username'], 'token' => $mcp($b), 'goToken' => $agentB['token']],
 ]], JSON_THROW_ON_ERROR), "\n";

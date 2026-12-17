@@ -41,9 +41,6 @@ final class TokenStoreTest extends TestCase
         self::assertSame(1, preg_match('/\Akbmcp_([1-9][0-9]{0,9})_([0-9a-f]{64})\z/', $issued['token'], $matches));
         self::assertSame((string) $issued['id'], $matches[1]);
         self::assertLessThanOrEqual(2147483647, $issued['id']);
-        self::assertTrue(TokenStore::looksLike($issued['token']));
-        self::assertTrue(TokenStore::looksLike('kbmcp_invalid'));
-        self::assertFalse(TokenStore::looksLike('owner-core-token'));
 
         $row = $this->container['db']->table('mcpserver_tokens')->eq('id', $issued['id'])->findOne();
         self::assertSame(hash('sha256', $matches[2]), $row['token_hash']);
@@ -107,6 +104,7 @@ final class TokenStoreTest extends TestCase
     }
 
     /** @dataProvider invalidIssueValues */
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidIssueValues')]
     public function testIssueValidatesNameScopeAndExpiry(string $name, string $scope, ?int $expiryOffset): void
     {
         $this->expectException(InvalidArgumentException::class);

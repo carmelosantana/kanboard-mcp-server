@@ -64,6 +64,12 @@ final class KanboardFixture
         }
     }
 
+    public static function mcpToken(Container $container, int $userId): string
+    {
+        (new \Kanboard\Core\Plugin\SchemaHandler($container))->loadSchema('McpServer');
+        return (new \Kanboard\Plugin\McpServer\Auth\TokenStore($container['db']))->issue($userId, 'Fixture', 'write', null)['token'];
+    }
+
     public static function agent(Container $container, string $username, string $token): int
     {
         $id = $container['userModel']->create([

@@ -16,7 +16,7 @@ use Kanboard\Plugin\McpServer\Tools\Providers;
 
 class Plugin extends Base
 {
-    public const VERSION = '0.4.3';
+    public const VERSION = '0.5.0';
 
     public function initialize()
     {
@@ -26,6 +26,8 @@ class Plugin extends Base
             '/mcp' => 'full',
             '/mcp/core' => 'core',
             '/mcp/admin' => 'admin',
+            '/mcp/go' => 'go',
+            '/mcp/go-admin' => 'goAdmin',
             '/mcp/health' => 'health',
             '/mcp/:unmatched' => 'unknownPath',
         ];
@@ -33,7 +35,7 @@ class Plugin extends Base
         foreach ($routes as $path => $action) {
             $this->route->addRoute($path, 'McpController', $action, 'McpServer');
         }
-        $this->applicationAccessMap->add('SettingsController', ['show', 'save', 'confirmApply', 'applyRecommendations'], Role::APP_ADMIN);
+        $this->applicationAccessMap->add('SettingsController', ['show', 'save'], Role::APP_ADMIN);
         $this->applicationAccessMap->add('TokenController', ['index', 'create', 'revoke'], Role::APP_USER);
         $this->hook->on('template:config:sidebar', ['template' => 'McpServer:config/sidebar']);
         $this->hook->on('template:user:sidebar:actions', ['template' => 'McpServer:user/sidebar']);
@@ -71,17 +73,9 @@ class Plugin extends Base
                 Delete::register($registry, $caller, $this->container, $profile);
                 Folded::registerAdmin($registry, $caller, $this->container);
 
-                foreach ([
-                    Composite\SeedPlan::class,
-                    Composite\Promote::class,
-                    Composite\CreateBoard::class,
-                    Composite\Wip::class,
-                    Composite\Whoami::class,
-                ] as $composite) {
-                    if (class_exists($composite)) {
-                        $composite::register($registry, $caller, $this->container);
-                    }
-                }
+                Composite\Promote::register($registry, $caller, $this->container);
+                Composite\Wip::register($registry, $caller, $this->container);
+                Composite\Whoami::register($registry, $caller, $this->container);
                 Providers::register($registry, $caller, $this->container);
             },
         );
@@ -114,7 +108,7 @@ class Plugin extends Base
 
     public function getPluginHomepage()
     {
-        return 'https://github.com/carmelosantana/kanboard-plugins';
+        return 'https://github.com/carmelosantana/kanboard-mcp-server';
     }
 
     public function getCompatibleVersion()

@@ -30,6 +30,7 @@ final class HotToolsTest extends TestCase
         $this->container = KanboardFixture::container();
         $token = bin2hex(random_bytes(16));
         $this->userId = KanboardFixture::agent($this->container, 'hot-agent', $token);
+        $token = KanboardFixture::mcpToken($this->container, $this->userId);
         $user = (new KanboardAuthenticator($this->container))->authenticate('hot-agent', $token);
         self::assertNotNull($user);
         $this->user = $user;
@@ -44,7 +45,7 @@ final class HotToolsTest extends TestCase
         KanboardFixture::release($this->container ?? null);
     }
 
-    public function testHotToolsKeepTheGoSchemasAndAreAlwaysLoadedInEachProfile(): void
+    public function testCoreToolsKeepTheirSchemasAndAllowClientDeferral(): void
     {
         $names = [
             'artifact', 'close_task', 'create_comment', 'create_subtask', 'create_task', 'create_task_link',
@@ -53,8 +54,8 @@ final class HotToolsTest extends TestCase
             'update_task',
         ];
         // Preserve JSON objects, including get_me's empty properties object.
-        $goTools = json_decode(file_get_contents(__DIR__ . '/../docs/go-tools.json'), flags: JSON_THROW_ON_ERROR);
-        $goSchemas = array_column($goTools, 'inputSchema', 'name');
+        $goTools = json_decode(file_get_contents(__DIR__ . '/../Tools/go-tools.json'), flags: JSON_THROW_ON_ERROR);
+        $goSchemas = array_column($goTools, 'inputSchema', 'old');
         unset($goSchemas['create_task']->properties->creator_id);
         $action = $goSchemas['artifact']->properties->action;
         $action->enum = array_values(array_diff($action->enum, ['remove']));
@@ -68,7 +69,7 @@ final class HotToolsTest extends TestCase
                     json_encode($tool['inputSchema'], JSON_THROW_ON_ERROR),
                     $name,
                 );
-                self::assertTrue($tool['_meta']['anthropic/alwaysLoad'], $name);
+                self::assertFalse($tool['_meta']['anthropic/alwaysLoad'] ?? false, $name);
             }
         }
     }

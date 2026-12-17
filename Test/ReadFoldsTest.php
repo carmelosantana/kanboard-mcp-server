@@ -32,7 +32,7 @@ final class ReadFoldsTest extends TestCase
     {
         $this->container = KanboardFixture::container();
         $this->container->register(new ExternalLinkProvider());
-        $storage = $this->createMock(ObjectStorageInterface::class);
+        $storage = $this->createStub(ObjectStorageInterface::class);
         $storage->method('put')->willReturnCallback(function ($path, $data): void {
             $this->files[$path] = $data;
         });
@@ -49,6 +49,24 @@ final class ReadFoldsTest extends TestCase
     protected function tearDown(): void
     {
         KanboardFixture::release($this->container ?? null);
+    }
+
+    public function testGroupedReadsDescribeTheSameArgumentsAsTheirIndividualTools(): void
+    {
+        $this->fixture();
+        $tools = array_column($this->dispatch('tools/list', [], 'full')['result']['tools'], null, 'name');
+        foreach (\Kanboard\Plugin\McpServer\Tools\GoProfile::catalog() as $entry) {
+            if (!in_array($entry['tool'], ['board_read', 'metadata_read', 'tag_read', 'project_read'], true)
+                || $entry['action'] === 'list') {
+                continue;
+            }
+            $properties = $tools[$entry['tool']]['inputSchema']['properties'];
+            foreach ($entry['inputSchema']['properties'] as $key => $field) {
+                $usage = in_array($key, $entry['inputSchema']['required'] ?? [], true) ? 'required' : 'optional';
+                self::assertStringContainsString($entry['action'] . " ($usage)", $properties[$key]['description']);
+                self::assertSame(str_ends_with($key, "_id") ? "integer" : $field["type"], $properties[$key]['type']);
+            }
+        }
     }
 
     public function testEveryFoldedGoReadHasExactlyOneActionAndEveryActionAnswers(): void
@@ -159,18 +177,12 @@ final class ReadFoldsTest extends TestCase
             }
         }
 
-        $inventory = json_decode(file_get_contents(__DIR__ . '/../docs/tools.json'), true, flags: JSON_THROW_ON_ERROR);
+        $inventory = json_decode(file_get_contents(__DIR__ . '/../Tools/go-tools.json'), true, flags: JSON_THROW_ON_ERROR);
         $expected = [];
         foreach ($inventory as $row) {
-            if ($row['rw'] !== 'read' || $row['final'] !== 'fold') {
-                continue;
+            if (str_ends_with($row['tool'], '_read') && !in_array($row['tool'], ['user_read', 'chat_read'], true)) {
+                $expected[] = $row['old'];
             }
-            $domain = $row['domain'];
-            // The admin user/group, chat and whoami folds are covered by their own tasks.
-            if (in_array($domain, ['chat', 'system'], true) || ($domain === 'user' && $row['admin'])) {
-                continue;
-            }
-            $expected[] = $row['name'];
         }
         self::assertEqualsCanonicalizing($expected, $mapped);
 
@@ -226,6 +238,19 @@ final class ReadFoldsTest extends TestCase
             self::assertSame(5, $result['structuredContent']['data']['size']);
         }
         self::assertSame(0, $this->storageReads);
+    }
+
+    public function testDownloadsCheckActualBytesWhenMetadataIsStale(): void
+    {
+        $fixture = $this->fixture(cap: 5);
+        foreach (array_keys($this->files) as $path) {
+            $this->files[$path] .= 'x';
+        }
+        foreach ($this->downloads($fixture) as [$action, $args]) {
+            $result = $this->call('file_read', $action, $args)['result'];
+            self::assertTrue($result['isError']);
+            self::assertSame(['size' => 6, 'limit' => 5], $result['structuredContent']['data']);
+        }
     }
 
     public function testProjectFileReadsRequireMatchingProjectAndAdminListRequiresAdminLane(): void
@@ -295,6 +320,7 @@ final class ReadFoldsTest extends TestCase
     {
         $token = bin2hex(random_bytes(16));
         $id = KanboardFixture::agent($this->container, $name, $token);
+        $token = KanboardFixture::mcpToken($this->container, $id);
         $this->container['db']->table('users')->eq('id', $id)->update(['role' => $role]);
         $user = (new KanboardAuthenticator($this->container))->authenticate($name, $token);
         self::assertNotNull($user);

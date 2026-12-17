@@ -47,8 +47,8 @@ if ($token === '') {
     $token = trim((string) stream_get_contents($file));
     fclose($file);
 }
-if ($token === '' || preg_match('/[\x00-\x20\x7f]/', $token)) {
-    fail("invalid personal token for $username");
+if (!preg_match('/\Akbmcp_[1-9][0-9]{0,9}_[0-9a-f]{64}\z/', $token)) {
+    fail("expected a named MCP token for $username");
 }
 
 // The server refuses bodies over 8 MiB (Ops\BodyLimit::HARD_MAX); the shim never buffers more than that per line.

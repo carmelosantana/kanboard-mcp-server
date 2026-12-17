@@ -47,7 +47,7 @@ final class TokenControllerTest extends TestCase
         KanboardFixture::release($this->container ?? null);
     }
 
-    public function testIndexListsOwnTokensAndShowsTheDeprecationNotice(): void
+    public function testIndexListsOwnTokensAndExplainsNamedTokens(): void
     {
         $own = $this->store->issue($this->member, '<Work client>', 'read', null);
         $other = $this->store->issue($this->otherUser, 'Other client', 'write', null);
@@ -55,11 +55,14 @@ final class TokenControllerTest extends TestCase
 
         $this->assertSame(200, $response->statusCode);
         $this->assertSame('no-store', $response->headers['Cache-Control'] ?? null);
+        $page = HTMLDocument::createFromString($response->body, LIBXML_NOERROR);
+        $this->assertSame('read', $page->querySelector('select[name="scope"] option[selected]')?->getAttribute('value'));
+        $this->assertSame('30', $page->querySelector('select[name="expiry"] option[selected]')?->getAttribute('value'));
         $this->assertStringContainsString('&lt;Work client&gt;', $response->body);
         $this->assertStringContainsString('kbmcp_' . $own['id'] . '_…', $response->body);
         $this->assertStringNotContainsString('Other client', $response->body);
         $this->assertStringNotContainsString('kbmcp_' . $other['id'] . '_…', $response->body);
-        $this->assertStringContainsString('Kanboard API tokens stop working with McpServer 0.5.0', $response->body);
+        $this->assertStringContainsString('Only named MCP tokens work here', $response->body);
     }
 
     public function testCreateShowsTheSecretOnceWithNoStore(): void
@@ -76,12 +79,35 @@ final class TokenControllerTest extends TestCase
         $this->assertSame('no-store', $response->headers['Cache-Control'] ?? null);
         $token = $this->shownToken($response->body);
         $this->assertSame(1, substr_count($response->body, $token));
+        $this->assertStringContainsString('member:&lt;token&gt;', $response->body);
+        $this->assertStringContainsString('whoami', $response->body);
+        $this->assertStringContainsString('value="/mcp"', $response->body);
         [$row] = $this->store->forUser($this->member);
         $this->assertSame(['id' => (int) $row['id'], 'scope' => 'read'], $this->store->verify($this->member, $token));
         $this->assertSame('Desktop client', $row['name']);
         $this->assertGreaterThanOrEqual($before + 7 * 86400, (int) $row['expires_at']);
         $this->assertLessThanOrEqual(time() + 7 * 86400, (int) $row['expires_at']);
         $this->assertSame([], $this->store->forUser($this->otherUser));
+    }
+
+    public function testOnlyAdminsCanIssueForActiveRosterAgents(): void
+    {
+        $this->container['db']->execute('CREATE TABLE agents (agent_user_id INTEGER)');
+        $this->container['db']->table('agents')->insert(['agent_user_id' => $this->otherUser]);
+        $this->container['pluginLoader'] = new class {
+            public function getPlugins(): array { return ['Agents' => true]; }
+        };
+        $input = ['agent_id' => (string) $this->otherUser];
+        $this->assertSame(403, $this->runAction('create', $this->createFormValues($input))->statusCode);
+        $this->login(1);
+        $this->assertSame(403, $this->runAction('create', $this->createFormValues(['agent_id' => (string) $this->member]))->statusCode);
+        $this->assertStringContainsString('name="agent_id"', $this->runAction('index')->body);
+        $created = $this->runAction('create', $this->createFormValues($input));
+        $this->assertStringContainsString('other:&lt;token&gt;', $created->body);
+        $this->assertNotNull($this->store->verify($this->otherUser, $this->shownToken($created->body)));
+        $this->assertSame([], $this->store->forUser(1));
+        $this->container['userModel']->disable($this->otherUser);
+        $this->assertSame(403, $this->runAction('create', $this->createFormValues($input))->statusCode);
     }
 
     public function testSecretIsShownOnceAndNeverListed(): void

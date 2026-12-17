@@ -10,7 +10,6 @@ use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Api\Procedure\TaskProcedure;
 use Kanboard\Core\Base;
 use Kanboard\Core\Security\Role;
-use Kanboard\Model\TaskModel;
 use Kanboard\Plugin\Agents\Model\AgentTable;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Plugin;
@@ -54,69 +53,6 @@ final class CompositeTest extends TestCase
     protected function tearDown(): void
     {
         KanboardFixture::release($this->container ?? null);
-    }
-
-    public function testSeedUsesBasenameAndSyncsOnlyMissingMilestones(): void
-    {
-        $project_id = $this->project();
-        $columns = array_column($this->caller->call('getColumns', compact('project_id')), 'id', 'title');
-        $plan_markdown = file_get_contents(__DIR__ . '/../fixtures/plan-sample.md');
-        $plan_path = 'docs/plans/sample.md';
-        $args = compact('project_id', 'plan_markdown', 'plan_path');
-        $title = 'Sample Feature Plan';
-        $other = $this->caller->call('createTask', compact('project_id', 'title'));
-
-        $task_id = $this->value('seed_plan', $args)['task_id'];
-        self::assertNotSame((int) $other, $task_id);
-        $task = $this->caller->call('getTask', compact('task_id'));
-        self::assertSame($title, $task['title']);
-        self::assertSame('Seeded from sample.md. Deliver the sample feature.', $task['description']);
-        self::assertSame((int) $columns['Ready'], (int) $task['column_id']);
-        self::assertSame($this->actor['id'], (int) $task['owner_id']);
-        self::assertSame('sample', $this->caller->call('getTaskMetadataByName', compact('task_id') + ['name' => 'seed_source']));
-        $subtasks = $this->caller->call('getAllSubtasks', compact('task_id'));
-        self::assertSame(['Task 1: First milestone', 'Task 2: Second milestone'], array_column($subtasks, 'title'));
-
-        $args['plan_path'] = 'moved/sample.md';
-        $args['plan_markdown'] = str_replace($title, 'Retitled plan', $plan_markdown);
-        self::assertSame($task_id, $this->value('seed_plan', $args)['task_id']);
-        self::assertSame($task, $this->caller->call('getTask', compact('task_id')));
-        self::assertSame($subtasks, $this->caller->call('getAllSubtasks', compact('task_id')));
-        self::assertCount(2, $this->caller->call('getAllTasks', compact('project_id')));
-
-        $args['plan_markdown'] .= "\n### Task 3: Added later\n";
-        self::assertSame($task_id, $this->value('seed_plan', $args)['task_id']);
-        $after = $this->caller->call('getAllSubtasks', compact('task_id'));
-        self::assertSame($subtasks, array_slice($after, 0, 2));
-        self::assertSame('Task 3: Added later', $after[2]['title']);
-    }
-
-    public function testSeedReusesClosedTicket(): void
-    {
-        $project_id = $this->project();
-        $args = compact('project_id') + [
-            'plan_path' => 'docs/plans/sample.md',
-            'plan_markdown' => file_get_contents(__DIR__ . '/../fixtures/plan-sample.md'),
-        ];
-        $task_id = $this->value('seed_plan', $args)['task_id'];
-        self::assertTrue($this->caller->call('closeTask', compact('task_id')));
-        $subtasks = $this->caller->call('getAllSubtasks', compact('task_id'));
-
-        self::assertSame($task_id, $this->value('seed_plan', $args)['task_id']);
-        self::assertSame([], $this->caller->call('getAllTasks', compact('project_id')));
-        $closed = $this->caller->call('getAllTasks', compact('project_id') + ['status_id' => TaskModel::STATUS_CLOSED]);
-        self::assertSame([$task_id], array_map('intval', array_column($closed, 'id')));
-        self::assertSame($subtasks, $this->caller->call('getAllSubtasks', compact('task_id')));
-    }
-
-    public function testSeedAcceptsMilestonesStyleSpec(): void
-    {
-        $project_id = $this->project();
-        $task_id = $this->value('seed_plan', [
-            'project_id' => $project_id, 'plan_path' => 'spec.md',
-            'plan_markdown' => "# Sample spec\n## Milestones\n- First\n- Second\n## Notes\n- Ignore",
-        ])['task_id'];
-        self::assertSame(['First', 'Second'], array_column($this->caller->call('getAllSubtasks', compact('task_id')), 'title'));
     }
 
     public function testPromoteCarriesTimeAndRemovesOnlyTheSelectedSubtask(): void
@@ -163,91 +99,6 @@ final class CompositeTest extends TestCase
         self::assertStringContainsString("new task $replacementId", $result['content'][0]['text']);
         self::assertSame('Milestone', $this->caller->call('getTask', ['task_id' => $replacementId])['title']);
         self::assertSame($subtask_id, (int) $this->caller->call('getSubtask', compact('subtask_id'))['id']);
-    }
-
-    public function testCreateBoardOnboardsHandsOffAndRepairsBoardWithoutDiscardingColumns(): void
-    {
-        $this->useBoardAdmin();
-        $owner_id = $this->user('human-owner', Role::APP_USER)['id'];
-        $this->roster($owner_id);
-        $name = 'Sample board';
-        $args = compact('name', 'owner_id') + ['identifier' => 'sample', 'description' => 'A sample board'];
-        $project_id = $this->value('create_board', $args)['project_id'];
-        $project = $this->caller->call('getProjectById', compact('project_id'));
-        self::assertSame('SAMPLE', $project['identifier']);
-        self::assertSame('A sample board', $project['description']);
-        self::assertSame($owner_id, (int) $project['owner_id']);
-        self::assertSame(Role::PROJECT_MANAGER, $this->caller->call('getProjectUserRole', compact('project_id') + ['user_id' => $owner_id]));
-        self::assertSame(Role::PROJECT_MANAGER, $this->caller->call('getProjectUserRole', compact('project_id') + ['user_id' => $this->actor['id']]));
-        $columns = $this->caller->call('getColumns', compact('project_id'));
-        self::assertSame(['Ideas', 'Backlog', 'Ready', 'In progress', 'Done'], array_column($columns, 'title'));
-        self::assertEqualsCanonicalizing(['blocked', 'needs-info', 'wontfix', 'hold'], array_column(
-            $this->caller->call('getTagsByProject', compact('project_id')), 'name',
-        ));
-
-        self::assertSame($project_id, $this->value('create_board', $args)['project_id']);
-        self::assertSame($columns, $this->caller->call('getColumns', compact('project_id')));
-        $this->caller->call('updateColumn', ['column_id' => $columns[3]['id'], 'title' => 'Doing', 'task_limit' => 2, 'description' => 'Keep me']);
-        $this->caller->call('changeColumnPosition', compact('project_id') + ['column_id' => $columns[4]['id'], 'position' => 1]);
-        $this->caller->call('addColumn', compact('project_id') + ['title' => 'Extra']);
-        self::assertSame($project_id, $this->value('create_board', compact('name', 'owner_id') + ['identifier' => 'alternate'])['project_id']);
-        $repaired = $this->caller->call('getColumns', compact('project_id'));
-        self::assertSame(['Ideas', 'Backlog', 'Ready', 'In progress', 'Done', 'Extra'], array_column($repaired, 'title'));
-        self::assertSame($columns[3]['id'], $repaired[3]['id']);
-        self::assertSame(2, (int) $repaired[3]['task_limit']);
-        self::assertSame('Keep me', $repaired[3]['description']);
-        self::assertTrue($this->call('create_board', array_replace($args, ['name' => 'Collision']))['isError']);
-        self::assertCount(1, (array) $this->caller->call('getMyProjectsList', []));
-    }
-
-    public function testAppManagerCanCreateBoardsWithDefaultAndExplicitOwners(): void
-    {
-        self::assertSame(Role::APP_MANAGER, $this->actor['role']);
-        $rosterOwnerId = $this->user('roster-owner', Role::APP_USER)['id'];
-        $explicitOwnerId = $this->user('explicit-owner', Role::APP_USER)['id'];
-        $this->roster($rosterOwnerId);
-
-        foreach ([
-            $rosterOwnerId => ['name' => 'Roster handoff'],
-            $explicitOwnerId => ['name' => 'Explicit handoff', 'owner_id' => $explicitOwnerId],
-        ] as $ownerId => $args) {
-            $project = $this->value('create_board', $args);
-            self::assertSame($ownerId, (int) $this->caller->call('getProjectById', $project)['owner_id']);
-            self::assertSame(Role::PROJECT_MANAGER, $this->caller->call('getProjectUserRole', $project + ['user_id' => $ownerId]));
-        }
-    }
-
-    public function testCreateBoardReportsTheCreatedProjectIdWhenTheOwnerCannotBeAdded(): void
-    {
-        $ownerId = $this->user('roster-owner', Role::APP_USER)['id'];
-        $this->roster($ownerId);
-        self::assertCount(0, (array) $this->caller->call('getMyProjectsList', []));
-
-        $result = $this->call('create_board', ['name' => 'Refused handoff', 'owner_id' => 999999]);
-        self::assertTrue($result['isError']);
-        $projects = (array) $this->caller->call('getMyProjectsList', []);
-        self::assertCount(1, $projects);
-        $projectId = array_key_first($projects);
-        self::assertSame("owner not found or not allowed (project ID: $projectId)", $result['content'][0]['text']);
-        $project = $this->caller->call('getProjectById', ['project_id' => $projectId]);
-        self::assertSame($this->actor['id'], (int) $project['owner_id']);
-    }
-
-    public function testCreateBoardRejectsUnrosteredCallersAndInaccessibleExistingBoards(): void
-    {
-        $this->useBoardAdmin();
-        $owner_id = $this->user('human-owner', Role::APP_USER)['id'];
-        self::assertTrue($this->call('create_board', ['name' => 'Refused', 'owner_id' => $owner_id])['isError']);
-        self::assertCount(0, (array) $this->caller->call('getMyProjectsList', []));
-
-        $this->roster($owner_id);
-        $this->container['userSession']->initialize($this->user('other-manager', Role::APP_MANAGER));
-        $this->caller->call('createProject', ['name' => 'Hidden board', 'identifier' => 'HIDDEN']);
-        $this->container['userSession']->initialize($this->actor);
-        $result = $this->call('create_board', ['name' => 'Hidden board', 'identifier' => 'DIFFERENT', 'owner_id' => $owner_id]);
-        self::assertTrue($result['isError']);
-        self::assertSame('Access denied', $result['content'][0]['text']);
-        self::assertCount(0, (array) $this->caller->call('getMyProjectsList', []));
     }
 
     public function testWipKeepsRankedFlagsAndPassesProjectOptionsToAgents(): void
@@ -297,12 +148,6 @@ final class CompositeTest extends TestCase
     {
         $id = (int) $this->container['userModel']->create(compact('username', 'role'));
         return compact('id', 'username', 'role');
-    }
-
-    private function useBoardAdmin(): void
-    {
-        $this->actor = $this->user('board-admin-agent', Role::APP_ADMIN);
-        $this->container['userSession']->initialize($this->actor);
     }
 
     private function project(): int

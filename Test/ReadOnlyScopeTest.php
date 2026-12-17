@@ -109,6 +109,7 @@ final class ReadOnlyScopeTest extends McpRequestTestCase
     }
 
     /** @dataProvider unknownScopeValues */
+    #[\PHPUnit\Framework\Attributes\DataProvider('unknownScopeValues')]
     public function testUnknownScopeValuesAreTreatedAsReadOnly(string $scope): void
     {
         $user = $this->container['userModel']->getByUsername('route-admin');
@@ -187,6 +188,10 @@ final class ReadOnlyScopeTest extends McpRequestTestCase
     /** Every action a read token is offered reaches its procedure: none is refused as a write. */
     public function testEveryActionOfEveryListedToolWorksWithAReadToken(): void
     {
+        // Kanboard resolves the swimlane's parent project before checking its permissions.
+        $admin = $this->container['userModel']->getByUsername('route-admin');
+        $this->container['userSession']->initialize($admin);
+        self::assertSame(1, (int) $this->container['projectModel']->create(['name' => 'Read fixture'], (int) $admin['id'], true));
         foreach (['/mcp', '/mcp/admin'] as $path) {
             $header = $this->mcpTokenAuthorization('route-admin', 'read');
             [, , $body] = $this->request($path, $header);

@@ -52,7 +52,7 @@ final class ChatToolsTest extends TestCase
             $tools = $this->tools($profile);
             foreach (['send_message', 'read_inbox'] as $hot) {
                 self::assertArrayHasKey($hot, $tools, $profile);
-                self::assertTrue($tools[$hot]['_meta']['anthropic/alwaysLoad'], "$profile $hot");
+                self::assertFalse($tools[$hot]['_meta']['anthropic/alwaysLoad'] ?? false, "$profile $hot");
             }
             self::assertSame($profile !== 'core', isset($tools['chat_read'], $tools['chat_write']), $profile);
         }
@@ -222,7 +222,7 @@ final class ChatToolsTest extends TestCase
         self::assertStringContainsString('4', json_encode($model['notice'] ?? array_column($model['messages'], 'body')));
 
         foreach ($tool['open'] as $i => $open) {
-            self::assertSame($model['open'][$i]['next_ring_at'], $open['next_ring_at'], 'epoch seconds, as the doorbell reads it');
+            self::assertSame($model['open'][$i]['next_ring_at'], $open['next_ring_at'], 'epoch seconds');
             self::assertSame(gmdate('Y-m-d\\TH:i:s.000\\Z', $model['open'][$i]['next_ring_at']), $open['next_ring_at_iso']);
             unset($tool['open'][$i]['next_ring_at_iso']);
         }
@@ -315,7 +315,8 @@ final class ChatToolsTest extends TestCase
         }
 
         $token = bin2hex(random_bytes(16));
-        KanboardFixture::agent($this->container, 'no-chat', $token);
+        $id = KanboardFixture::agent($this->container, 'no-chat', $token);
+        $token = KanboardFixture::mcpToken($this->container, $id);
         $user = (new KanboardAuthenticator($this->container))->authenticate('no-chat', $token);
         (new Plugin($this->container))->initialize();
         $registry = new ToolRegistry();
@@ -382,6 +383,7 @@ final class ChatToolsTest extends TestCase
     {
         $token = bin2hex(random_bytes(16));
         $id = KanboardFixture::agent($this->container, $username, $token);
+        $token = KanboardFixture::mcpToken($this->container, $id);
         if ($projectRole !== null) {
             $this->container['projectUserRoleModel']->addUser($this->projectId, $id, $projectRole);
         }

@@ -1,0 +1,18 @@
+.mcp-setup {
+    max-width: 42rem;
+    line-height: 1.5;
+    margin-bottom: 1.5rem;
+    overflow-wrap: anywhere;
+}
+.mcp-setup h3 { margin: 1.25rem 0 .5rem; }
+.mcp-setup p { margin: .5rem 0; }
+.mcp-setup label { margin-top: 1rem; font-weight: 600; }
+.mcp-setup .mcp-copy { display: flex; align-items: center; gap: .5rem; }
+.mcp-setup .mcp-copy input { flex: 1; min-width: 0; width: 100%; font-family: monospace; }
+.mcp-setup button { white-space: nowrap; }
+.mcp-setup button[hidden] { display: none; }
+.mcp-setup details { margin: 1rem 0; }
+.mcp-setup summary { cursor: pointer; }
+.mcp-setup code { white-space: normal; }
+.mcp-setup .mcp-note { font-size: .9em; }
+.mcp-tokens { overflow-x: auto; }

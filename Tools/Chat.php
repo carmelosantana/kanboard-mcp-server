@@ -111,11 +111,13 @@ final class Chat
             $description,
             $schema,
             static function (array $args, CallContext $context) use ($handler, $properties): mixed {
+                if (isset($args['target_session']) || ($args['task'] ?? true) === false) {
+                    throw new ToolError('AgentChat supports project rooms only. Use T3 for session delivery.', -32602);
+                }
                 return Scrub::secrets($handler(array_intersect_key($args, $properties), $context));
             },
             annotations: ['readOnlyHint' => false, 'destructiveHint' => false],
             profiles: ['core', 'full', 'admin'],
-            hot: true,
         ));
     }
 
@@ -185,7 +187,7 @@ final class Chat
             throw new ToolError($error->getMessage(), -32602, previous: $error);
         }
         $inbox['messages'] = array_map(static fn (array $message): array => array_replace($message, ['created_at' => self::iso($message['created_at'])]), $inbox['messages']);
-        // next_ring_at stays epoch seconds: the doorbell schedules re-rings from it. The ISO twin is for readers.
+        // Preserve the epoch value alongside the human-readable ISO timestamp.
         $inbox['open'] = array_map(static fn (array $open): array => $open + ['next_ring_at_iso' => self::iso((int) $open['next_ring_at'])], $inbox['open']);
         return $inbox;
     }

@@ -14,7 +14,6 @@ use Kanboard\Core\Session\SessionManager;
 use Kanboard\Plugin\McpServer\Auth\TokenStore;
 use Kanboard\Plugin\McpServer\Ops\Audit;
 use Kanboard\Plugin\McpServer\Ops\Limits;
-use Kanboard\Plugin\McpServer\Ops\Metrics;
 use Kanboard\Plugin\McpServer\Plugin;
 use PHPUnit\Framework\TestCase;
 use Pimple\Container;
@@ -49,7 +48,6 @@ final class SettingsContractTest extends TestCase
         $this->container['configModel']->save($values);
 
         $db = $this->container['db'];
-        (new Metrics($db))->recordBodySize(21);
         (new Audit($db, $this->container['logger']))->record(1, 'get_me', 'success', 3.5, '192.0.2.1', [Limits::USER]);
 
         $response = $this->runAction('SettingsController', 'show');
@@ -79,6 +77,7 @@ final class SettingsContractTest extends TestCase
                 continue;
             }
             $this->assertSame((string) $value, $field->getAttribute('value'));
+            $this->assertStringContainsString('Default value is ' . Limits::DEFAULTS[$key] . '.', $row->textContent);
             $this->assertStringContainsString('1 to 2147483647.', $row->querySelector('[data-part="desc"]')->textContent);
             $this->assertSame($units[$key], trim($field->closest('[data-part="with-unit"]')->textContent));
         }
@@ -90,10 +89,8 @@ final class SettingsContractTest extends TestCase
         $this->assertStringContainsString('get_me', $document->querySelector($ownActions . ' table')->textContent);
         // The audit table scrolls inside Harbor's .table-wrap instead of widening the page on phones.
         $this->assertNotNull($document->querySelector($ownActions . ' .table-wrap > table'));
-        $confirm = $document->querySelector($ownActions . '[data-tone="danger"]:last-child a.js-modal-confirm');
-        $this->assertNotNull($confirm);
-        $this->assertStringContainsString('action=confirmApply', $confirm->getAttribute('href'));
-        $this->assertSame('Apply recommendations', trim($confirm->textContent));
+        $this->assertStringNotContainsString('Apply recommendations', $response->body);
+        $this->assertDoesNotMatchRegularExpression('/new\s+Limits\s*\(|->\s*db\b|mcpServerSidebar/', file_get_contents(__DIR__ . '/../Template/settings.php'));
         $this->assertSame('MCP Server', trim($document->querySelector('#config-section .sidebar a[href*="plugin=McpServer"]')->textContent));
     }
 
@@ -112,7 +109,7 @@ final class SettingsContractTest extends TestCase
         $section = $document->querySelector('#mcpserver-tokens[data-slot="settings-section"]');
         $this->assertNotNull($section);
         $this->assertNull($section->closest('form'));
-        $this->assertStringContainsString('Kanboard API tokens stop working with McpServer 0.5.0', $section->textContent);
+        $this->assertStringContainsString('Only named MCP tokens work here', $section->textContent);
         $this->assertStringNotContainsString('Showing the newest', $section->textContent);
         $rows = $section->querySelectorAll('tbody tr');
         $this->assertCount(2, $rows);
@@ -194,7 +191,7 @@ final class SettingsContractTest extends TestCase
 
     public function testKitModulesRequestSettingsOnlyForTheSettingsController(): void
     {
-        foreach (['show', 'save', 'confirmApply', 'applyRecommendations'] as $action) {
+        foreach (['show', 'save'] as $action) {
             $this->assertSame(['settings'], $this->modules('SettingsController', $action, 'McpServer'));
         }
         $this->assertSame([], $this->modules('McpController', 'full', 'McpServer'));

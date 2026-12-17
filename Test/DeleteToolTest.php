@@ -32,7 +32,7 @@ final class DeleteToolTest extends TestCase
     {
         $c = $this->container = KanboardFixture::container();
         $c->register(new ExternalLinkProvider());
-        $c['objectStorage'] = $this->createMock(ObjectStorageInterface::class);
+        $c['objectStorage'] = $this->createStub(ObjectStorageInterface::class);
         $this->admin = $this->user('delete-manager', Role::APP_ADMIN);
         $this->viewer = $this->user('delete-viewer', Role::APP_USER);
         $c['userSession']->initialize($this->admin);
@@ -93,12 +93,11 @@ final class DeleteToolTest extends TestCase
 
     public function testEveryFoldedGoRemovalMapsToOneKindAndDispatches(): void
     {
-        $go = json_decode(file_get_contents(__DIR__ . '/../docs/tools.json'), true, flags: JSON_THROW_ON_ERROR);
-        $mapping = json_decode(file_get_contents(__DIR__ . '/fixtures/old-to-new.json'), true, flags: JSON_THROW_ON_ERROR);
+        $mapping = json_decode(file_get_contents(__DIR__ . '/../Tools/go-tools.json'), true, flags: JSON_THROW_ON_ERROR);
         $foldedRemovals = [];
-        foreach ($go as $row) {
-            if ($row['final'] === 'fold' && preg_match('/^(remove|delete)_/', $row['name'])) {
-                $foldedRemovals[] = $row['name'];
+        foreach ($mapping as $row) {
+            if ($row['action'] !== null && preg_match('/^(remove|delete)_/', $row['old'])) {
+                $foldedRemovals[] = $row['old'];
             }
         }
         $deleteRows = array_values(array_filter($mapping, static fn (array $row): bool => $row['tool'] === 'delete'));
@@ -188,6 +187,7 @@ final class DeleteToolTest extends TestCase
     }
 
     /** @dataProvider scopedKinds */
+    #[\PHPUnit\Framework\Attributes\DataProvider('scopedKinds')]
     public function testMissingAndForeignDeleteTargetsHaveTheSameDenial(string $kind): void
     {
         [$foreignId, $extra, $exists] = $this->cases()[$kind];

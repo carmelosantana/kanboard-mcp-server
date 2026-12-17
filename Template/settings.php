@@ -12,6 +12,11 @@ if (isset($errors[Limits::MODE])) {
 ?>
 <div class="page-header"><h2><?= t('MCP Server') ?></h2></div>
 
+<p><?= t('Check that the server responds, then create a token. You can keep the default limits.') ?></p>
+<p>
+    <?= $this->url->link(t('Check server health'), 'McpController', 'health', ['plugin' => 'McpServer']) ?>
+    · <?= $this->url->link(t('Connect a client'), 'TokenController', 'index', ['plugin' => 'McpServer']) ?>
+</p>
 <div data-slot="settings-page" data-layout="split">
     <form method="post" action="<?= $this->url->href('SettingsController', 'save', ['plugin' => 'McpServer']) ?>" data-settings-form>
         <?= $this->form->csrf() ?>
@@ -36,7 +41,7 @@ if (isset($errors[Limits::MODE])) {
                             <?php if ($isMode) : ?>
                                 <?= t('Observe records events that would be refused. Enforce refuses requests that exceed a limit. Failed authentication limits always refuse, in either mode.') ?>
                             <?php else : ?>
-                                <?= isset($recommendations[$key]) ? t('Recommended value %s.', $recommendations[$key]) : t('No recommendation available.') ?>
+                                <?= t('Default value is %d.', Limits::DEFAULTS[$key]) ?>
                                 <?= t('Enter 1 to 2147483647.') ?>
                             <?php endif ?>
                         </p>
@@ -69,34 +74,36 @@ if (isset($errors[Limits::MODE])) {
         </div>
     </form>
 
-    <section id="mcpserver-metrics" data-slot="settings-section" data-own-actions>
-        <header><h3><?= t('Metrics') ?></h3></header>
-        <div data-part="body">
-            <?php foreach ([
-                'user' => t('Requests by user ID'),
-                'ip' => t('Requests by IP'),
-                'tool' => t('Requests by tool'),
-                'outcome' => t('Requests by outcome'),
-                'latency_ms' => t('Latency in milliseconds'),
-                'would_refuse' => t('Requests that would have been refused'),
-            ] as $key => $label) : ?>
-                <div>
-                    <h4><?= $this->text->e($label) ?></h4>
-                    <?php if ($metrics[$key] === []) : ?>
-                        <p><?= t('No events recorded.') ?></p>
-                    <?php else : ?>
-                        <dl data-slot="fact-list">
-                            <?php foreach ($metrics[$key] as $name => $value) : ?>
-                                <dt><?= $this->text->e((string) $name) ?></dt>
-                                <dd><?= $this->text->e($value === null ? '—' : (string) $value) ?></dd>
-                                <dd></dd>
-                            <?php endforeach ?>
-                        </dl>
-                    <?php endif ?>
-                </div>
-            <?php endforeach ?>
-        </div>
-    </section>
+    <?php if ($metrics['outcome'] !== []) : ?>
+        <section id="mcpserver-metrics" data-slot="settings-section" data-own-actions>
+            <header><h3><?= t('Metrics') ?></h3></header>
+            <div data-part="body">
+                <?php foreach ([
+                    'user' => t('Requests by user ID'),
+                    'ip' => t('Requests by IP'),
+                    'tool' => t('Requests by tool'),
+                    'outcome' => t('Requests by outcome'),
+                    'latency_ms' => t('Latency in milliseconds'),
+                    'would_refuse' => t('Requests that would have been refused'),
+                ] as $key => $label) : ?>
+                    <div>
+                        <h4><?= $this->text->e($label) ?></h4>
+                        <?php if ($metrics[$key] === []) : ?>
+                            <p><?= t('No events recorded.') ?></p>
+                        <?php else : ?>
+                            <dl data-slot="fact-list">
+                                <?php foreach ($metrics[$key] as $name => $value) : ?>
+                                    <dt><?= $this->text->e((string) $name) ?></dt>
+                                    <dd><?= $this->text->e($value === null ? '—' : (string) $value) ?></dd>
+                                    <dd></dd>
+                                <?php endforeach ?>
+                            </dl>
+                        <?php endif ?>
+                    </div>
+                <?php endforeach ?>
+            </div>
+        </section>
+    <?php endif ?>
 
     <section id="mcpserver-audit" data-slot="settings-section" data-own-actions>
         <header><h3><?= t('Recent audit events') ?></h3></header>
@@ -114,6 +121,9 @@ if (isset($errors[Limits::MODE])) {
                     </tr>
                 </thead>
                 <tbody>
+                    <?php if (!$audit): ?>
+                        <tr><td colspan="7"><?= t('No requests yet. Call whoami from your client to verify the connection.') ?></td></tr>
+                    <?php endif ?>
                     <?php foreach ($audit as $event) : ?>
                         <tr>
                             <td><?= $this->text->e(gmdate('Y-m-d H:i:s', (int) $event['created_at'])) ?></td>
@@ -130,7 +140,7 @@ if (isset($errors[Limits::MODE])) {
     <section id="mcpserver-tokens" data-slot="settings-section" data-own-actions>
         <header><h3><?= t('MCP tokens') ?></h3></header>
         <div data-part="body">
-            <p class="alert"><?= t('Kanboard API tokens stop working with McpServer 0.5.0. Create an MCP token on your profile page.') ?></p>
+            <p class="alert"><?= t('Only named MCP tokens work here. Create an MCP token on your profile page.') ?></p>
             <?php $shown = count($tokens) ?>
             <?php if ($tokenTotal > $shown) : ?>
                 <p><?= t('Showing the newest %d of %d MCP tokens.', $shown, $tokenTotal) ?></p>
@@ -176,19 +186,4 @@ if (isset($errors[Limits::MODE])) {
             <?php endif ?>
         </div>
     </section>
-
-    <?php if ($recommendations !== []) : ?>
-        <section id="mcpserver-apply" data-slot="settings-section" data-tone="danger" data-own-actions>
-            <header><h3><?= t('Update limits') ?></h3></header>
-            <div data-part="body">
-                <div data-slot="setting" data-kind="action">
-                    <span data-part="label"><?= t('Recommended limits') ?></span>
-                    <p class="form-help" data-part="desc"><?= t('Replace sampled limits with values calculated from observed traffic.') ?></p>
-                    <div data-part="control">
-                        <?= $this->modal->confirm('warning', t('Apply recommendations'), 'SettingsController', 'confirmApply', ['plugin' => 'McpServer']) ?>
-                    </div>
-                </div>
-            </div>
-        </section>
-    <?php endif ?>
 </div>

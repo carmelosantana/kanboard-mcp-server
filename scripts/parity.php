@@ -4,24 +4,25 @@
 //
 // For each case in parity-cases.json it restores the seeded data dir, calls the Go server over stdio with the
 // old tool name, then restores again and calls the plugin over HTTP with the new tool and action from
-// old-to-new.json, as the same user. Write cases also dump the database after each call. Both results are
+// Tools/go-tools.json, as the same user. Write cases also dump the database after each call. Both results are
 // scrubbed and normalised (ids kept, timestamps and random file paths masked) and compared. A tool matches
 // when every case matches, or differs only where the case records an intended difference.
 
 declare(strict_types=1);
 
-$opt = getopt('', ['cases:', 'map:', 'go-tools:', 'tokens:', 'go:', 'url:', 'container:', 'home:', 'verbose'], $rest);
+$opt = getopt('', ['cases:', 'map:', 'tokens:', 'go:', 'url:', 'container:', 'home:', 'verbose'], $rest);
 $only = array_slice($argv, $rest);
 $verbose = isset($opt['verbose']) || getenv('PARITY_VERBOSE') === '1';
 $spec = json_decode(file_get_contents($opt['cases']), true, flags: JSON_THROW_ON_ERROR);
 $map = array_column(json_decode(file_get_contents($opt['map']), true, flags: JSON_THROW_ON_ERROR), null, 'old');
-$goTools = array_column(json_decode(file_get_contents($opt['go-tools']), true, flags: JSON_THROW_ON_ERROR), null, 'name');
 $users = json_decode(file_get_contents($opt['tokens']), true, flags: JSON_THROW_ON_ERROR)['users'];
 $container = $opt['container'];
 
-// The 157 tools in scope: every mapped Go tool except the chat plan's.
+// Compact routes fold 157 Go names. The optional Go routes add 18 more. Chat has its own fixture.
 $chat = ['reserve_paths', 'release_paths', 'claim_project', 'list_leases', 'read_room', 'send_message', 'read_inbox'];
-$scope = array_values(array_diff(array_keys($map), $chat));
+$compat = getenv('PARITY_GO') === '1';
+$extra = array_column(array_filter($spec['cases'], static fn ($case) => $case['compat'] ?? false), 'tool');
+$scope = array_values(array_diff(array_keys($map), $chat, $compat ? [] : $extra));
 sort($scope);
 
 final class GoClient
@@ -38,8 +39,7 @@ final class GoClient
             'KANBOARD_API_ENDPOINT' => "$url/jsonrpc.php",
             'KANBOARD_AUTH_METHOD' => 'user_token',
             'KANBOARD_USERNAME' => $user['username'],
-            'KANBOARD_API_KEY' => $user['token'],
-            'KANBOARD_CHAT_URL' => 'http://127.0.0.1:9',
+            'KANBOARD_API_KEY' => $user['goToken'],
             'KANBOARD_AGENT_PROFILE_DIR' => "$home/profiles",
         ];
         $this->proc = proc_open([$binary], [['pipe', 'r'], ['pipe', 'w'], ['file', "$home/go-stderr.log", 'a']], $this->pipes, $home, $env);
@@ -85,6 +85,9 @@ final class GoClient
 function plugin_call(string $url, string $profile, array $user, string $tool, array $args): array
 {
     $path = $profile === 'admin' ? '/mcp/admin' : '/mcp';
+    if (getenv('PARITY_GO') === '1') {
+        $path = $profile === 'admin' ? '/mcp/go-admin' : '/mcp/go';
+    }
     $ch = curl_init($url . $path);
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
@@ -170,8 +173,11 @@ function normalise(mixed $value, array $ignore, ?string $key = null): mixed
 
 function docker(string $container, string $script): string
 {
-    $output = shell_exec('docker exec ' . escapeshellarg($container) . ' sh -c ' . escapeshellarg($script) . ' 2>&1');
-    return (string) $output;
+    exec('docker exec ' . escapeshellarg($container) . ' sh -c ' . escapeshellarg($script), $output, $code);
+    if ($code !== 0) {
+        throw new RuntimeException('docker exec failed');
+    }
+    return implode("\n", $output);
 }
 
 function restore(string $container): void
@@ -194,7 +200,7 @@ function dump(string $container, array $ignore): array
         }
         echo json_encode($out);
         PHP;
-    $tables = json_decode(docker($container, 'php -r ' . escapeshellarg($php)), true) ?? [];
+    $tables = json_decode(docker($container, 'php -r ' . escapeshellarg($php)), true, flags: JSON_THROW_ON_ERROR);
     $ignore = array_merge($ignore, ['path', 'etag', 'api_access_token', 'password', 'token', 'last_login', 'avg_lead_time', 'avg_cycle_time', 'nb_failed_login', 'lock_expiration_date']);
     foreach ($tables as $name => $rows) {
         // transitions.time_spent is "now - date_moved": wall-clock, so it drifts by a second between the two runs.
@@ -228,14 +234,7 @@ function short(mixed $value): string
     return mb_strlen($text) > 400 ? mb_substr($text, 0, 400) . '…' : $text;
 }
 
-// The chat cases need the Go server talking to a throwaway Node chat server, and AgentChat on the plugin side,
-// both seeded as chat_fixture says. parity.sh does not start that stack yet (docs/parity.md), so they are skipped.
-$isChat = static fn (array $c): bool => in_array($c['tool'], $chat, true);
-$chatCases = array_filter($spec['cases'], $isChat);
-$cases = array_values(array_filter($spec['cases'], static fn (array $c): bool => !$isChat($c)));
-if ($chatCases !== []) {
-    printf("skipped %d chat cases (no Node chat server on the parity stack)\n", count($chatCases));
-}
+$cases = array_values(array_filter($spec['cases'], static fn (array $c): bool => $compat || empty($c['compat'])));
 $covered = array_unique(array_column($cases, 'tool'));
 $missing = array_diff($scope, $covered);
 $unknown = array_diff($covered, $scope);
@@ -244,6 +243,9 @@ if ($unknown !== []) {
     exit(2);
 }
 if ($only !== []) {
+    if (array_diff($only, $scope) !== []) {
+        throw new InvalidArgumentException('Requested tool outside parity scope');
+    }
     $cases = array_values(array_filter($cases, static fn ($c) => in_array($c['tool'], $only, true)));
     $scope = array_values(array_intersect($scope, $only));
     $missing = array_diff($scope, $covered);
@@ -254,7 +256,7 @@ $verdicts = [];
 $intendedUsed = [];
 foreach ($cases as $n => $case) {
     $old = $case['tool'];
-    $as = $case['as'] ?? ($goTools[$old]['admin'] ? 'admin' : 'agent');
+    $as = $case['as'] ?? ($map[$old]['admin'] ? 'admin' : 'agent');
     $user = $users[$as];
     $target = $map[$old];
     $profile = $case['profile'] ?? ($as === 'admin' ? 'admin' : 'full');
@@ -266,6 +268,10 @@ foreach ($cases as $n => $case) {
     if ($target['tool'] === 'delete' && !isset($pluginArgs['kind'])) {
         $pluginArgs = ['kind' => $target['action']] + $pluginArgs;
     }
+    if ($compat) {
+        $pluginArgs = $goArgs + array_intersect_key($pluginArgs, ['confirm_id' => true]);
+        $target['tool'] = $old;
+    }
     $write = ($case['kind'] ?? 'read') === 'write';
     $ignore = $case['ignore'] ?? [];
 
@@ -276,6 +282,10 @@ foreach ($cases as $n => $case) {
         is_file($file) && unlink($file);
     }
     $go = outcome($goClients[$as]->call($old, $goArgs));
+    // Go prefixes the new ID with debug text. Compare the ID and database effects.
+    if ($old === 'create_test_task' && $go['ok'] && preg_match('/\n([0-9]+)$/', $go['value'], $match)) {
+        $go['value'] = (int) $match[1];
+    }
     $goDump = $write ? dump($container, $ignore) : [];
     restore($container);
     $plugin = outcome(plugin_call($opt['url'], $profile, $user, $target['tool'], $pluginArgs));

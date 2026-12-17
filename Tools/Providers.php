@@ -7,7 +7,6 @@ namespace Kanboard\Plugin\McpServer\Tools;
 use McpServerVendor\PHPAgents\Mcp\Server\ToolError;
 use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use InvalidArgumentException;
-use JsonException;
 use JsonRPC\Exception\ResponseException;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Pimple\Container;
@@ -24,8 +23,9 @@ final class Providers
             return;
         }
 
-        foreach (array_keys($container['pluginLoader']->getPlugins()) as $plugin) {
-            $file = PLUGINS_DIR . '/' . $plugin . '/docs/mcp-tools.json';
+        foreach ($container['pluginLoader']->getPlugins() as $plugin => $instance) {
+            $root = PLUGINS_DIR . '/' . $plugin;
+            $file = is_file($root . '/mcp-tools.json') ? $root . '/mcp-tools.json' : $root . '/docs/mcp-tools.json';
             if (!is_file($file)) {
                 continue;
             }
@@ -36,8 +36,9 @@ final class Providers
                     throw new InvalidArgumentException('could not read manifest');
                 }
                 $manifest = json_decode($json, flags: JSON_THROW_ON_ERROR);
-                $specs = self::specs($manifest, $registry, $caller);
-            } catch (InvalidArgumentException | JsonException $error) {
+                $handlers = method_exists($instance, 'getMcpHandlers') ? $instance->getMcpHandlers() : [];
+                $specs = self::specs($manifest, $registry, $caller, $handlers);
+            } catch (\Throwable $error) {
                 $container['logger']->warning("McpServer refused provider $plugin: " . $error->getMessage());
                 continue;
             }
@@ -50,7 +51,7 @@ final class Providers
     }
 
     /** @return list<FoldSpec> */
-    private static function specs(mixed $manifest, ToolRegistry $registry, ProcedureCaller $caller): array
+    private static function specs(mixed $manifest, ToolRegistry $registry, ProcedureCaller $caller, array $handlers): array
     {
         if (!$manifest instanceof stdClass
             || !self::nonemptyString($manifest->plugin ?? null)
@@ -96,20 +97,30 @@ final class Providers
                 throw new InvalidArgumentException('invalid tool profiles');
             }
 
-            $actions = self::actions($tool->actions, $errors, $caller);
-            $specs[$name] = new FoldSpec($name, $tool->description, $actions, annotations: (array) $tool->annotations, profiles: $profiles);
+            $actions = self::actions($tool->actions, $errors, $caller, $handlers);
+            $schemas = [];
+            foreach ((array) ($tool->argumentSchemas ?? []) as $key => $schema) {
+                if (!$schema instanceof stdClass || !in_array($schema->type ?? null, ['integer', 'number', 'string', 'boolean'], true)
+                    || !is_string($schema->description ?? '') || array_diff(array_keys((array) $schema), ['type', 'description', 'minimum'])
+                    || (isset($schema->minimum) && !is_int($schema->minimum))) {
+                    throw new InvalidArgumentException('invalid argument schema');
+                }
+                $schemas[$key] = (array) $schema;
+            }
+            $specs[$name] = new FoldSpec($name, $tool->description, $actions, $schemas, annotations: (array) $tool->annotations, profiles: $profiles);
         }
 
         return array_values($specs);
     }
 
-    private static function actions(array $declarations, array $errors, ProcedureCaller $caller): array
+    private static function actions(array $declarations, array $errors, ProcedureCaller $caller, array $handlers): array
     {
         $actions = [];
         foreach ($declarations as $action) {
             if (!$action instanceof stdClass
                 || !self::identifier($action->name ?? null)
-                || !self::identifier($action->procedure ?? null)
+                || isset($action->procedure) === isset($action->handler)
+                || !self::identifier($action->procedure ?? $action->handler ?? null)
                 || isset($actions[$action->name])) {
                 throw new InvalidArgumentException('invalid or duplicate action name or procedure');
             }
@@ -117,7 +128,7 @@ final class Providers
             // Normalize camelCase and acronym boundaries so the same check covers snake_case.
             $actionName = preg_replace('/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/', '_', $action->name);
             if (preg_match('/(?:^|_)(?:delete|remove|purge|clear|destroy|drop)(?:$|_)/i', $actionName)
-                || preg_match('/^(?:delete|remove)(?:$|_|[A-Z])/', $action->procedure)) {
+                || preg_match('/^(?:delete|remove)(?:$|_|[A-Z])/', $action->procedure ?? $action->handler)) {
                 throw new InvalidArgumentException('destructive actions belong in delete');
             }
 
@@ -133,6 +144,14 @@ final class Providers
                 throw new InvalidArgumentException('invalid action error reference');
             }
 
+            if (isset($action->handler)) {
+                $handler = $handlers[$action->handler] ?? null;
+                if (!$handler instanceof \Closure || $action->errors !== []) {
+                    throw new InvalidArgumentException('invalid local handler');
+                }
+                $actions[$action->name] = [$handler, $required, $optional, []];
+                continue;
+            }
             $procedure = $action->procedure;
             $allowedCodes = $action->errors;
             $target = static function (array $args) use ($caller, $procedure, $allowedCodes): mixed {

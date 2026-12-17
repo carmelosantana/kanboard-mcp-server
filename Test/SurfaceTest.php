@@ -12,14 +12,12 @@ require_once __DIR__ . '/ControllerTest.php';
 
 final class SurfaceTest extends McpRequestTestCase
 {
-    private const COMPOSITES = ['seed_plan', 'promote', 'create_board', 'wip', 'whoami'];
-    // Per route: the tools without composites, then with them. The spec's 45/21/47 are the full and admin totals
-    // and the core count without whoami (core also carries delete for artifacts, so its total is 22). Provider
-    // plugins add theirs on a live Kanboard: with Deploy installed, /mcp lists 47 (deploy_read, deploy_write).
+    private const COMPOSITES = ['promote', 'wip', 'whoami'];
+    // Counts before and after registering built-in workflows, with AgentChat loaded.
     private const ROUTES = [
-        '/mcp' => [40, 45],
+        '/mcp' => [40, 43],
         '/mcp/core' => [21, 22],
-        '/mcp/admin' => [42, 47],
+        '/mcp/admin' => [42, 45],
     ];
     private const CHAT_TOOLS = ['send_message', 'read_inbox', 'chat_read', 'chat_write'];
     private const HOT_CHAT_TOOLS = ['send_message', 'read_inbox'];
@@ -72,6 +70,22 @@ final class SurfaceTest extends McpRequestTestCase
         }
     }
 
+    public function testBoardAndPlanWorkflowsUseTheGroupedOperations(): void
+    {
+        $tools = $this->tools('/mcp');
+        foreach (['create_board', 'seed_plan'] as $name) {
+            self::assertArrayNotHasKey($name, $tools);
+        }
+        foreach (['project_write' => ['create', 'member_add', 'update'],
+                  'board_write' => ['column_create', 'column_update', 'columns_reorder'],
+                  'tag_write' => ['create'], 'metadata_write' => ['task']] as $name => $actions) {
+            self::assertSame([], array_diff($actions, $tools[$name]['inputSchema']['properties']['action']['enum']));
+        }
+        foreach (['get_columns', 'create_task', 'create_subtask', 'get_all_subtasks'] as $name) {
+            self::assertArrayHasKey($name, $tools);
+        }
+    }
+
     public function testOldToolNamesAndLegacyPathAreUnavailable(): void
     {
         foreach (array_keys(self::ROUTES) as $path) {
@@ -86,11 +100,26 @@ final class SurfaceTest extends McpRequestTestCase
         self::assertSame(404, $status);
     }
 
+    public function testLegacyAndUnversionedListsKeepTheirOriginalShape(): void
+    {
+        foreach ([[], ['HTTP_MCP_PROTOCOL_VERSION' => '2025-11-25']] as $headers) {
+            [$status, , $body] = $this->request('/mcp', $this->memberHeader, server: $headers);
+            self::assertSame(200, $status);
+            self::assertSame(['tools'], array_keys(json_decode($body, true, flags: JSON_THROW_ON_ERROR)['result']));
+        }
+    }
+
     private function tools(string $path): array
     {
         $authorization = $path === '/mcp/admin' ? $this->adminHeader : $this->memberHeader;
-        [$status, , $body] = $this->request($path, $authorization);
+        [$status, , $body] = $this->request($path, $authorization, params: [
+            '_meta' => ['io.modelcontextprotocol/protocolVersion' => '2026-07-28'],
+        ]);
         self::assertSame(200, $status, $path);
-        return array_column(json_decode($body, true, flags: JSON_THROW_ON_ERROR)['result']['tools'], null, 'name');
+        $result = json_decode($body, true, flags: JSON_THROW_ON_ERROR)['result'];
+        self::assertSame('complete', $result['resultType']);
+        self::assertSame('private', $result['cacheScope']);
+        self::assertSame(0, $result['ttlMs']);
+        return array_column($result['tools'], null, 'name');
     }
 }

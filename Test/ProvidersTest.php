@@ -43,6 +43,13 @@ final class ProvidersTest extends McpRequestTestCase
             public function loadPlugin($pluginName)
             {
                 return new class($this->container) extends Base {
+                    public function getMcpHandlers(): array
+                    {
+                        return ['preview' => static fn (array $args): array => [
+                            'project' => $args['project_id'], 'password' => 'private',
+                        ]];
+                    }
+
                     public function initialize()
                     {
                         $handler = $this->api->getProcedureHandler();
@@ -79,17 +86,43 @@ final class ProvidersTest extends McpRequestTestCase
             if (is_file($this->pluginDir . '/docs/mcp-tools.json')) {
                 unlink($this->pluginDir . '/docs/mcp-tools.json');
             }
+            if (is_file($this->pluginDir . '/mcp-tools.json')) {
+                unlink($this->pluginDir . '/mcp-tools.json');
+            }
             rmdir($this->pluginDir . '/docs');
             rmdir($this->pluginDir);
         }
         parent::tearDown();
     }
 
+    public function testPackagedProviderRegistersTypedLocalHandlersWithoutJsonRpc(): void
+    {
+        $manifest = $this->manifest();
+        $tool = $manifest->tools[0];
+        $tool->argumentSchemas = (object) ['project_id' => ['type' => 'integer', 'minimum' => 1]];
+        $action = $tool->actions[1];
+        unset($action->procedure);
+        $action->handler = 'preview';
+        file_put_contents($this->pluginDir . '/mcp-tools.json', json_encode($manifest, JSON_THROW_ON_ERROR));
+        $this->container['pluginLoader']->initializePlugin('McpProviderFixture');
+        $tools = $this->tools('/mcp');
+        self::assertArrayHasKey('context_read', $tools);
+        self::assertSame('integer', $tools['context_read']['inputSchema']['properties']['project_id']['type']);
+        self::assertSame(['project' => 7], $this->callResult('context_read', ['action' => 'list', 'project_id' => 7]));
+        [, , $body] = $this->request('/mcp', $this->memberHeader, 'tools/call', [
+            'name' => 'context_read', 'arguments' => ['action' => 'list', 'project_id' => '7'],
+        ]);
+        self::assertSame(-32602, json_decode($body, true, flags: JSON_THROW_ON_ERROR)['error']['code']);
+        $action->handler = 'initialize';
+        file_put_contents($this->pluginDir . '/mcp-tools.json', json_encode($manifest, JSON_THROW_ON_ERROR));
+        self::assertArrayNotHasKey('context_read', $this->tools('/mcp'));
+    }
+
     public function testLoadedPluginRegistersGroupedToolsWithTheirProfiles(): void
     {
         $this->install();
         $full = $this->tools('/mcp');
-        self::assertCount(43, $full);
+        self::assertCount(41, $full);
         self::assertSame(['get', 'list'], $full['context_read']['inputSchema']['properties']['action']['enum']);
         self::assertTrue($full['context_read']['annotations']['readOnlyHint']);
         self::assertTrue($full['context_read']['annotations']['idempotentHint']);
@@ -115,7 +148,7 @@ final class ProvidersTest extends McpRequestTestCase
     public function testUnloadedPluginLeavesFrozenCountsUnchanged(): void
     {
         $this->writeManifest($this->manifest());
-        foreach (['/mcp' => 41, '/mcp/core' => 20, '/mcp/admin' => 43] as $path => $count) {
+        foreach (['/mcp' => 39, '/mcp/core' => 20, '/mcp/admin' => 41] as $path => $count) {
             $tools = $this->tools($path);
             self::assertCount($count, $tools);
             self::assertArrayNotHasKey('context_read', $tools);
@@ -129,7 +162,7 @@ final class ProvidersTest extends McpRequestTestCase
         $manifest->tools[1]->annotations->destructiveHint = true;
         $this->install($manifest);
 
-        self::assertCount(41, $this->tools('/mcp'));
+        self::assertCount(39, $this->tools('/mcp'));
         self::assertStringContainsString('destructive', implode('\n', $this->logger->messages));
     }
 
@@ -146,13 +179,14 @@ final class ProvidersTest extends McpRequestTestCase
     }
 
     /** @dataProvider destructiveActionNames */
+    #[\PHPUnit\Framework\Attributes\DataProvider('destructiveActionNames')]
     public function testDestructiveActionNameRefusesTheWholeProvider(string $name): void
     {
         $manifest = $this->manifest();
         $manifest->tools[1]->actions[0]->name = $name;
         $this->install($manifest);
 
-        self::assertCount(41, $this->tools('/mcp'));
+        self::assertCount(39, $this->tools('/mcp'));
         self::assertStringContainsString('destructive', implode('\n', $this->logger->messages));
     }
 
@@ -162,10 +196,10 @@ final class ProvidersTest extends McpRequestTestCase
         $manifest->tools[1]->name = 'user_write';
         $this->install($manifest);
 
-        self::assertCount(41, $this->tools('/mcp'));
+        self::assertCount(39, $this->tools('/mcp'));
         self::assertArrayNotHasKey('user_write', $this->tools('/mcp'));
         $adminTools = $this->tools('/mcp/admin');
-        self::assertCount(43, $adminTools);
+        self::assertCount(41, $adminTools);
         self::assertContains('group_create', $adminTools['user_write']['inputSchema']['properties']['action']['enum']);
         self::assertStringContainsString('already registered', implode('\n', $this->logger->messages));
     }
@@ -176,7 +210,7 @@ final class ProvidersTest extends McpRequestTestCase
         $manifest->tools[1]->actions[0]->params->required = (object) ['scope_id' => true];
         $this->install($manifest);
 
-        self::assertCount(41, $this->tools('/mcp'));
+        self::assertCount(39, $this->tools('/mcp'));
         self::assertStringContainsString('parameters', implode('\n', $this->logger->messages));
     }
 
@@ -186,6 +220,7 @@ final class ProvidersTest extends McpRequestTestCase
     }
 
     /** @dataProvider reservedChatNames */
+    #[\PHPUnit\Framework\Attributes\DataProvider('reservedChatNames')]
     public function testReservedChatNameRefusesTheWholeProvider(string $name): void
     {
         $manifest = $this->manifest();
@@ -209,6 +244,7 @@ final class ProvidersTest extends McpRequestTestCase
     }
 
     /** @dataProvider undeclaredErrors */
+    #[\PHPUnit\Framework\Attributes\DataProvider('undeclaredErrors')]
     public function testUndeclaredErrorsReturnOnlyGenericText(string $tool, array $arguments): void
     {
         $this->install();

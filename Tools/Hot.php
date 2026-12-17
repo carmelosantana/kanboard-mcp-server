@@ -58,12 +58,7 @@ final class Hot
 
     public static function register(ToolRegistry $registry, ProcedureCaller $caller): void
     {
-        // Reuse the captured Go schemas, including the order and descriptions of their fields.
-        $definitions = array_column(json_decode(
-            file_get_contents(__DIR__ . '/../docs/go-tools.json'),
-            true,
-            flags: JSON_THROW_ON_ERROR,
-        ), null, 'name');
+        $definitions = GoProfile::catalog();
 
         foreach (self::TOOLS as $name => $procedure) {
             $definition = $definitions[$name];
@@ -120,7 +115,6 @@ final class Hot
                     'destructiveHint' => false,
                 ],
                 profiles: ['core', 'full', 'admin'],
-                hot: true,
             ));
         }
     }
