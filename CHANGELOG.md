@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0
+## 0.5.0 — 2026-12-17
 
 - Require named MCP credentials on every authenticated route. Replace Kanboard personal API tokens before upgrading. Administrators can create credentials for active Agents roster accounts.
 - Register plugin-provided tools from packaged manifests and explicit local handlers. Packet 1.1 supplies form previews and admin drafts.
