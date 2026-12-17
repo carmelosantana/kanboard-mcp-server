@@ -110,6 +110,30 @@ final class TokenControllerTest extends TestCase
         $this->assertSame(403, $this->runAction('create', $this->createFormValues($input))->statusCode);
     }
 
+    public function testOwnerCanOnlyIssueForAccountsStillApprovedByAgents(): void
+    {
+        $plugin = new class {
+            public array $accounts = [];
+            public function getMcpTokenAccounts(): array { return $this->accounts; }
+        };
+        $plugin->accounts = [$this->otherUser => 'other'];
+        $this->container['pluginLoader'] = new class($plugin) {
+            public function __construct(private object $agents) {}
+            public function getPlugins(): array { return ['Agents' => $this->agents]; }
+        };
+        $page = $this->runAction('index')->body;
+        self::assertStringContainsString('name="agent_id"', $page);
+        self::assertStringContainsString('My Agents', $page);
+        $input = ['agent_id' => (string) $this->otherUser];
+        $created = $this->runAction('create', $this->createFormValues($input));
+        self::assertSame(200, $created->statusCode);
+        self::assertNotNull($this->store->verify($this->otherUser, $this->shownToken($created->body)));
+        $pending = $this->createFormValues($input);
+        $plugin->accounts = [];
+        self::assertSame(403, $this->runAction('create', $pending)->statusCode);
+        self::assertCount(1, $this->store->forUser($this->otherUser));
+    }
+
     public function testSecretIsShownOnceAndNeverListed(): void
     {
         $created = $this->runAction('create', $this->createFormValues());

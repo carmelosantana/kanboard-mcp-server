@@ -28,6 +28,15 @@ If URL rewriting is off, the page supplies the query-string endpoint automatical
 For a manual check, use `/?controller=McpController&action=health&plugin=McpServer`.
 Use `action=full` for the default client, `go` for existing Go workflows or `goAdmin` for administrators.
 
+### Agent accounts
+
+With Agents 0.10.0 or later, **Profile → MCP tokens → Account** lists your own
+account and the active agents you can manage. Select the agent before creating
+the token. A label alone never changes its identity. If an existing agent is
+missing, ask an administrator to enable owner token management for that agent
+under **My Agents → MCP tokens**. Rotate and revoke there. Older Agents versions
+support agent issuance from an administrator’s profile only.
+
 ### Stdio clients
 
 From a local copy of the plugin, run the command displayed under **Other connection options**.

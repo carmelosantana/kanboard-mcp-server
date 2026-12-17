@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 — 2026-12-17
+
+- Show approved agents in the profile account selector with Agents 0.10.0. Recheck agent eligibility when creating each token. Older Agents releases retain administrator-only issuance.
+
 ## 0.5.0 — 2026-12-17
 
 - Require named MCP credentials on every authenticated route. Replace Kanboard personal API tokens before upgrading. Administrators can create credentials for active Agents roster accounts.

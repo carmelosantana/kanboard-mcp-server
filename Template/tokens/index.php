@@ -29,7 +29,7 @@ foreach ($expiryDays as $days) {
     <?php if ($agents !== []): ?>
         <?= $this->form->label(t('Account'), 'agent_id') ?>
         <?= $this->form->select('agent_id', ['' => t('My account')] + $agents, $form) ?>
-        <p class="mcp-note"><?= t('An agent token uses that agent’s project permissions. Manage it in Settings → MCP Server.') ?></p>
+        <p class="mcp-note"><?= t('An agent token uses that agent’s project permissions. Manage it in My Agents → MCP tokens. Administrators can also use Settings → MCP Server.') ?></p>
     <?php endif ?>
     <?= $this->form->label(t('Name'), 'name') ?>
     <?= $this->form->text('name', $form, [], ['required', 'placeholder="T3 Code (laptop)"', 'maxlength="' . TokenStore::NAME_MAX . '"']) ?>
