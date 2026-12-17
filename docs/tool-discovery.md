@@ -126,9 +126,10 @@ permissions and the cost of repeated listing before enabling it by default.
 - [Grouped reads](../Tools/Folded.php) share 43 argument definitions with
   the [Go catalog](../Tools/go-tools.json). Keep the explicit handler mapping
   and special cases such as parameter renames and file limits.
-- Board creation and plan seeding are harness workflows. Use the grouped
-  operations with recovery and metadata checks described in the [migration
-  guide](../README.md#move-a-go-client). Keep the Go comparison through cutover.
+- Board creation and plan seeding are harness workflows. See the Kanboard
+  teammate skill's `references/board-workflows.md` for recovery and the
+  [packaged workflow](../Test/e2e/workflow.mjs) for the metadata checks.
+  Keep the Go comparison through cutover.
 - Set up a named MCP token for each client. Administrators can issue one for
   active roster agents. Personal Kanboard API tokens no longer authenticate here.
 - Keep [AgentChat](../Tools/Chat.php) optional for shared project rooms, inboxes

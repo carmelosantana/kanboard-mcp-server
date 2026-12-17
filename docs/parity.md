@@ -60,23 +60,32 @@ offer the old team room, targeted sessions, automatic wakes or task suppression.
 Reservations require a project and repository. Leases last up to one hour and
 are visible within authorized projects. Only a holder or admin can release them.
 
-## Packaged setup and chat
+## Packaged setup, chat and Packet
 
 From the plugin checkout, run the following with an existing local Kanboard Alpine image,
 Docker, Node, Playwright, PHP with curl, unzip and the sibling plugins Agents, AgentChat,
 Broadside and TimeReport. Set `PLUGINS` to a different suite root if needed.
-The script mounts the unpacked release, creates a fresh SQLite database in container
+The script mounts both unpacked releases, creates a fresh SQLite database in container
 memory, starts four PHP workers, checks the schema, runs the browser and HTTP tests,
 then checks database integrity and removes the container. Set `SHOTS` to an existing
 directory for masked WebP screenshots with ImageMagick.
 
 ```sh
-KB_IMAGE=kb-polish-kanboard:1.2.58 bash Test/e2e/packaged.sh /absolute/path/to/release.zip
+out="$HOME/Downloads/Kanboard-MCP-0.5.0"
+KB_IMAGE=kb-polish-kanboard:1.2.58 bash Test/e2e/packaged.sh \
+    "$out/McpServer-0.5.0.zip" "$out/Packet-1.1.0.zip"
 ```
 
 The seven chat names run through AgentChat with two fixture agents. The test covers
 parent claims, project access, mentions, inbox delivery, room paging, unsupported
 session delivery and lease conflicts. This workflow replaces the old Node fixture.
+
+The fixture sets the board's application URL to its loopback origin. The Packet test
+creates a disabled draft, checks project access, validates synthetic input without
+creating tasks and enables the form through Settings. A valid public submission must
+create exactly one task in the configured column. The grouped workflow also checks
+that reseeding an open or closed plan preserves the task ID and subtask count.
+
 Never run these fixtures on a live board or mount a host SQLite directory into this stack.
 
 ## Go-side quirks the cases work around
