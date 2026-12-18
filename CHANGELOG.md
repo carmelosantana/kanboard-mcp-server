@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.1 — Unreleased
+## 0.6.1 — 2026-12-18
 
 - Allow a provider to opt out of discovery and registration for a given credential.
 - Report the current named credential ID and scope in `whoami` so clients using the same account can verify independent credentials.
