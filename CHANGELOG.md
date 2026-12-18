@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.1 — 2026-12-18
+
+- Allow a provider to opt out of discovery and registration for a given credential.
+- Report the current named credential ID and scope in `whoami` so clients using the same account can verify independent credentials.
+
+## 0.6.0 — 2026-12-17
+
+- Avoid a MariaDB deadlock between expiring authentication reservations and releasing them during concurrent MCP requests.
+- Show approved agents in the profile account selector with Agents 0.10.0. Recheck agent eligibility when creating each token. Older Agents releases retain administrator-only issuance.
+
 ## 0.5.0 — 2026-12-17
 
 - Require named MCP credentials on every authenticated route. Replace Kanboard personal API tokens before upgrading. Administrators can create credentials for active Agents roster accounts.

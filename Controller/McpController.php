@@ -104,6 +104,7 @@ final class McpController extends BaseController
             }
             $scope = $user['mcp_token_scope'] ?? 'read';
             $this->container['mcpServerTokenScope'] = $scope;
+            $this->container['mcpServerTokenId'] = $user['mcp_token_id'] ?? null;
             if (!$health) {
                 $limits->checkBody(strlen($body));
                 $register = $this->container['mcpServerRegisterTools'];

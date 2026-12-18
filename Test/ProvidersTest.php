@@ -43,6 +43,13 @@ final class ProvidersTest extends McpRequestTestCase
             public function loadPlugin($pluginName)
             {
                 return new class($this->container) extends Base {
+                    public bool $enabled = true;
+
+                    public function isMcpProviderEnabled(): bool
+                    {
+                        return $this->enabled;
+                    }
+
                     public function getMcpHandlers(): array
                     {
                         return ['preview' => static fn (array $args): array => [
@@ -93,6 +100,15 @@ final class ProvidersTest extends McpRequestTestCase
             rmdir($this->pluginDir);
         }
         parent::tearDown();
+    }
+
+    public function testProviderCanOptOutOfDiscoveryForThisCredential(): void
+    {
+        file_put_contents($this->pluginDir . '/mcp-tools.json', json_encode($this->manifest(), JSON_THROW_ON_ERROR));
+        $loader = $this->container['pluginLoader'];
+        $loader->initializePlugin('McpProviderFixture');
+        $loader->getPlugins()['McpProviderFixture']->enabled = false;
+        self::assertArrayNotHasKey('context_read', $this->tools('/mcp'));
     }
 
     public function testPackagedProviderRegistersTypedLocalHandlersWithoutJsonRpc(): void

@@ -28,6 +28,21 @@ If URL rewriting is off, the page supplies the query-string endpoint automatical
 For a manual check, use `/?controller=McpController&action=health&plugin=McpServer`.
 Use `action=full` for the default client, `go` for existing Go workflows or `goAdmin` for administrators.
 
+### Agent accounts
+
+With Agents 0.10.0 or later, **Profile → MCP tokens → Account** lists your own
+account and the active agents you can manage. Select the agent before creating
+the token. A label alone never changes its identity. If an existing agent is
+missing, ask an administrator to enable owner token management for that agent
+under **My Agents → MCP tokens**. Rotate and revoke there. Older Agents versions
+support agent issuance from an administrator’s profile only.
+
+Use one token per device. Call `whoami` in each client and compare
+`credential.id` with the numeric part of its prefix in **My Agents → MCP tokens**.
+For example, ID 42 matches `kbmcp_42_…`. Two clients with the same ID on this
+board share a credential. The returned scope is `read` or `write`. Never share
+the full token. Rotate one client at a time and confirm both before revoking.
+
 ### Stdio clients
 
 From a local copy of the plugin, run the command displayed under **Other connection options**.
@@ -58,6 +73,11 @@ Agents supplies roster functions, Broadside supplies artifacts and TimeReport su
 Some tools require those plugins to execute even if listed.
 
 ### Add a plugin tool
+
+A plugin may implement `isMcpProviderEnabled(): bool` to opt out of discovery
+and registration for this request. Only `true` registers its manifest. Check
+permissions again in each handler. McpServer 0.6.1 exposes the authenticated
+`mcpServerTokenId` and `mcpServerTokenScope` in the request container.
 
 Place `mcp-tools.json` next to your plugin’s `Plugin.php` so release packaging
 includes it. Existing `docs/mcp-tools.json` files are a fallback. McpServer

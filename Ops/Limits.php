@@ -103,8 +103,7 @@ final class Limits
         $this->atomic(function () use ($pdo, $buckets, $now, &$retryAfter, &$handle): void {
             $touch = self::bucketUpdate($pdo, increment: false);
             $read = $pdo->prepare('SELECT hits, expires_at FROM mcpserver_limit_windows WHERE bucket = ?');
-            $lapse = $pdo->prepare('DELETE FROM mcpserver_auth_reservations WHERE bucket = ? AND expires_at <= ?');
-            $count = $pdo->prepare('SELECT COUNT(*) FROM mcpserver_auth_reservations WHERE bucket = ?');
+            $slots = $pdo->prepare('SELECT id, expires_at FROM mcpserver_auth_reservations WHERE bucket = ?');
             foreach ($buckets as $setting => $identity) {
                 $bucket = self::bucket($setting, $identity);
                 $touch->execute([$bucket, $now + 900, $now, $now]);
@@ -114,10 +113,15 @@ final class Limits
                 if ((int) $hits >= $this->settings[$setting]) {
                     $retryAfter = max($retryAfter, (int) $expires - $now);
                 }
-                $lapse->execute([$bucket, $now]);
-                $count->execute([$bucket]);
-                $inFlight = (int) $count->fetchColumn();
-                $count->closeCursor();
+                // The bucket lock serializes admissions. Delete expired slots by primary key
+                // like releaseAuth(). A range DELETE can deadlock with it on InnoDB.
+                $slots->execute([$bucket]);
+                $reservations = $slots->fetchAll(PDO::FETCH_KEY_PAIR);
+                $expired = array_filter($reservations, static fn ($until) => (int) $until <= $now);
+                if ($expired) {
+                    $this->endReservations($pdo, array_keys($expired));
+                }
+                $inFlight = count($reservations) - count($expired);
                 if ($inFlight >= self::IN_FLIGHT[$setting]) {
                     $retryAfter = max($retryAfter, 1);
                 }

@@ -118,8 +118,15 @@ final class TokenController extends BaseController
 
     private function agents(): array
     {
-        if (!$this->userSession->isAdmin() || !isset($this->container['pluginLoader'])
-            || !array_key_exists('Agents', $this->container['pluginLoader']->getPlugins())) {
+        $plugin = isset($this->container['pluginLoader']) ? ($this->pluginLoader->getPlugins()['Agents'] ?? null) : null;
+        if (!$plugin) {
+            return [];
+        }
+        if (is_callable([$plugin, 'getMcpTokenAccounts'])) {
+            return $plugin->getMcpTokenAccounts();
+        }
+        // Older Agents releases have no owner grants.
+        if (!$this->userSession->isAdmin()) {
             return [];
         }
         return $this->db->getConnection()->query(

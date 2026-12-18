@@ -31,6 +31,9 @@ final class Providers
             }
 
             try {
+                if (method_exists($instance, 'isMcpProviderEnabled') && $instance->isMcpProviderEnabled() !== true) {
+                    continue;
+                }
                 $json = @file_get_contents($file);
                 if ($json === false) {
                     throw new InvalidArgumentException('could not read manifest');

@@ -70,6 +70,12 @@ memory, starts four PHP workers, checks the schema, runs the browser and HTTP te
 then checks database integrity and removes the container. Set `SHOTS` to an existing
 directory for masked WebP screenshots with ImageMagick.
 
+For the same workflow on MariaDB, set `MARIA_IMAGE` to a reviewed local
+MariaDB image with `healthcheck.sh`. The temporary database uses memory
+and listens only on the loopback interface shared with Kanboard. This run
+exercises concurrent authentication on InnoDB during claims and parallel
+reads, checks the tables and requires zero remaining reservations.
+
 ```sh
 out="$HOME/Downloads/Kanboard-MCP-0.5.0"
 KB_IMAGE=kb-polish-kanboard:1.2.58 bash Test/e2e/packaged.sh \
