@@ -50,6 +50,7 @@ final class KanboardAuthenticator implements Authenticator
         $identity = $session->getAll();
         unset($identity['api_access_token']);
         $identity['mcp_token_scope'] = $verified['scope'];
+        $identity['mcp_token_id'] = $verified['id'];
         return $identity;
     }
 

@@ -33,6 +33,10 @@ final class Whoami
 
                 return [
                     'user' => Scrub::secrets($user),
+                    'credential' => isset($container['mcpServerTokenId']) ? [
+                        'id' => $container['mcpServerTokenId'],
+                        'scope' => $container['mcpServerTokenScope'],
+                    ] : null,
                     'roles' => ['application' => $user['role'], 'projects' => (object) $projectRoles],
                     'agent' => self::agent($container, $userId),
                     'kanboard_version' => $caller->call('getVersion', []),

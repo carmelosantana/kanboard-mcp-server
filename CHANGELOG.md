@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 — Unreleased
+
+- Allow a provider to opt out of discovery and registration for a given credential.
+- Report the current named credential ID and scope in `whoami` so clients using the same account can verify independent credentials.
+
 ## 0.6.0 — 2026-12-17
 
 - Avoid a MariaDB deadlock between expiring authentication reservations and releasing them during concurrent MCP requests.

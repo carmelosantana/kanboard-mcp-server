@@ -130,6 +130,20 @@ abstract class McpRequestTestCase extends TestCase
 
 final class ControllerTest extends McpRequestTestCase
 {
+    public function testWhoamiDistinguishesClientsWithoutReturningSecrets(): void
+    {
+        foreach (['read', 'write'] as $scope) {
+            $header = $this->mcpTokenAuthorization('route-member', $scope);
+            preg_match('/kbmcp_([0-9]+)_/', $header, $match);
+            [$status, , $body] = $this->request('/mcp', $header, 'tools/call', ['name' => 'whoami', 'arguments' => (object) []]);
+            self::assertSame(200, $status);
+            $reply = json_decode($body, true, flags: JSON_THROW_ON_ERROR);
+            $who = json_decode($reply['result']['content'][0]['text'], true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame(['id' => (int) $match[1], 'scope' => $scope], $who['credential'] ?? null);
+            self::assertStringNotContainsString('kbmcp_', $body);
+        }
+    }
+
     public function testPersonalApiTokensAreRejectedEvenForHealth(): void
     {
         $token = bin2hex(random_bytes(32));
