@@ -96,7 +96,7 @@ final class Providers
             if ($registry->find($name) !== null || isset($specs[$name])) {
                 throw new InvalidArgumentException("tool name $name is already registered");
             }
-            self::refuseDestructive($tool);
+            $confirm = self::confirmedArgument($tool);
             $readTokens = self::readTokens($tool);
 
             $profiles = property_exists($tool, 'profiles') ? $tool->profiles : ['full'];
@@ -104,7 +104,7 @@ final class Providers
                 throw new InvalidArgumentException('invalid tool profiles');
             }
 
-            $actions = self::actions($tool->actions, $errors, $caller, $handlers);
+            $actions = self::actions($tool->actions, $errors, $caller, $handlers, $confirm);
             $schemas = [];
             foreach ((array) ($tool->argumentSchemas ?? []) as $key => $schema) {
                 if (!$schema instanceof stdClass || !in_array($schema->type ?? null, ['integer', 'number', 'string', 'boolean'], true)
@@ -114,13 +114,16 @@ final class Providers
                 }
                 $schemas[$key] = (array) $schema;
             }
-            $specs[$name] = new FoldSpec($name, $tool->description, $actions, $schemas, annotations: (array) $tool->annotations, profiles: $profiles, readTokens: $readTokens);
+            if ($confirm !== null && ($schemas[$confirm]['type'] ?? null) === 'boolean') {
+                throw new InvalidArgumentException('confirm must name a string or number argument');
+            }
+            $specs[$name] = new FoldSpec($name, $tool->description, $actions, $schemas, annotations: (array) $tool->annotations, profiles: $profiles, readTokens: $readTokens, confirm: $confirm);
         }
 
         return array_values($specs);
     }
 
-    private static function actions(array $declarations, array $errors, ProcedureCaller $caller, array $handlers): array
+    private static function actions(array $declarations, array $errors, ProcedureCaller $caller, array $handlers, ?string $confirm): array
     {
         $actions = [];
         foreach ($declarations as $action) {
@@ -134,8 +137,11 @@ final class Providers
             self::refuseDestructive($action);
             // Normalize camelCase and acronym boundaries so the same check covers snake_case.
             $actionName = preg_replace('/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/', '_', $action->name);
-            if (preg_match('/(?:^|_)(?:delete|remove|purge|clear|destroy|drop)(?:$|_)/i', $actionName)
-                || preg_match('/^(?:delete|remove)(?:$|_|[A-Z])/', $action->procedure ?? $action->handler)) {
+            // A confirmed tool may name its actions and handlers freely. Core's delete procedures stay with the
+            // built-in delete tool, which checks ownership where they do not.
+            if (($confirm === null && preg_match('/(?:^|_)(?:delete|remove|purge|clear|destroy|drop)(?:$|_)/i', $actionName))
+                || (($confirm === null || isset($action->procedure))
+                    && preg_match('/^(?:delete|remove)(?:$|_|[A-Z])/', $action->procedure ?? $action->handler))) {
                 throw new InvalidArgumentException('destructive actions belong in delete');
             }
 
@@ -144,6 +150,9 @@ final class Providers
             if (!self::identifiers($required) || !self::identifiers($optional)
                 || array_intersect($required, $optional) || in_array('action', [...$required, ...$optional], true)) {
                 throw new InvalidArgumentException('invalid or overlapping action parameters');
+            }
+            if ($confirm !== null && (!in_array($confirm, $required, true) || in_array('confirm', [...$required, ...$optional], true))) {
+                throw new InvalidArgumentException("every action must require $confirm, and confirm is added by the server");
             }
             if (!is_array($action->errors ?? null) || array_any(
                 $action->errors, static fn (mixed $code): bool => !is_int($code) || !isset($errors[$code]),
@@ -192,6 +201,27 @@ final class Providers
         }
 
         return true;
+    }
+
+    /** The argument a destructive tool's caller must repeat as `confirm`, or null for any other tool. */
+    private static function confirmedArgument(stdClass $tool): ?string
+    {
+        if (($tool->annotations->destructiveHint ?? false) !== true) {
+            self::refuseDestructive($tool);
+            if (property_exists($tool, 'confirm')) {
+                throw new InvalidArgumentException('confirm needs destructiveHint true');
+            }
+            return null;
+        }
+        if (($tool->annotations->readOnlyHint ?? false) !== false) {
+            throw new InvalidArgumentException('a destructive tool cannot be read-only');
+        }
+        $confirm = $tool->confirm ?? null;
+        if (!self::identifier($confirm) || in_array($confirm, ['action', 'confirm'], true)) {
+            throw new InvalidArgumentException('destructive tools need confirm to name a required argument');
+        }
+
+        return $confirm;
     }
 
     private static function refuseDestructive(stdClass $declaration): void

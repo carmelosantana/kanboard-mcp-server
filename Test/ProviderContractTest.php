@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace McpServerTests;
 
+use Closure;
 use Kanboard\Core\Log\Logger;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 
@@ -179,6 +180,188 @@ final class ProviderContractTest extends McpRequestTestCase
         self::assertGreaterThan(0, $this->value('fixture_reports', ['item_id' => 2], $this->adminHeader));
     }
 
+    private function removal(array $overrides = []): array
+    {
+        return $this->tool('fixture_removal', $overrides + [
+            'annotations' => ['readOnlyHint' => false, 'destructiveHint' => true],
+            'confirm' => 'item_id',
+            'actions' => [[
+                'name' => 'delete_item', 'handler' => 'removeItem',
+                'params' => ['required' => ['item_id'], 'optional' => ['note']], 'errors' => [],
+            ]],
+        ]);
+    }
+
+    /** @return array{0: array<string, Closure>, 1: object} Handlers, and an object whose `calls` lists what reached them. */
+    private function removalHandlers(): array
+    {
+        $log = (object) ['calls' => []];
+        return [['removeItem' => static function (array $args) use ($log): array {
+            $log->calls[] = $args;
+            return ['removed' => true];
+        }], $log];
+    }
+
+    public function testDestructiveToolIsPublishedWithItsRealHintsAndARequiredConfirm(): void
+    {
+        $this->provide($this->manifest($this->removal(), $this->tool('fixture_update')), $this->removalHandlers()[0] + ['run' => static fn () => []]);
+        $tools = $this->tools('/mcp', $this->memberHeader);
+
+        $tool = $tools['fixture_removal'];
+        self::assertTrue($tool['annotations']['destructiveHint']);
+        self::assertFalse($tool['annotations']['readOnlyHint']);
+        self::assertSame(['action', 'confirm'], $tool['inputSchema']['required']);
+        self::assertSame('string', $tool['inputSchema']['properties']['confirm']['type']);
+        self::assertStringContainsString('item_id', $tool['inputSchema']['properties']['confirm']['description']);
+        self::assertFalse($tools['fixture_update']['annotations']['destructiveHint']);
+        self::assertArrayNotHasKey('confirm', $tools['fixture_update']['inputSchema']['properties']);
+        self::assertArrayNotHasKey('fixture_removal', $this->tools('/mcp', $this->mcpTokenAuthorization('route-member', 'read')));
+    }
+
+    /** The name alone makes other grouped tools read-only; it must not do so for a destructive one. */
+    public function testDestructiveToolNamedLikeAReadIsNeverPublishedAsReadOnly(): void
+    {
+        $this->provide($this->manifest($this->removal(['name' => 'fixture_read', 'annotations' => ['destructiveHint' => true]])), $this->removalHandlers()[0]);
+
+        $tool = $this->tools('/mcp', $this->memberHeader)['fixture_read'];
+        self::assertFalse($tool['annotations']['readOnlyHint']);
+        self::assertTrue($tool['annotations']['destructiveHint']);
+        self::assertArrayNotHasKey('fixture_read', $this->tools('/mcp', $this->mcpTokenAuthorization('route-member', 'read')));
+    }
+
+    public function testConfirmMustRepeatTheArgumentAsAString(): void
+    {
+        [$handlers, $log] = $this->removalHandlers();
+        $this->provide($this->manifest($this->removal()), $handlers);
+        $refused = [
+            'missing' => ['item_id' => 7],
+            'null' => ['item_id' => 7, 'confirm' => null],
+            'another value' => ['item_id' => 7, 'confirm' => '8'],
+            'empty' => ['item_id' => 7, 'confirm' => ''],
+            'the same integer, not a string' => ['item_id' => 7, 'confirm' => 7],
+            'true' => ['item_id' => 7, 'confirm' => true],
+            'a list' => ['item_id' => 7, 'confirm' => ['7']],
+            'numerically equal' => ['item_id' => 7, 'confirm' => '7.0'],
+            'zero-padded' => ['item_id' => 7, 'confirm' => '07'],
+            'exponent' => ['item_id' => 100, 'confirm' => '1e2'],
+            'trailing space' => ['item_id' => 7, 'confirm' => '7 '],
+            'the argument name' => ['item_id' => 7, 'confirm' => 'item_id'],
+            'argument missing' => ['confirm' => ''],
+            'argument missing, confirm given' => ['confirm' => '7'],
+        ];
+        foreach ($refused as $case => $arguments) {
+            self::assertSame(-32602, $this->errorCode('fixture_removal', $arguments + ['action' => 'delete_item']), $case);
+        }
+        self::assertSame([], $log->calls);
+
+        self::assertSame(['removed' => true], $this->value('fixture_removal', [
+            'action' => 'delete_item', 'item_id' => 7, 'confirm' => '7', 'note' => 'old',
+        ]));
+        self::assertSame([['item_id' => 7, 'note' => 'old']], $log->calls, 'confirm stays with the server');
+    }
+
+    public function testConfirmComparesStringArgumentsExactly(): void
+    {
+        [$handlers, $log] = $this->removalHandlers();
+        $this->provide($this->manifest($this->removal(['argumentSchemas' => ['item_id' => ['type' => 'string']]])), $handlers);
+
+        // PHP's == treats the first two pairs as equal numbers.
+        foreach ([['1e1', '10'], ['07', '7'], ['Nightly', 'nightly'], ['nightly', 'nightly '], ['nightly', 'night']] as [$value, $confirm]) {
+            self::assertSame(-32602, $this->errorCode('fixture_removal', ['action' => 'delete_item', 'item_id' => $value, 'confirm' => $confirm]), $value);
+        }
+        self::assertSame(-32602, $this->errorCode('fixture_removal', ['action' => 'delete_item', 'item_id' => 7, 'confirm' => '7']));
+        self::assertSame([], $log->calls);
+        $this->value('fixture_removal', ['action' => 'delete_item', 'item_id' => '07', 'confirm' => '07']);
+        self::assertSame([['item_id' => '07']], $log->calls);
+    }
+
+    /** Without a declared type the argument can be any JSON value, and null or [] would cast to a guessable string. */
+    public function testConfirmRefusesAnUntypedArgumentThatIsNotTextOrANumber(): void
+    {
+        [$handlers, $log] = $this->removalHandlers();
+        $this->provide($this->manifest($this->removal(['argumentSchemas' => (object) []])), $handlers);
+
+        foreach ([[null, ''], [false, ''], [true, '1'], [[], 'Array'], [['7'], '7']] as [$value, $confirm]) {
+            self::assertSame(-32602, $this->errorCode('fixture_removal', [
+                'action' => 'delete_item', 'item_id' => $value, 'confirm' => $confirm,
+            ]), json_encode($value));
+        }
+        self::assertSame([], $log->calls);
+        $this->value('fixture_removal', ['action' => 'delete_item', 'item_id' => 7, 'confirm' => '7']);
+        self::assertCount(1, $log->calls);
+    }
+
+    public static function destructiveEvasions(): array
+    {
+        $action = static fn (array $overrides = []): array => $overrides + [
+            'name' => 'delete_item', 'handler' => 'removeItem',
+            'params' => ['required' => ['item_id'], 'optional' => []], 'errors' => [],
+        ];
+        return [
+            'no confirm' => [['confirm' => null], 'confirm'],
+            'confirm not a string' => [['confirm' => true], 'confirm'],
+            'confirm as a list' => [['confirm' => ['item_id']], 'confirm'],
+            'confirm empty' => [['confirm' => ''], 'confirm'],
+            'confirm names the action' => [['confirm' => 'action'], 'confirm'],
+            'confirm names itself' => [['confirm' => 'confirm'], 'confirm'],
+            'confirm names a missing argument' => [['confirm' => 'other_id'], 'confirm'],
+            'confirm names an optional argument' => [
+                ['actions' => [$action(['params' => ['required' => [], 'optional' => ['item_id']]])]], 'confirm',
+            ],
+            'one action lacks the confirmed argument' => [
+                ['actions' => [$action(), $action(['name' => 'purge_all', 'params' => ['required' => [], 'optional' => []]])]], 'confirm',
+            ],
+            'one action makes the confirmed argument optional' => [
+                ['actions' => [$action(), $action(['name' => 'purge_all', 'params' => ['required' => [], 'optional' => ['item_id']]])]], 'confirm',
+            ],
+            'an action declares its own confirm' => [
+                ['actions' => [$action(['params' => ['required' => ['item_id', 'confirm'], 'optional' => []]])]], 'confirm',
+            ],
+            'an action declares its own optional confirm' => [
+                ['actions' => [$action(['params' => ['required' => ['item_id'], 'optional' => ['confirm']]])]], 'confirm',
+            ],
+            'a boolean argument' => [['argumentSchemas' => ['item_id' => ['type' => 'boolean']]], 'confirm'],
+            'also read-only' => [['annotations' => ['readOnlyHint' => true, 'destructiveHint' => true]], 'read-only'],
+            'confirm without the hint' => [['annotations' => ['readOnlyHint' => false]], 'destructive'],
+            'confirm with the hint false' => [['annotations' => ['destructiveHint' => false]], 'destructive'],
+            'the hint as a string' => [['annotations' => ['destructiveHint' => 'true']], 'invalid'],
+            'the hint as an integer' => [['annotations' => ['destructiveHint' => 1]], 'invalid'],
+            'the hint outside annotations' => [['annotations' => [], 'destructiveHint' => true], 'destructive'],
+            'the short flag outside annotations' => [['annotations' => [], 'destructive' => true], 'destructive'],
+            'a flagged action' => [['actions' => [$action(['destructive' => true])]], 'destructive'],
+            'a delete procedure, which skips the checks of the delete tool' => [
+                ['actions' => [['procedure' => 'removeProject'] + array_diff_key($action(), ['handler' => 1])]], 'destructive',
+            ],
+        ];
+    }
+
+    /** @dataProvider destructiveEvasions */
+    #[\PHPUnit\Framework\Attributes\DataProvider('destructiveEvasions')]
+    public function testUnconfirmedDestructiveToolRefusesTheWholeManifest(array $overrides, string $reason): void
+    {
+        $tool = $this->removal($overrides);
+        if (array_key_exists('confirm', $overrides) && $overrides['confirm'] === null) {
+            unset($tool['confirm']);
+        }
+        $this->provide($this->manifest($this->tool('fixture_safe'), $tool), $this->removalHandlers()[0] + ['run' => static fn () => []]);
+
+        self::assertRefused($this->tools('/mcp', $this->memberHeader));
+        self::assertStringContainsString($reason, implode("\n", $this->logger->messages));
+    }
+
+    /** A confirmed tool does not open destructive names to the other tools of the same manifest. */
+    public function testDestructiveNamesStayRefusedOutsideTheConfirmedTool(): void
+    {
+        foreach ([['name' => 'purge_items', 'handler' => 'run'], ['name' => 'tidy', 'handler' => 'removeItem']] as $names) {
+            $action = $names + ['params' => ['required' => ['item_id'], 'optional' => []], 'errors' => []];
+            $this->provide(
+                $this->manifest($this->removal(), $this->tool('fixture_update', ['actions' => [$action]])),
+                $this->removalHandlers()[0] + ['run' => static fn () => []],
+            );
+            self::assertRefused($this->tools('/mcp', $this->memberHeader));
+        }
+    }
+
     private static function assertRefused(array $tools): void
     {
         self::assertArrayHasKey('get_task', $tools);
@@ -243,6 +426,13 @@ final class ProviderContractTest extends McpRequestTestCase
         $reply = $this->rpc('tools/call', ['name' => $name, 'arguments' => $arguments + ['action' => 'run']], $header ?? $this->memberHeader);
         self::assertArrayHasKey('result', $reply, json_encode($reply['error'] ?? null));
         return $reply['result'];
+    }
+
+    /** The error code of a refused call, as a JSON-RPC error or a tool error; null when it succeeded. */
+    private function errorCode(string $name, array $arguments): ?int
+    {
+        $reply = $this->rpc('tools/call', ['name' => $name, 'arguments' => $arguments], $this->memberHeader);
+        return $reply['error']['code'] ?? $reply['result']['structuredContent']['code'] ?? null;
     }
 
     private function value(string $name, array $arguments, ?string $header = null): mixed

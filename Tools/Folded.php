@@ -20,9 +20,11 @@ final class Folded
 
     public static function register(ToolRegistry $registry, ProcedureCaller $caller, FoldSpec $spec): void
     {
-        $readOnly = str_ends_with($spec->name, '_read');
-        $annotations = ['destructiveHint' => false];
-        if ($readOnly) {
+        $annotations = ['destructiveHint' => $spec->confirm !== null];
+        if ($spec->confirm !== null) {
+            // Whatever its name or manifest says. Read-only tokens are filtered by this hint.
+            $annotations['readOnlyHint'] = false;
+        } elseif (str_ends_with($spec->name, '_read')) {
             $annotations['readOnlyHint'] = true;
         }
 
@@ -37,6 +39,14 @@ final class Folded
                 foreach ($required as $argument) {
                     if (!array_key_exists($argument, $args)) {
                         throw new ToolError("$action requires $argument", -32602);
+                    }
+                }
+
+                if ($spec->confirm !== null) {
+                    $value = $args[$spec->confirm] ?? null;
+                    // Other JSON types would cast to a string the caller never had to repeat, such as null to ''.
+                    if ((!is_string($value) && !is_int($value) && !is_float($value)) || ($args['confirm'] ?? null) !== (string) $value) {
+                        throw new ToolError("confirm must repeat the value of $spec->confirm", -32602);
                     }
                 }
 
