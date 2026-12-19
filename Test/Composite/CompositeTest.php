@@ -127,6 +127,27 @@ final class CompositeTest extends TestCase
         self::assertTrue($this->call('wip', $args)['isError']);
     }
 
+    public function testWipReturnsNoFilesystemPath(): void
+    {
+        $location = [
+            'state' => 'working', 'host' => 'box', 'session_id' => 'sess-1', 'socket' => '/tmp/tmux-1000/default',
+            'transcript' => '/home/alice/.claude/projects/x/sess-1.jsonl', 'added_later' => '/srv/log',
+        ];
+        $row = static fn (array $location): array => [
+            'task_id' => 11, 'title' => 'Fix /etc/hosts docs',
+            'fix' => ['action' => 'assign', 'url' => '/task/11', 'location' => $location],
+            'evidence' => ['subtasks_done' => 1, 'location' => $location],
+        ];
+        $rows = [$row($location), $row(['session_id' => '/home/alice/sess-1.jsonl', 'host' => 'C:\\logs'] + $location)];
+        $rows[] = ['fix' => ['location' => null]] + $rows[0];
+        $this->container['api']->getProcedureHandler()->withCallback('getWipFlags', static fn ($scope) => ['rows' => $rows]);
+
+        $safe = ['state' => 'working', 'host' => 'box', 'session_id' => 'sess-1'];
+        $expected = [$row($safe), $row(['state' => 'working'])];
+        $expected[] = ['fix' => ['location' => null]] + $expected[0];
+        self::assertSame(['rows' => $expected], $this->value('wip', []));
+    }
+
     public function testWhoamiIncludesCallerRolesRosterAndVersionsWithoutCredentials(): void
     {
         $owner_id = $this->user('human-owner', Role::APP_USER)['id'];

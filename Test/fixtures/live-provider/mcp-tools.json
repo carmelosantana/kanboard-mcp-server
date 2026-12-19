@@ -1,0 +1,175 @@
+{
+  "plugin": "McpLive",
+  "version": "1.0.0",
+  "errors": {},
+  "tools": [
+    {
+      "name": "mcplive_reports",
+      "title": "Live reports",
+      "description": "Read fixture reports.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "readTokens": true,
+      "argumentSchemas": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "bug",
+            "idea"
+          ]
+        },
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 90
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 5
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 2
+        },
+        "how": {
+          "type": "string",
+          "enum": [
+            "invalid",
+            "denied",
+            "crash"
+          ]
+        }
+      },
+      "actions": [
+        {
+          "name": "list",
+          "handler": "echo",
+          "params": {
+            "required": [],
+            "optional": [
+              "kind",
+              "days",
+              "name",
+              "tags"
+            ]
+          },
+          "errors": []
+        },
+        {
+          "name": "day",
+          "handler": "day",
+          "params": {
+            "required": [],
+            "optional": []
+          },
+          "errors": []
+        },
+        {
+          "name": "state",
+          "handler": "state",
+          "params": {
+            "required": [],
+            "optional": []
+          },
+          "errors": []
+        },
+        {
+          "name": "fail",
+          "handler": "fail",
+          "params": {
+            "required": [
+              "how"
+            ],
+            "optional": []
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "mcplive_private",
+      "title": "Live private reports",
+      "description": "Read fixture reports with a read-write token only.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "actions": [
+        {
+          "name": "list",
+          "handler": "echo",
+          "params": {
+            "required": [],
+            "optional": []
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "mcplive_removal",
+      "title": "Live removal",
+      "description": "Delete one fixture item.",
+      "annotations": {
+        "destructiveHint": true
+      },
+      "confirm": "item_id",
+      "argumentSchemas": {
+        "item_id": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "actions": [
+        {
+          "name": "delete",
+          "handler": "removeItem",
+          "params": {
+            "required": [
+              "item_id"
+            ],
+            "optional": []
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "mcplive_runs",
+      "title": "Live runs",
+      "description": "Start a fixture run that finishes after the reply.",
+      "annotations": {},
+      "actions": [
+        {
+          "name": "start",
+          "handler": "startRun",
+          "params": {
+            "required": [],
+            "optional": []
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "mcplive_hidden",
+      "title": "Live hidden",
+      "description": "Never registered.",
+      "annotations": {},
+      "actions": [
+        {
+          "name": "list",
+          "handler": "echo",
+          "params": {
+            "required": [],
+            "optional": []
+          },
+          "errors": []
+        }
+      ]
+    }
+  ]
+}

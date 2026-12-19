@@ -1,0 +1,98 @@
+{
+    "plugin": "Primer",
+    "version": "1.2.1",
+    "tools": [
+        {
+            "name": "context_read",
+            "description": "Get a context bundle for a task or project, fetch a document or revision, search project documents, export curated Markdown, or read the delivery log.",
+            "annotations": {
+                "readOnlyHint": true
+            },
+            "actions": [
+                {
+                    "name": "get",
+                    "procedure": "contextGet",
+                    "description": "The maximum budget is 200,000 tokens. Omit budget or pass null or 0 to use the configured default. Pass as_of as a past ISO 8601 time or Unix seconds. Omit as_of or pass null, 0 or an empty string to use the current time.",
+                    "params": {
+                        "required": [],
+                        "optional": ["project_id", "swimlane_id", "task_id", "budget", "as_of"]
+                    },
+                    "errors": [-32001, -32602]
+                },
+                {
+                    "name": "doc",
+                    "procedure": "contextDocGet",
+                    "description": "For notes, hash is the SHA-256 of the rebuilt body through the requested revision, excluding the unverified header.",
+                    "params": {
+                        "required": [],
+                        "optional": ["doc_id", "project_id", "title", "revision"]
+                    },
+                    "errors": []
+                },
+                {
+                    "name": "list",
+                    "procedure": "contextDocList",
+                    "params": {
+                        "required": ["project_id"],
+                        "optional": ["query"]
+                    },
+                    "errors": []
+                },
+                {
+                    "name": "export",
+                    "procedure": "contextExport",
+                    "params": {
+                        "required": ["project_id"],
+                        "optional": []
+                    },
+                    "errors": []
+                },
+                {
+                    "name": "deliveries",
+                    "procedure": "contextDeliveries",
+                    "description": "Read a project's delivery log, newest first. Requires project member or manager access, or an application admin account. Filter by task, user, or last seen time. The since and until bounds accept ISO 8601 or Unix seconds. A value of 0 or an empty value leaves the bound unset. Omit limit or pass 0 for 100 rows, with a maximum of 500.",
+                    "params": {
+                        "required": ["project_id"],
+                        "optional": ["task_id", "user_id", "since", "until", "limit", "offset"]
+                    },
+                    "errors": [-32602]
+                }
+            ]
+        },
+        {
+            "name": "context_write",
+            "description": "Append an entry to your own Primer notes for a project, swimlane, or task.",
+            "annotations": {},
+            "actions": [
+                {
+                    "name": "note_append",
+                    "description": "Append up to 64 KiB (65,536 bytes) of entry text. Limits are 1 MiB of stored entries per notes document and 64 MiB per user per project across active notes documents, including Primer's formatting. If notes are full, ask a project manager to remove old notes to free project quota. Exceeding a size limit returns -32602 with the reason in data.",
+                    "procedure": "contextNoteAppend",
+                    "params": {
+                        "required": ["scope_type", "scope_id", "body"],
+                        "optional": ["expected_revision"]
+                    },
+                    "errors": [-32002, -32003, -32602]
+                }
+            ]
+        }
+    ],
+    "errors": {
+        "-32001": {
+            "message": "context_overflow",
+            "data": ["budget", "usable", "needed", "docs"]
+        },
+        "-32002": {
+            "message": "revision_conflict",
+            "data": ["doc_id", "current_revision"]
+        },
+        "-32003": {
+            "message": "secret_detected",
+            "data": ["patterns"]
+        },
+        "-32602": {
+            "message": "invalid_params",
+            "data": []
+        }
+    }
+}

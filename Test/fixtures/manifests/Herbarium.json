@@ -1,0 +1,102 @@
+{
+    "plugin": "Herbarium",
+    "version": "0.1.0",
+    "tools": [
+        {
+            "name": "herbarium_read",
+            "description": "Browse project research libraries, search and read records, and list document reviews. Use a personal Kanboard API token for an account with access to the project.",
+            "annotations": {
+                "readOnlyHint": true
+            },
+            "actions": [
+                {
+                    "name": "libraries",
+                    "procedure": "getHerbariumLibraries",
+                    "description": "List the caller's accessible libraries with project names, record counts, and the latest sync.",
+                    "params": {
+                        "required": [],
+                        "optional": []
+                    },
+                    "errors": [403]
+                },
+                {
+                    "name": "collections",
+                    "procedure": "getHerbariumCollections",
+                    "description": "List a project's record collections and counts, and its tiers with their conversation settings.",
+                    "params": {
+                        "required": ["project_id"],
+                        "optional": []
+                    },
+                    "errors": [403, -32602]
+                },
+                {
+                    "name": "search",
+                    "procedure": "searchHerbariumRecords",
+                    "description": "Search a project's library or browse it with an empty query. Filter by type, tier, or kind. The default limit is 20, the maximum is 50, and the maximum offset is 10000. Use next_offset to continue.",
+                    "params": {
+                        "required": ["project_id"],
+                        "optional": ["query", "type", "tier", "kind", "offset", "limit"]
+                    },
+                    "errors": [403, -32602]
+                },
+                {
+                    "name": "record",
+                    "procedure": "getHerbariumRecord",
+                    "description": "Fetch a record by project, type, and key, including fields, links, related records, review counts, and linked tasks. referenced_by_counts maps each referring collection to its record count. referenced_by_tiers maps each referring collection to counts keyed by tier name in configured order. Returns null if the record is absent from the project.",
+                    "params": {
+                        "required": ["project_id", "type", "key"],
+                        "optional": []
+                    },
+                    "errors": [403, -32602]
+                },
+                {
+                    "name": "reviews",
+                    "procedure": "getHerbariumReviews",
+                    "description": "List project document reviews, optionally filtered by pass, changes, or disputed. The default limit is 50, the maximum is 100, and the maximum offset is 10000.",
+                    "params": {
+                        "required": ["project_id"],
+                        "optional": ["decision", "offset", "limit"]
+                    },
+                    "errors": [403, -32602]
+                }
+            ]
+        },
+        {
+            "name": "herbarium_write",
+            "description": "Create a task from a research plan or save your document review as a project member or manager.",
+            "annotations": {},
+            "actions": [
+                {
+                    "name": "plan",
+                    "procedure": "createHerbariumPlan",
+                    "description": "Create a task in the first project column with one subtask per step (1 to 50). Requires permission to create a task in that column. Use a fresh 32-character lowercase hexadecimal request_key per plan and reuse it on retry. Supply both type and key to link a source record.",
+                    "params": {
+                        "required": ["project_id", "title", "steps", "request_key"],
+                        "optional": ["type", "key", "description"]
+                    },
+                    "errors": [403, -32602]
+                },
+                {
+                    "name": "review",
+                    "procedure": "saveHerbariumReview",
+                    "description": "Save or replace your review of a document. Use pass, changes, or disputed, with an optional note. Returns null if the document is absent from the project.",
+                    "params": {
+                        "required": ["project_id", "type", "key", "decision"],
+                        "optional": ["note"]
+                    },
+                    "errors": [403, -32602]
+                }
+            ]
+        }
+    ],
+    "errors": {
+        "403": {
+            "message": "Forbidden",
+            "data": []
+        },
+        "-32602": {
+            "message": "Invalid params",
+            "data": []
+        }
+    }
+}

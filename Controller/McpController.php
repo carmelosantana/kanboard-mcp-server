@@ -15,10 +15,13 @@ use Kanboard\Plugin\McpServer\Mcp\KanboardAuthenticator;
 use Kanboard\Plugin\McpServer\Ops\Audit;
 use Kanboard\Plugin\McpServer\Ops\BodyLimit;
 use Kanboard\Plugin\McpServer\Ops\ClientIp;
+use Kanboard\Plugin\McpServer\Ops\FailureLog;
 use Kanboard\Plugin\McpServer\Ops\Limits;
 use Kanboard\Plugin\McpServer\Plugin;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Tools\GoProfile;
+use LogicException;
+use Throwable;
 
 final class McpController extends BaseController
 {
@@ -60,15 +63,64 @@ final class McpController extends BaseController
 
     private function handleProfile(string $profile, bool $health = false, bool $go = false): void
     {
+        $queue = [];
+        $succeeded = false;
+        // Providers queue long work here from a tool handler, and return the caller a run ID.
+        $this->container['mcpServerAfterResponse'] = $this->container->protect(static function (Closure $work) use (&$queue): void {
+            if ($queue === null) {
+                throw new LogicException('After-response work can only be queued while an MCP request is handled.');
+            }
+            $queue[] = $work;
+        });
         try {
-            [$status, $headers, $body] = $this->dispatchProfile($profile, $health, $go);
+            [$status, $headers, $body] = $this->dispatchProfile($profile, $health, $go, $succeeded);
         } finally {
+            unset($this->container['mcpServerAfterResponse']);
+            $work = $queue;
+            $queue = null;
             $this->removeSessionCookie();
         }
         $this->respond($status, $headers, $body);
+        if ($succeeded && $work !== []) {
+            $this->runAfterResponse($work);
+        }
     }
 
-    private function dispatchProfile(string $profile, bool $health, bool $go): array
+    /**
+     * Runs in normal execution, not in a shutdown function: PHP skips the remaining cleanup when one of those
+     * runs out of memory. Without PHP-FPM the client may wait until the work ends.
+     *
+     * @param list<Closure> $queue
+     */
+    private function runAfterResponse(array $queue): void
+    {
+        ignore_user_abort(true);
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+        } else {
+            if (ob_get_level() > 0) {
+                ob_flush();
+            }
+            flush();
+        }
+        // Output would otherwise follow the reply.
+        $level = ob_get_level();
+        ob_start(static fn (): string => '');
+        foreach ($queue as $work) {
+            try {
+                $work();
+            } catch (Throwable $error) {
+                FailureLog::write($this->logger, 'after-response work', $error);
+            }
+        }
+        // Work that failed may have left its own buffers open.
+        while (ob_get_level() > $level) {
+            ob_end_clean();
+        }
+    }
+
+    /** @param bool $succeeded set to true only when a tool ran and its call did not fail */
+    private function dispatchProfile(string $profile, bool $health, bool $go, bool &$succeeded): array
     {
         $registry = new ToolRegistry();
         $limits = new Limits($this->db, $this->configModel);
@@ -186,6 +238,7 @@ final class McpController extends BaseController
         // only names from the plugin's own registry.
         $tool = $event['tool'] === null ? null : $registry->find($event['tool'])?->name;
         (new Audit($this->db, $this->logger))->record($userId, $tool, $outcome, $event['ms'], $ip, $limits->wouldRefuse());
+        $succeeded = $tool !== null && $outcome === 'ok';
         return $reply;
     }
 

@@ -20,9 +20,11 @@ final class Folded
 
     public static function register(ToolRegistry $registry, ProcedureCaller $caller, FoldSpec $spec): void
     {
-        $readOnly = str_ends_with($spec->name, '_read');
-        $annotations = ['destructiveHint' => false];
-        if ($readOnly) {
+        $annotations = ['destructiveHint' => $spec->confirm !== null];
+        if ($spec->confirm !== null) {
+            // Whatever its name or manifest says. Read-only tokens are filtered by this hint.
+            $annotations['readOnlyHint'] = false;
+        } elseif (str_ends_with($spec->name, '_read')) {
             $annotations['readOnlyHint'] = true;
         }
 
@@ -40,9 +42,22 @@ final class Folded
                     }
                 }
 
+                if ($spec->confirm !== null) {
+                    $value = $args[$spec->confirm] ?? null;
+                    // Other JSON types would cast to a string the caller never had to repeat, such as null to ''.
+                    if ((!is_string($value) && !is_int($value) && !is_float($value)) || ($args['confirm'] ?? null) !== (string) $value) {
+                        throw new ToolError("confirm must repeat the value of $spec->confirm", -32602);
+                    }
+                }
+
                 $params = [];
                 foreach (array_merge($required, $optional) as $argument) {
                     if (array_key_exists($argument, $args)) {
+                        // The one limit of a provider schema that the bundled validator does not know.
+                        $limit = $spec->argumentSchemas[$argument]['maxItems'] ?? null;
+                        if ($limit !== null && count((array) $args[$argument]) > $limit) {
+                            throw new ToolError("$argument takes at most $limit items", -32602);
+                        }
                         $params[$renames[$argument] ?? $argument] = $args[$argument];
                     }
                 }
@@ -51,7 +66,8 @@ final class Folded
                 $result = is_string($target) ? $caller->call($target, $params) : $target($params, $context);
                 return Scrub::secrets($result);
             },
-            annotations: $annotations + $spec->annotations,
+            // The bundled Tool has no title of its own, so it is published as the older title annotation.
+            annotations: $annotations + $spec->annotations + ($spec->title === null ? [] : ['title' => $spec->title]),
             profiles: $spec->profiles,
         ));
     }

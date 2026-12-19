@@ -1,0 +1,467 @@
+{
+    "/mcp": {
+        "packet_forms": {
+            "name": "packet_forms",
+            "description": "List project intake names and enabled state, or dry-run a URL-encoded form body by exact name. Works with drafts. Does not submit, create tasks, or check origin and quotas.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "list",
+                            "validate"
+                        ],
+                        "description": "Action to run"
+                    },
+                    "project_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Used by list (required), validate (required)."
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Unique form name in the project. Used by validate (required)."
+                    },
+                    "body": {
+                        "type": "string",
+                        "description": "URL-encoded synthetic values such as email=test%40example.org&message=Hello. Used by validate (required)."
+                    }
+                },
+                "required": [
+                    "action"
+                ]
+            },
+            "annotations": {
+                "destructiveHint": false,
+                "readOnlyHint": true
+            }
+        },
+        "agent_create": {
+            "name": "agent_create",
+            "description": "Create one standard agent on your human owner's roster. Only use when a new account is requested. No project grants or credentials are issued. Each successful call creates a distinct account.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "create"
+                        ],
+                        "description": "Action to run"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "description": "Harness identifier from My Agents, for example codex, claude or pi. Used by create (required)."
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "Optional single-line display name, at most 100 bytes. Used by create (optional)."
+                    }
+                },
+                "required": [
+                    "action"
+                ]
+            },
+            "annotations": {
+                "destructiveHint": false,
+                "readOnlyHint": false,
+                "idempotentHint": false
+            }
+        },
+        "deploy_read": {
+            "name": "deploy_read",
+            "description": "Read Deploy targets, requests, one request (its status refreshes at most every 15 seconds), a request's log, or a target's env key names. Env values are never returned.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "targets",
+                            "requests",
+                            "request",
+                            "log",
+                            "env_keys"
+                        ],
+                        "description": "Action to run"
+                    },
+                    "project_id": {
+                        "description": "Used by targets (required), requests (optional)."
+                    },
+                    "task_id": {
+                        "description": "Used by requests (optional)."
+                    },
+                    "status": {
+                        "description": "Used by requests (optional)."
+                    },
+                    "limit": {
+                        "description": "Used by requests (optional)."
+                    },
+                    "request_id": {
+                        "description": "Used by request (required), log (required)."
+                    },
+                    "tail": {
+                        "description": "Used by log (optional)."
+                    },
+                    "target_id": {
+                        "description": "Used by env_keys (required)."
+                    }
+                },
+                "required": [
+                    "action"
+                ]
+            },
+            "annotations": {
+                "destructiveHint": false,
+                "readOnlyHint": true
+            }
+        },
+        "deploy_write": {
+            "name": "deploy_write",
+            "description": "Deploy or redeploy a target, change its env vars, cancel a run, or withdraw your own pending request. On a protected target the call returns status pending_approval with an approve_url: a human project manager or admin approves it in Kanboard, and an agent can never approve. Env values you send are never returned.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "run",
+                            "env",
+                            "cancel",
+                            "withdraw"
+                        ],
+                        "description": "Action to run"
+                    },
+                    "task_id": {
+                        "description": "Used by run (required), env (required)."
+                    },
+                    "target_id": {
+                        "description": "Used by run (required), env (required)."
+                    },
+                    "redeploy": {
+                        "description": "Used by run (optional)."
+                    },
+                    "set": {
+                        "description": "Used by env (required)."
+                    },
+                    "unset": {
+                        "description": "Used by env (required)."
+                    },
+                    "request_id": {
+                        "description": "Used by cancel (required), withdraw (required)."
+                    }
+                },
+                "required": [
+                    "action"
+                ]
+            },
+            "annotations": {
+                "destructiveHint": false,
+                "idempotentHint": false
+            }
+        },
+        "context_read": {
+            "name": "context_read",
+            "description": "Get a context bundle for a task or project, fetch a document or revision, search project documents, export curated Markdown, or read the delivery log.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "get",
+                            "doc",
+                            "list",
+                            "export",
+                            "deliveries"
+                        ],
+                        "description": "Action to run"
+                    },
+                    "project_id": {
+                        "description": "Used by get (optional), doc (optional), list (required), export (required), deliveries (required)."
+                    },
+                    "swimlane_id": {
+                        "description": "Used by get (optional)."
+                    },
+                    "task_id": {
+                        "description": "Used by get (optional), deliveries (optional)."
+                    },
+                    "budget": {
+                        "description": "Used by get (optional)."
+                    },
+                    "as_of": {
+                        "description": "Used by get (optional)."
+                    },
+                    "doc_id": {
+                        "description": "Used by doc (optional)."
+                    },
+                    "title": {
+                        "description": "Used by doc (optional)."
+                    },
+                    "revision": {
+                        "description": "Used by doc (optional)."
+                    },
+                    "query": {
+                        "description": "Used by list (optional)."
+                    },
+                    "user_id": {
+                        "description": "Used by deliveries (optional)."
+                    },
+                    "since": {
+                        "description": "Used by deliveries (optional)."
+                    },
+                    "until": {
+                        "description": "Used by deliveries (optional)."
+                    },
+                    "limit": {
+                        "description": "Used by deliveries (optional)."
+                    },
+                    "offset": {
+                        "description": "Used by deliveries (optional)."
+                    }
+                },
+                "required": [
+                    "action"
+                ]
+            },
+            "annotations": {
+                "destructiveHint": false,
+                "readOnlyHint": true
+            }
+        },
+        "context_write": {
+            "name": "context_write",
+            "description": "Append an entry to your own Primer notes for a project, swimlane, or task.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "note_append"
+                        ],
+                        "description": "Action to run"
+                    },
+                    "scope_type": {
+                        "description": "Used by note_append (required)."
+                    },
+                    "scope_id": {
+                        "description": "Used by note_append (required)."
+                    },
+                    "body": {
+                        "description": "Used by note_append (required)."
+                    },
+                    "expected_revision": {
+                        "description": "Used by note_append (optional)."
+                    }
+                },
+                "required": [
+                    "action"
+                ]
+            },
+            "annotations": {
+                "destructiveHint": false
+            }
+        },
+        "herbarium_read": {
+            "name": "herbarium_read",
+            "description": "Browse project research libraries, search and read records, and list document reviews. Use a personal Kanboard API token for an account with access to the project.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "libraries",
+                            "collections",
+                            "search",
+                            "record",
+                            "reviews"
+                        ],
+                        "description": "Action to run"
+                    },
+                    "project_id": {
+                        "description": "Used by collections (required), search (required), record (required), reviews (required)."
+                    },
+                    "query": {
+                        "description": "Used by search (optional)."
+                    },
+                    "type": {
+                        "description": "Used by search (optional), record (required)."
+                    },
+                    "tier": {
+                        "description": "Used by search (optional)."
+                    },
+                    "kind": {
+                        "description": "Used by search (optional)."
+                    },
+                    "offset": {
+                        "description": "Used by search (optional), reviews (optional)."
+                    },
+                    "limit": {
+                        "description": "Used by search (optional), reviews (optional)."
+                    },
+                    "key": {
+                        "description": "Used by record (required)."
+                    },
+                    "decision": {
+                        "description": "Used by reviews (optional)."
+                    }
+                },
+                "required": [
+                    "action"
+                ]
+            },
+            "annotations": {
+                "destructiveHint": false,
+                "readOnlyHint": true
+            }
+        },
+        "herbarium_write": {
+            "name": "herbarium_write",
+            "description": "Create a task from a research plan or save your document review as a project member or manager.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "plan",
+                            "review"
+                        ],
+                        "description": "Action to run"
+                    },
+                    "project_id": {
+                        "description": "Used by plan (required), review (required)."
+                    },
+                    "title": {
+                        "description": "Used by plan (required)."
+                    },
+                    "steps": {
+                        "description": "Used by plan (required)."
+                    },
+                    "request_key": {
+                        "description": "Used by plan (required)."
+                    },
+                    "type": {
+                        "description": "Used by plan (optional), review (required)."
+                    },
+                    "key": {
+                        "description": "Used by plan (optional), review (required)."
+                    },
+                    "description": {
+                        "description": "Used by plan (optional)."
+                    },
+                    "decision": {
+                        "description": "Used by review (required)."
+                    },
+                    "note": {
+                        "description": "Used by review (optional)."
+                    }
+                },
+                "required": [
+                    "action"
+                ]
+            },
+            "annotations": {
+                "destructiveHint": false
+            }
+        }
+    },
+    "/mcp/core": [],
+    "/mcp/admin": {
+        "packet_forms": {
+            "name": "packet_forms",
+            "description": "List project intake names and enabled state, or dry-run a URL-encoded form body by exact name. Works with drafts. Does not submit, create tasks, or check origin and quotas.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "list",
+                            "validate"
+                        ],
+                        "description": "Action to run"
+                    },
+                    "project_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Used by list (required), validate (required)."
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Unique form name in the project. Used by validate (required)."
+                    },
+                    "body": {
+                        "type": "string",
+                        "description": "URL-encoded synthetic values such as email=test%40example.org&message=Hello. Used by validate (required)."
+                    }
+                },
+                "required": [
+                    "action"
+                ]
+            },
+            "annotations": {
+                "destructiveHint": false,
+                "readOnlyHint": true
+            }
+        },
+        "packet_admin": {
+            "name": "packet_admin",
+            "description": "Create a disabled Packet draft or inspect its routing and fields. Requires an app administrator who belongs to the project. Supply both destination IDs or omit both to create or reuse Inbox. Enable manually in Settings > Packet.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "create_draft",
+                            "inspect"
+                        ],
+                        "description": "Action to run"
+                    },
+                    "project_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Used by create_draft (required), inspect (required)."
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Used by create_draft (required)."
+                    },
+                    "origin": {
+                        "type": "string",
+                        "description": "Exact website origin such as https://example.org. Used by create_draft (required)."
+                    },
+                    "fields": {
+                        "type": "string",
+                        "description": "One field per line, e.g. email|Email|email|required. Types are text, textarea or email. Choose required or optional. Used by create_draft (required)."
+                    },
+                    "swimlane_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Used by create_draft (optional)."
+                    },
+                    "column_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Used by create_draft (optional)."
+                    },
+                    "form_id": {
+                        "type": "string",
+                        "description": "The public_id returned by draft creation. Used by inspect (required)."
+                    }
+                },
+                "required": [
+                    "action"
+                ]
+            },
+            "annotations": {
+                "destructiveHint": false,
+                "readOnlyHint": false
+            }
+        }
+    }
+}

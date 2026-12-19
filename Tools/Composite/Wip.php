@@ -43,10 +43,27 @@ final class Wip
                     $result['rows'] = array_slice($result['rows'], 0, $limit);
                 }
 
+                $result['rows'] = array_map(self::withoutPaths(...), $result['rows']);
+
                 return Scrub::secrets($result);
             },
             annotations: ['readOnlyHint' => true, 'destructiveHint' => false],
             profiles: ['full', 'admin'],
         ));
+    }
+
+    /** Agents' locations also hold the session's transcript file and socket, which are paths on someone's machine. */
+    private static function withoutPaths(mixed $row): mixed
+    {
+        foreach (['fix', 'evidence'] as $part) {
+            if (is_array($row[$part]['location'] ?? null)) {
+                $row[$part]['location'] = array_filter(
+                    array_intersect_key($row[$part]['location'], ['state' => 1, 'host' => 1, 'session_id' => 1]),
+                    static fn (mixed $value): bool => $value === null || (is_scalar($value) && strpbrk((string) $value, '/\\') === false),
+                );
+            }
+        }
+
+        return $row;
     }
 }

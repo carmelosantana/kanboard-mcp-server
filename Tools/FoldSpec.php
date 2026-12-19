@@ -17,6 +17,9 @@ final readonly class FoldSpec
      * @param array<string, array<string, mixed>> $argumentSchemas
      * @param array<string, bool> $annotations
      * @param list<string> $profiles
+     * @param bool $readTokens a provider tool that read-only tokens may call
+     * @param ?string $confirm the argument whose value a destructive tool's caller must repeat as `confirm`
+     * @param ?string $title words for clients that do not split a snake_case name when they search
      */
     public function __construct(
         public string $name,
@@ -25,6 +28,9 @@ final readonly class FoldSpec
         public array $argumentSchemas = [],
         public array $annotations = [],
         public array $profiles = ['full'],
+        public bool $readTokens = false,
+        public ?string $confirm = null,
+        public ?string $title = null,
     ) {}
 
     public function inputSchema(): array
@@ -52,6 +58,12 @@ final readonly class FoldSpec
             $properties[$argument] = $schema;
         }
 
-        return ['type' => 'object', 'properties' => $properties, 'required' => ['action']];
+        $required = ['action'];
+        if ($this->confirm !== null) {
+            $properties['confirm'] = ['type' => 'string', 'description' => "Repeat the value of $this->confirm to confirm."];
+            $required[] = 'confirm';
+        }
+
+        return ['type' => 'object', 'properties' => $properties, 'required' => $required];
     }
 }

@@ -47,6 +47,8 @@ final class KanboardAuthenticator implements Authenticator
             && class_exists(AgentAccess::class)) {
             (new AgentAccess($this->container))->syncAfterSignIn();
         }
+        // Kanboard set the timezone while it booted, before this caller was known.
+        $this->container['timezoneModel']->setCurrentTimezone();
         $identity = $session->getAll();
         unset($identity['api_access_token']);
         $identity['mcp_token_scope'] = $verified['scope'];

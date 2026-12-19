@@ -1,0 +1,124 @@
+{
+    "plugin": "Deploy",
+    "version": "1.0.2",
+    "tools": [
+        {
+            "name": "deploy_read",
+            "description": "Read Deploy targets, requests, one request (its status refreshes at most every 15 seconds), a request's log, or a target's env key names. Env values are never returned.",
+            "annotations": {
+                "readOnlyHint": true
+            },
+            "actions": [
+                {
+                    "name": "targets",
+                    "procedure": "deployTargetList",
+                    "params": {
+                        "required": ["project_id"],
+                        "optional": []
+                    },
+                    "errors": [-32001, -32002, -32003, -32602]
+                },
+                {
+                    "name": "requests",
+                    "procedure": "deployRequestList",
+                    "params": {
+                        "required": [],
+                        "optional": ["project_id", "task_id", "status", "limit"]
+                    },
+                    "errors": [-32001, -32002, -32003, -32602]
+                },
+                {
+                    "name": "request",
+                    "procedure": "deployRequestGet",
+                    "params": {
+                        "required": ["request_id"],
+                        "optional": []
+                    },
+                    "errors": [-32001, -32002, -32003, -32602]
+                },
+                {
+                    "name": "log",
+                    "procedure": "deployLogRead",
+                    "params": {
+                        "required": ["request_id"],
+                        "optional": ["tail"]
+                    },
+                    "errors": [-32001, -32002, -32003, -32602]
+                },
+                {
+                    "name": "env_keys",
+                    "procedure": "deployEnvKeys",
+                    "params": {
+                        "required": ["target_id"],
+                        "optional": []
+                    },
+                    "errors": [-32001, -32002, -32003, -32602]
+                }
+            ]
+        },
+        {
+            "name": "deploy_write",
+            "description": "Deploy or redeploy a target, change its env vars, cancel a run, or withdraw your own pending request. On a protected target the call returns status pending_approval with an approve_url: a human project manager or admin approves it in Kanboard, and an agent can never approve. Env values you send are never returned.",
+            "annotations": {
+                "destructiveHint": false,
+                "idempotentHint": false
+            },
+            "actions": [
+                {
+                    "name": "run",
+                    "procedure": "deployRun",
+                    "params": {
+                        "required": ["task_id", "target_id"],
+                        "optional": ["redeploy"]
+                    },
+                    "errors": [-32001, -32002, -32003, -32602]
+                },
+                {
+                    "name": "env",
+                    "procedure": "deployEnvChange",
+                    "params": {
+                        "required": ["task_id", "target_id", "set", "unset"],
+                        "optional": []
+                    },
+                    "errors": [-32001, -32002, -32003, -32602]
+                },
+                {
+                    "name": "cancel",
+                    "procedure": "deployCancel",
+                    "params": {
+                        "required": ["request_id"],
+                        "optional": []
+                    },
+                    "errors": [-32001, -32002, -32003, -32602]
+                },
+                {
+                    "name": "withdraw",
+                    "procedure": "deployWithdraw",
+                    "params": {
+                        "required": ["request_id"],
+                        "optional": []
+                    },
+                    "errors": [-32001, -32002, -32003, -32602]
+                }
+            ]
+        }
+    ],
+    "errors": {
+        "-32001": {
+            "message": "not_permitted",
+            "data": ["reason"]
+        },
+        "-32002": {
+            "message": "backend_unavailable",
+            "data": ["reason"]
+        },
+        "-32003": {
+            "message": "conflict",
+            "data": ["reason"]
+        },
+        "-32602": {
+            "message": "invalid_params",
+            "data": []
+        }
+    }
+}

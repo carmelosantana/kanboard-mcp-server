@@ -1,0 +1,41 @@
+{
+    "plugin": "Packet",
+    "version": "1.1.0",
+    "tools": [
+        {
+            "name": "packet_forms",
+            "description": "List project intake names and enabled state, or dry-run a URL-encoded form body by exact name. Works with drafts. Does not submit, create tasks, or check origin and quotas.",
+            "profiles": ["full", "admin"],
+            "annotations": {"readOnlyHint": true},
+            "argumentSchemas": {
+                "project_id": {"type": "integer", "minimum": 1},
+                "name": {"type": "string", "description": "Unique form name in the project."},
+                "body": {"type": "string", "description": "URL-encoded synthetic values such as email=test%40example.org&message=Hello."}
+            },
+            "actions": [
+                {"name": "list", "handler": "listForms", "params": {"required": ["project_id"], "optional": []}, "errors": []},
+                {"name": "validate", "handler": "validateForm", "params": {"required": ["project_id", "name", "body"], "optional": []}, "errors": []}
+            ]
+        },
+        {
+            "name": "packet_admin",
+            "description": "Create a disabled Packet draft or inspect its routing and fields. Requires an app administrator who belongs to the project. Supply both destination IDs or omit both to create or reuse Inbox. Enable manually in Settings > Packet.",
+            "profiles": ["admin"],
+            "annotations": {"readOnlyHint": false},
+            "argumentSchemas": {
+                "project_id": {"type": "integer", "minimum": 1},
+                "form_id": {"type": "string", "description": "The public_id returned by draft creation."},
+                "name": {"type": "string"},
+                "origin": {"type": "string", "description": "Exact website origin such as https://example.org."},
+                "fields": {"type": "string", "description": "One field per line, e.g. email|Email|email|required. Types are text, textarea or email. Choose required or optional."},
+                "swimlane_id": {"type": "integer", "minimum": 1},
+                "column_id": {"type": "integer", "minimum": 1}
+            },
+            "actions": [
+                {"name": "create_draft", "handler": "createDraft", "params": {"required": ["project_id", "name", "origin", "fields"], "optional": ["swimlane_id", "column_id"]}, "errors": []},
+                {"name": "inspect", "handler": "inspectForm", "params": {"required": ["project_id", "form_id"], "optional": []}, "errors": []}
+            ]
+        }
+    ],
+    "errors": {}
+}

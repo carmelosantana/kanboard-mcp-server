@@ -129,9 +129,12 @@ final class TokenController extends BaseController
         if (!$this->userSession->isAdmin()) {
             return [];
         }
-        return $this->db->getConnection()->query(
-            'SELECT u.id, u.username FROM users u JOIN agents a ON a.agent_user_id = u.id WHERE u.is_active = 1 ORDER BY u.username'
-        )->fetchAll(\PDO::FETCH_KEY_PAIR);
+        // Bound, because is_active is a boolean on Postgres, which refuses to compare it with a literal 1.
+        $active = $this->db->getConnection()->prepare(
+            'SELECT u.id, u.username FROM users u JOIN agents a ON a.agent_user_id = u.id WHERE u.is_active = ? ORDER BY u.username'
+        );
+        $active->execute(['1']);
+        return $active->fetchAll(\PDO::FETCH_KEY_PAIR);
     }
 
     private function renderIndex(array $form = [], ?string $error = null): void

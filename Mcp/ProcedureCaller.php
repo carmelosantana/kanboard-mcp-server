@@ -20,7 +20,7 @@ final class ProcedureCaller
     /**
      * The procedures a read-only token may call: Kanboard's own read API (Api/Procedure, reviewed by hand) and the
      * read procedures behind McpServer's built-in progress, XP and WIP tools. Provider plugins' procedures are not
-     * here: read tokens get no provider tools. Add a name only after checking that the procedure writes nothing.
+     * here: read tokens get only their local read handlers. Add a name only after checking that it writes nothing.
      */
     private const READ_PROCEDURES = [
         'downloadProjectFile', 'downloadTaskFile', 'getActions', 'getActiveSwimlanes', 'getAllCategories',
