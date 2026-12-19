@@ -36,6 +36,65 @@ final class Hot
         'update_task' => 'updateTask',
     ];
 
+    /**
+     * Clients that defer tools match on name and description only, so each one says in plain words what it does and
+     * names the tool to use instead. The core list carries all of them: keep them short (DescriptionTest).
+     */
+    private const DESCRIPTIONS = [
+        'artifact' => 'Publish, read, list, import, share and comment on Broadside artifacts: HTML or Markdown pages inside '
+            . 'a Kanboard project. Call contract once before writing a page. publish (inline html or markdown) and '
+            . 'import (existing content, restyled to fit) return the page\'s url; artifact_id adds a new version. '
+            . 'file_path is refused: pass file contents inline. submissions returns form and poll answers, share '
+            . 'turns the public link on or off. comments and submissions return 100 rows by default, at most 500; '
+            . 'page with since_id. reply answers a comment. To remove an artifact, use delete. Needs the Broadside '
+            . 'plugin.',
+        'close_task' => 'Close a finished task (card, ticket) by id. It stays in its column, and all its subtasks are marked '
+            . 'done. To reopen it, use task_write open; to remove it for good, use delete.',
+        'create_comment' => 'Add a comment to a task (card, ticket) as yourself, in Markdown. Returns its id and a ready-to-paste '
+            . 'cite. To edit a comment you wrote, use comment_write.',
+        'create_subtask' => 'Add a subtask (checklist item) to a task and return its id. Optionally set the assignee, status and '
+            . 'hours. For a separate card, use create_task.',
+        'create_task' => 'Create a task (card, ticket, issue) in a project and return its id. Needs the project\'s exact name, '
+            . 'not its id. Without column_id and swimlane_id it goes to the first of each. You are its creator. To '
+            . 'change an existing task, use update_task.',
+        'create_task_link' => 'Link two tasks with a relation such as blocks or relates to. link_id is the id of the relation type; '
+            . 'only application administrators can list those, with link_read types. The other task gets the '
+            . 'opposite relation. Returns the task link id. To attach a URL, use link_write.',
+        'get_all_subtasks' => 'List the subtasks (checklist items) of a task with their ids, status (0 todo, 1 in progress, 2 '
+            . 'done), assignee and hours. For one subtask or a running timer, use subtask_read.',
+        'get_all_task_links' => 'List the tasks linked to a task, with the relation, title, project, column and assignee. In each row '
+            . 'id is the link and task_id is the other task. For URLs attached to a task, use link_read '
+            . 'external_list.',
+        'get_columns' => 'List the columns of a project board in order, with ids, titles and task limits. Pass project_id as a '
+            . 'string. For swimlanes, categories or the whole board, use board_read.',
+        'get_comment' => 'Read one full comment by id, with its author and dates. Find ids with get_task_comments and '
+            . 'index_only.',
+        'get_me' => 'Get your own Kanboard user profile: id, username, name, email and application role. For project '
+            . 'roles, token scope and server versions, use whoami.',
+        'get_task' => 'Get one task (card, ticket) by its id: title, description, dates, priority, url and the ids of its '
+            . 'project, column and assignee. Comments, subtasks and tags have their own tools. To find a task by '
+            . 'words use search_tasks; by project or external reference, task_read.',
+        'get_task_comments' => 'Read the comments on a task, oldest first. Threads can be tens of KB: pass last for the newest N, or '
+            . 'index_only for ids, authors and 120-character previews, then get_comment for one full comment.',
+        'get_task_tags' => 'List the tags (labels) on one task, as a map of tag id to name. For all the tags of a project, use '
+            . 'tag_read; to change a task\'s tags, use tag_write.',
+        'move_task_position' => 'Move a task (card) to another column, swimlane or position on the same board. position starts at 1; '
+            . 'swimlane_id 0 keeps the current swimlane. Moving alone does not close it: use close_task. To move it '
+            . 'to another project, use task_write transfer.',
+        'search_tasks' => 'Search the tasks (cards, tickets) of one project with Kanboard\'s filter syntax. Plain words match '
+            . 'titles by default; filters include status:open, assignee:me, column:, tag:, due: and description:. '
+            . 'Finds closed tasks too unless you add status:open, with no paging. To list a project without a '
+            . 'query, use task_read.',
+        'update_subtask' => 'Edit a subtask: title, assignee, status (1 in progress, 2 done) or hours. Empty strings, zero '
+            . 'values, and empty lists are ignored, so this cannot clear fields or unassign users, or set status '
+            . 'back to 0 (todo). To run a timer, use subtask_write.',
+        'update_task' => 'Edit a task (card, ticket): title, description, assignee, dates, color, priority, category or tags '
+            . '(replaces the list). Empty strings, zero values, and empty lists are ignored, so this cannot clear '
+            . 'fields or unassign users. owner_id is a claim: it is refused with a Conflict naming the holder when '
+            . 'another user holds the task. To reassign, unassign or clear the due date, use task_write; to change '
+            . 'column, move_task_position.',
+    ];
+
     // The object keys keep collection results compatible with MCP structured content.
     private const COLLECTIONS = [
         'search_tasks' => 'tasks',
@@ -77,20 +136,10 @@ final class Hot
             if ($properties === []) {
                 $schema['properties'] = (object) [];
             }
-            $description = match ($name) {
-                'artifact' => str_replace(', remove and import', ' and import', $definition['description'])
-                    . ' To remove an artifact, use delete with kind=artifact. Read local files on the client and pass their contents inline.',
-                'create_comment' => 'Create a new comment. Returns its id and a ready-to-paste cite.',
-                'update_task', 'update_subtask' => $definition['description']
-                    . '. Empty strings, zero values, and empty lists are ignored. These values cannot clear fields or unassign users.'
-                    . ($name === 'update_task' ? ' owner_id is a claim: it is refused with a Conflict naming the holder when another'
-                        . ' user holds the task (task_write assign with force=true reassigns).' : ''),
-                default => $definition['description'],
-            };
 
             $registry->add(new Tool(
                 $name,
-                $description,
+                self::DESCRIPTIONS[$name],
                 $schema,
                 static function (array $args, CallContext $context) use ($caller, $name, $procedure, $properties, $schema): mixed {
                     $args = array_intersect_key($args, $properties);

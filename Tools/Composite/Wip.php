@@ -17,7 +17,12 @@ final class Wip
     {
         $registry->add(new Tool(
             'wip',
-            'List ranked work-in-progress flags from Agents. Optionally filter by project or include unflagged tickets.',
+            'List the work in progress that needs attention, most urgent first: tasks (tickets) that are '
+                . 'stale, blocked, unowned, done but still open, or worked on without a claim. Covers the agents '
+                . 'you own, or your owner\'s if you are an agent, and unowned tasks, in your active projects. '
+                . 'Returns the flags, a suggested fix and the evidence. It stops at 25 rows unless you set limit; '
+                . 'include_unflagged adds healthy In progress tasks. Needs the Agents plugin. For a plain list, use '
+                . 'task_read.',
             [
                 'type' => 'object',
                 'properties' => [

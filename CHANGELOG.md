@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1 — Unreleased
+
+- Every built-in tool now says in plain words what it does, names each of its actions and points to the tool to use instead. Clients that search tools by name and description can find actions such as closing a task, writing a tag or starting a timer.
+- Descriptions state the defaults and limits that surprised callers. For example `subtask_read` `time_spent` counts only a running timer, `board_write` `column_update` resets the task limit you leave out, and closing a task marks its subtasks done.
+- The `artifact` description no longer offers `file_path`, which the server has always refused.
+- No tool, action, argument, permission or result changed. The core tool list stays under 20 KB.
+
 ## 0.7.0 — 2026-12-19
 
 ### For plugin authors

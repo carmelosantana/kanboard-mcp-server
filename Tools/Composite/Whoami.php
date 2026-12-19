@@ -19,7 +19,9 @@ final class Whoami
     {
         $registry->add(new Tool(
             'whoami',
-            'Show your authenticated Kanboard identity, roles, agent roster entry, and server versions.',
+            'Show who you are on Kanboard: your user, application and project roles, token id and scope, '
+                . 'agent roster entry, and the server versions. Use it to check the account before writing. For the '
+                . 'user profile alone, use get_me.',
             ['type' => 'object', 'properties' => (object) []],
             static function () use ($caller, $container): array {
                 $user = $caller->call('getMe', []);

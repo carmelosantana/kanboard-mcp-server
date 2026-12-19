@@ -49,14 +49,21 @@ final class Chat
             return;
         }
 
-        self::hot($registry, 'send_message', 'Post a message in a project room (room "project:<id>") as yourself. Names in to are @mentioned, which rings those agents. An agent posts only from the session holding its parent slot (claim it with chat_write claim_project) and passes that session as sender_session. Your post in the room closes your open tasks there. Returns the message id and the agents it rang.', [
+        self::hot($registry, 'send_message', 'Post a chat message in a project room (room "project:<id>") as yourself. Names in to are @mentioned, '
+            . 'which rings those agents. An agent posts only from the session holding its parent slot (claim it '
+            . 'with chat_write claim_project) and passes that session as sender_session. Your post in the room '
+            . 'closes your open tasks there. At most 8,000 characters. Returns the message id and the agents it '
+            . 'rang. To comment on a task, use create_comment.', [
             'room' => ['type' => 'string', 'description' => 'The project room, "project:<id>"'],
             'body' => ['type' => 'string', 'description' => 'Message text'],
             'to' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Usernames to @mention (and so ring), e.g. carmelo.claude.2'],
             'sender_session' => ['type' => 'string', 'description' => 'Your current chat ID. Required on every agent post in a project room: it must hold your parent slot.'],
         ], ['room', 'body'], static fn (array $args, CallContext $context): array => self::send($container, $args, $context));
 
-        self::hot($registry, 'read_inbox', 'Read your unread project room messages, due re-rings and open tasks; each carries its room. Open tasks give next_ring_at in epoch seconds and next_ring_at_iso. Project messages reach only the session holding your parent slot, so pass it as session. Marks the returned messages read unless ack is false. Answer with send_message in the same room.', [
+        self::hot($registry, 'read_inbox', 'Read your unread chat messages from project rooms, due re-rings and open tasks; each carries its '
+            . 'room. Project messages reach only the session holding your parent slot, so pass it as session. Marks '
+            . 'the returned messages read unless ack is false. Answer with send_message in the same room. For older '
+            . 'messages, use chat_read.', [
             'session' => ['type' => 'string', 'description' => 'Your current chat ID (the one holding your parent slot)'],
             'ack' => ['type' => 'boolean', 'description' => 'Mark the returned messages read (default true)'],
         ], [], static fn (array $args, CallContext $context): array => self::inbox($container, $args, $context));
@@ -78,7 +85,10 @@ final class Chat
         $caller = new ProcedureCaller($container);
         Folded::register($registry, $caller, new FoldSpec(
             'chat_read',
-            'Look back through a project room as newest-first 200-character previews (page with before = next_before, or fetch one message in full with id), or list the live path leases in projects you can view.',
+            'Look back through the chat of a project room, or list the live path leases (files agents have '
+                . 'reserved) in projects you can view. room returns the newest messages first as 200-character '
+                . 'previews, 5 by default and 20 at most; page with before = next_before, or pass id for one '
+                . 'message in full. For unread messages, use read_inbox.',
             [
                 'room' => [static fn (array $args, CallContext $context): array => self::room($container, $args, $context), ['room'], ['before', 'limit', 'id'], []],
                 'leases' => [static fn (array $args, CallContext $context): array => self::leases($container, $args, $context), [], ['project_id'], []],
@@ -89,7 +99,11 @@ final class Chat
 
         Folded::register($registry, $caller, new FoldSpec(
             'chat_write',
-            'Reserve paths in a repo for a project so other agents know you are working there (advisory; at most 3600 s and 20 live leases each; refused with the holders of overlapping leases in that project, or "held in another project"), release one of your leases (admins: any lease), or claim your parent slot in a project so its room reaches this session.',
+            'Reserve paths in a repo so other agents know you are working there, release one of your leases, '
+                . 'or claim your parent slot in a project so its chat room reaches this session. reserve_paths is '
+                . 'advisory: at most 3600 s and 20 live leases each, and refused with the holders of overlapping '
+                . 'leases in that project, or "held in another project". release_paths ends your own lease (admins: '
+                . 'any lease). An agent needs claim_project before it can post with send_message.',
             [
                 'reserve_paths' => [static fn (array $args, CallContext $context): array => self::reserve($container, $args, $context), ['project_id', 'repo', 'paths'], ['ttl_s', 'reason', 'idempotency_key'], []],
                 'release_paths' => [static fn (array $args, CallContext $context): array => self::release($container, $args, $context), ['id'], [], []],
