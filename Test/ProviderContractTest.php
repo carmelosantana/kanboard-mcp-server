@@ -510,6 +510,62 @@ final class ProviderContractTest extends McpRequestTestCase
         }
     }
 
+    private function gated(Closure $enabled): object
+    {
+        return new class($enabled) {
+            public function __construct(private Closure $enabled)
+            {
+            }
+
+            public function getMcpHandlers(): array
+            {
+                return ['run' => static fn (array $args): array => $args];
+            }
+
+            public function isMcpToolEnabled(string $tool): mixed
+            {
+                return ($this->enabled)($tool);
+            }
+        };
+    }
+
+    public function testPluginHidesSingleToolsFromThisCredential(): void
+    {
+        $answers = ['fixture_on' => true, 'fixture_off' => false, 'fixture_one' => 1, 'fixture_text' => 'true', 'fixture_null' => null];
+        $this->provide(
+            $this->manifest(...array_map(fn (string $name): array => $this->tool($name), array_keys($answers))),
+            instance: $this->gated(static fn (string $tool): mixed => $answers[$tool]),
+        );
+
+        self::assertSame(['fixture_on'], array_values(preg_grep('/^fixture_/', array_keys($this->tools('/mcp', $this->memberHeader)))));
+        self::assertSame('unknown tool', $this->call('fixture_off', ['item_id' => 1])['content'][0]['text']);
+        self::assertSame(['item_id' => 1], $this->value('fixture_on', ['item_id' => 1]));
+        self::assertSame([], $this->logger->messages);
+    }
+
+    /** The opt-out only narrows: true does not hand an ordinary tool to a read-only token. */
+    public function testEnablingAToolDoesNotOpenItToReadTokens(): void
+    {
+        $this->provide($this->manifest(
+            $this->tool('fixture_update'),
+            $this->tool('fixture_reports', ['annotations' => ['readOnlyHint' => true], 'readTokens' => true]),
+            $this->tool('fixture_hidden', ['annotations' => ['readOnlyHint' => true], 'readTokens' => true]),
+        ), instance: $this->gated(static fn (string $tool): bool => $tool !== 'fixture_hidden'));
+
+        $tools = $this->tools('/mcp', $this->mcpTokenAuthorization('route-member', 'read'));
+        self::assertSame(['fixture_reports'], array_values(preg_grep('/^fixture_/', array_keys($tools))));
+    }
+
+    public function testAThrowingOptOutHidesTheWholePluginAndLogs(): void
+    {
+        $this->provide($this->manifest($this->tool('fixture_on'), $this->tool('fixture_bad')), instance: $this->gated(
+            static fn (string $tool): bool => $tool === 'fixture_on' ?: throw new \RuntimeException('settings unavailable'),
+        ));
+
+        self::assertRefused($this->tools('/mcp', $this->memberHeader));
+        self::assertStringContainsString('McpContractFixture', implode("\n", $this->logger->messages));
+    }
+
     private static function assertRefused(array $tools): void
     {
         self::assertArrayHasKey('get_task', $tools);

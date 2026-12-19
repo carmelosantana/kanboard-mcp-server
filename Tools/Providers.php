@@ -47,6 +47,9 @@ final class Providers
                 $manifest = json_decode($json, flags: JSON_THROW_ON_ERROR);
                 $handlers = method_exists($instance, 'getMcpHandlers') ? $instance->getMcpHandlers() : [];
                 $specs = self::specs($manifest, $registry, $caller, $handlers, $container['logger'], $plugin);
+                // A read-only token gets only the local reads that opt in. The controller filters by readOnlyHint too.
+                $specs = array_filter($specs, static fn (FoldSpec $spec): bool => ($write || $spec->readTokens)
+                    && (!method_exists($instance, 'isMcpToolEnabled') || $instance->isMcpToolEnabled($spec->name) === true));
             } catch (\Throwable $error) {
                 $container['logger']->warning("McpServer refused provider $plugin: " . $error->getMessage());
                 continue;
@@ -54,10 +57,7 @@ final class Providers
 
             // Validate the entire manifest before adding any tools.
             foreach ($specs as $spec) {
-                // A read-only token gets only the local reads that opt in. The controller filters by readOnlyHint too.
-                if ($write || $spec->readTokens) {
-                    Folded::register($registry, $caller, $spec);
-                }
+                Folded::register($registry, $caller, $spec);
             }
         }
     }
