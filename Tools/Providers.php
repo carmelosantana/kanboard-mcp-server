@@ -21,6 +21,8 @@ use stdClass;
 final class Providers
 {
     private const RESERVED_CHAT_NAMES = ['chat_read', 'chat_write', 'send_message', 'read_inbox'];
+    // Vault's agent procedures return or take secrets under owner grants. No manifest may put them behind a tool.
+    private const VAULT_PROCEDURES = ['getvaultentries', 'getvaultsecret', 'createvaultentry', 'updatevaultentry'];
     // Codex strips every argument description from a larger schema.
     private const SCHEMA_BYTES = 5000;
 
@@ -196,6 +198,9 @@ final class Providers
                 continue;
             }
             $procedure = $action->procedure;
+            if (in_array(strtolower($procedure), self::VAULT_PROCEDURES, true)) {
+                throw new InvalidArgumentException("Vault's $procedure is not available to provider tools");
+            }
             $allowedCodes = $action->errors;
             $target = static function (array $args) use ($caller, $procedure, $allowedCodes): mixed {
                 try {

@@ -564,4 +564,27 @@ final class ProviderContractTest extends ProviderTestCase
         self::assertStringContainsString('fixture_large', $this->logger->messages[0]);
         self::assertStringContainsString((string) strlen(json_encode($tools['fixture_large']['inputSchema'])), $this->logger->messages[0]);
     }
+
+    public static function vaultProcedures(): array
+    {
+        return [['getVaultEntries'], ['getVaultSecret'], ['createVaultEntry'], ['updateVaultEntry'], ['GETVAULTSECRET'], ['getvaultsecret']];
+    }
+
+    /**
+     * Vault hands secrets only to agents its owners granted, over JSON-RPC. The procedure handler finds methods
+     * whatever their case, so the refusal ignores case too.
+     *
+     * @dataProvider vaultProcedures
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('vaultProcedures')]
+    public function testVaultsAgentProceduresRefuseTheWholeManifest(string $procedure): void
+    {
+        foreach ([[], ['annotations' => ['destructiveHint' => true], 'confirm' => 'item_id']] as $tool) {
+            $action = ['name' => 'run', 'procedure' => $procedure, 'params' => ['required' => ['item_id'], 'optional' => []], 'errors' => []];
+            $this->provide($this->manifest($this->tool('fixture_safe'), $this->tool('fixture_bad', $tool + ['actions' => [$action]])));
+
+            self::assertRefused($this->tools('/mcp', $this->memberHeader));
+            self::assertStringContainsString('Vault', implode("\n", $this->logger->messages));
+        }
+    }
 }
