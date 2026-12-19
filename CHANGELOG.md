@@ -1,7 +1,24 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 — Unreleased
 
+### For plugin authors
+
+- Read-only tokens can call a provider tool that sets `readOnlyHint` and `readTokens` and has only local handlers. Other provider tools stay hidden from them.
+- A provider can offer destructive actions in a tool of their own. It names a required argument in `confirm`, and the caller must repeat that argument's value. The tool is always published as destructive.
+- Argument schemas accept `enum`, `maximum`, `maxLength` and arrays of scalars with `maxItems`. All of them are checked before the handler runs.
+- A local handler's `InvalidArgumentException` reaches the caller with code -32602 and `AccessDeniedException` as "Access denied". Anything else stays "tool failed" and is now logged by class and place.
+- `isMcpToolEnabled(string $tool)` hides single tools for the current credential.
+- `title` gives a tool a name in plain words for clients that search by words.
+- `mcpServerAfterResponse` runs long work after the reply is sent.
+- A tool whose published input schema is over 5,000 bytes is logged with its name. Some clients drop argument descriptions above that size.
+- A manifest that names one of Vault's agent procedures is refused.
+- Manifests written for 0.6.1 load unchanged. McpServer 0.6.1 refuses a manifest that uses the new fields, so recommend McpServer 0.7.0 when you use them.
+
+### Fixed
+
+- `wip` no longer returns the transcript file and socket paths of agent sessions.
+- Tools use the caller's timezone. Before, they used the application's timezone, so a day could start at the wrong hour.
 - Replaying an upgrade keeps the audit pruning timestamp and skips existing tables and indexes.
 
 ## 0.6.1 — 2026-12-18

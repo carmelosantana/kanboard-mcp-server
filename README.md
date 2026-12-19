@@ -16,7 +16,7 @@ or `seed_plan` to use the grouped project, board, task and metadata operations.
 2. An administrator can open **Settings → MCP Server → Check server health**.
    Look for `"status":"ok"` and the expected version. The health check only confirms the server responds.
 3. Go to **Profile → MCP tokens**. Name the device and start with **Read-only** for **30 days**.
-   For task edits, plugin providers or the chat inbox choose **Read-write**. Save the token before leaving.
+   For task edits, most plugin tools or the chat inbox choose **Read-write**. Save the token before leaving.
 4. In your client's MCP server settings, add a Streamable HTTP server named `kanboard`.
    Copy the server URL and use **Copy username and token** for the bearer token field.
    If the client asks for a header, use `Authorization: Bearer alice:<token>`, replacing alice and the token.
@@ -74,37 +74,82 @@ Some tools require those plugins to execute even if listed.
 
 ### Add a plugin tool
 
-A plugin may implement `isMcpProviderEnabled(): bool` to opt out of discovery
-and registration for this request. Only `true` registers its manifest. Check
-permissions again in each handler. McpServer 0.6.1 exposes the authenticated
-`mcpServerTokenId` and `mcpServerTokenScope` in the request container.
-
 Place `mcp-tools.json` next to your plugin’s `Plugin.php` so release packaging
 includes it. Existing `docs/mcp-tools.json` files are a fallback. McpServer
-loads one manifest per enabled plugin. A named read-write token is required.
-A client may need to refresh its tools after installation.
+loads one manifest per enabled plugin. Any rule broken in a manifest drops the
+whole manifest, and Kanboard's log says why. A client may need to refresh its
+tools after installation.
 
 ```json
 {
   "plugin": "Example", "version": "1.0.0", "errors": {},
   "tools": [{
-    "name": "example_forms", "description": "List project forms.",
-    "profiles": ["full", "admin"], "annotations": {"readOnlyHint": true},
-    "argumentSchemas": {"project_id": {"type": "integer", "minimum": 1}},
+    "name": "example_forms", "title": "Example forms", "description": "List project forms.",
+    "profiles": ["full", "admin"], "annotations": {"readOnlyHint": true}, "readTokens": true,
+    "argumentSchemas": {
+      "project_id": {"type": "integer", "minimum": 1},
+      "state": {"type": "string", "enum": ["draft", "open"]},
+      "tags": {"type": "array", "items": {"type": "string", "maxLength": 40}, "maxItems": 10}
+    },
     "actions": [{"name": "list", "handler": "listForms",
-      "params": {"required": ["project_id"], "optional": []}, "errors": []}]
+      "params": {"required": ["project_id"], "optional": ["state", "tags"]}, "errors": []}]
+  }, {
+    "name": "example_removal", "title": "Example form removal", "description": "Delete one form and its entries.",
+    "annotations": {"destructiveHint": true}, "confirm": "form_id",
+    "argumentSchemas": {"form_id": {"type": "integer", "minimum": 1}},
+    "actions": [{"name": "delete", "handler": "deleteForm",
+      "params": {"required": ["form_id"], "optional": []}, "errors": []}]
   }]
 }
 ```
 
-Return `['listForms' => $forms->listForms(...)]` from the plugin’s public
-`getMcpHandlers(): array`. The closure receives the declared argument array.
-Enforce project membership and any extra permissions in the handler using
-Kanboard’s authenticated session. Return only fields the caller may see.
-Use `procedure` instead of `handler` to call an existing Kanboard procedure.
-A local handler never needs the user's API password. Scalar schemas support
-string, integer, number and boolean, plus description and integer minimum.
-Destructive actions, duplicate names and invalid manifests are rejected.
+Return `['listForms' => $forms->listForms(...), 'deleteForm' => $forms->deleteForm(...)]`
+from the plugin’s public `getMcpHandlers(): array`. Each closure receives an array
+holding only the declared arguments. Enforce project membership and any extra
+permissions in the handler using Kanboard’s authenticated session. Return only
+fields the caller may see. Use `procedure` instead of `handler` to call an
+existing Kanboard procedure. A local handler never needs the user's API password.
+
+| To do this | Declare | What McpServer does |
+|---|---|---|
+| Serve read-only tokens | `"readTokens": true`, `readOnlyHint: true` and only `handler` actions | Offers the tool to read-only tokens. Without it they never see the tool. The handler must write nothing, including caches and audit rows. |
+| Delete or do something irreversible | A tool of its own with `destructiveHint: true` and `"confirm": "<argument>"`. Every action must require that argument. | Adds a required `confirm` string and refuses the call with -32602 unless it equals the argument's value as text. Action and handler names such as `delete` are allowed only here. Such a tool is never read-only. |
+| Limit arguments | `enum`, `minimum`, `maximum`, `maxLength`, or `type: array` with scalar `items` and `maxItems` | Publishes the limits and checks them before the handler runs. Types are string, integer, number, boolean and array. |
+| Help clients that search by words | `"title"`, one line of at most 64 characters | Publishes it as `annotations.title`. |
+
+Keep the published input schema under 5,000 bytes, including the "Used by" text
+McpServer adds to each argument. Above that some clients drop every argument
+description. McpServer logs a warning and still registers the tool. Core's delete
+procedures stay with the built-in `delete` tool, and Vault's agent procedures
+cannot be used in a manifest.
+
+**Errors.** A handler may throw `InvalidArgumentException`, whose message reaches
+the caller with code -32602, or `JsonRPC\Exception\AccessDeniedException`, which
+the caller sees as "Access denied". Any other exception reaches the caller as
+"tool failed". The log names its class and place, without the message or arguments.
+
+**Hiding tools.** `isMcpProviderEnabled(): bool` hides the whole plugin and
+`isMcpToolEnabled(string $tool): bool` hides one tool for this request. Only `true`
+registers. If either throws, the whole plugin is hidden and the error is logged.
+Check permissions again in each handler. The request container holds the
+authenticated `mcpServerTokenId` and `mcpServerTokenScope`.
+
+**Long work.** A tool handler can queue work that runs after the reply is sent:
+
+```php
+if (isset($this->container['mcpServerAfterResponse'])) {
+    $this->container['mcpServerAfterResponse'](fn () => $runs->execute($runId));
+}
+return ['run_id' => $runId];
+```
+
+The work runs as the caller, in normal execution and not in a shutdown function.
+It does not run if the call fails. A failure is logged and never reaches the
+client, so record the outcome yourself and offer a status action. PHP's time and
+memory limits still apply. The client gets its reply first only under PHP-FPM,
+as in the official Kanboard image.
+
+**Dates.** McpServer sets the caller's Kanboard timezone after sign-in.
 
 Packet 1.1 adds `packet_forms` to the grouped full and admin routes, and
 `packet_admin` to the grouped admin route. For a first check, call

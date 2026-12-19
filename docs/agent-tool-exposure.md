@@ -1,6 +1,7 @@
 # How agents discover Kanboard plugin tools
 
 2026-12-17 · [McpServer 0.5.0](../plugin.json) at `bbde159` · Source review and offline checks
+Updated 2026-12-18 for the provider contract in 0.7.0.
 
 **Keep grouped `/mcp` as the default.** Give each independently approved operation
 its own searchable name. Group related actions when they share permissions and
@@ -17,13 +18,15 @@ authorize again at execution.
 
 - [Registration](../Tools/Providers.php) reads enabled plugins' root
   `mcp-tools.json` with a `docs/` fallback. It validates the whole manifest,
-  rejects collisions and destructive declarations, and binds each action to a
+  rejects collisions and unconfirmed destructive declarations, and binds each action to a
   procedure or an explicit `getMcpHandlers()` closure. [FoldSpec](../Tools/FoldSpec.php)
-  requires only `action` in the shared schema. [Folded](../Tools/Folded.php#L21-L56)
-  checks action-specific requirements and forwards only declared parameters.
-- [Named credentials](../Mcp/KanboardAuthenticator.php) supply scope. [Providers](../Tools/Providers.php#L19-L31)
-  require write scope even for reads. The [controller](../Controller/McpController.php#L94-L121)
-  filters profiles and requires an app administrator on admin routes.
+  requires only `action` in the shared schema, plus `confirm` on a destructive tool. [Folded](../Tools/Folded.php)
+  checks action-specific requirements, the confirmation and `maxItems`, and forwards only declared parameters.
+  The bundled [validator](../vendor-mcp-server/src/SchemaValidator.php) enforces the other argument limits.
+- [Named credentials](../Mcp/KanboardAuthenticator.php) supply scope. [Providers](../Tools/Providers.php)
+  give a read-only token only the tools that declare `readTokens` with `readOnlyHint` and local handlers.
+  A plugin can hide single tools with `isMcpToolEnabled()`. The [controller](../Controller/McpController.php)
+  filters by `readOnlyHint` again, filters profiles and requires an app administrator on admin routes.
   [Packet's manifest][packet] puts `packet_forms` on full and admin, and
   `packet_admin` only on admin. Its [handlers][forms] check project membership
   and recheck admin status for draft creation and inspection.
@@ -55,7 +58,7 @@ It advertises no list-change notifications. Relist after plugin or scope changes
 **Optional improvements**
 
 - For typed provider results, carry `outputSchema` through [registration](../Tools/Providers.php)
-  and [Folded](../Tools/Folded.php#L21-L56). Today successful provider results
+  and [Folded](../Tools/Folded.php). Today successful provider results
   are JSON text. [Tool](../vendor-mcp-server/src/Tool.php) already publishes
   schemas, but [Server](../vendor-mcp-server/src/Server.php#L141-L164) adds
   structured success only for PHP arrays with a schema and skips output
@@ -75,8 +78,13 @@ arbitrary URLs and changed plans. Its bulk selection path can also install.
 Bind approval to a specific archive digest and expire it on a catalog change.
 Hand off updates of ModMenu or McpServer itself to a separate administrative
 process so the executing request cannot replace its own code mid-call.
-Review the [provider restriction](../Tools/Providers.php#L171-L182) and
-[fixed non-destructive hint](../Tools/Folded.php#L21-L56) before exposing code replacement.
+A provider tool can now be destructive if it names an argument to [confirm](../Tools/Providers.php).
+That confirmation comes from the model, so it does not replace the human approval above.
+
+**Server instructions.** The bundled core sends no `instructions` string and its `Tool` has no
+`title` field. 0.7.0 publishes provider titles as `annotations.title`. Instructions need a change in
+php-agents first. Codex shows only their first line, so start with the most useful sentence and keep
+it under 250 characters.
 
 ## Offline evidence
 
