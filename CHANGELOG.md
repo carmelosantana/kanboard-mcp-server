@@ -19,6 +19,7 @@
 
 - `wip` no longer returns the transcript file and socket paths of agent sessions.
 - Tools use the caller's timezone. Before, they used the application's timezone, so a day could start at the wrong hour.
+- The token page works for administrators on Postgres with an Agents release older than 0.10.0.
 - Replaying an upgrade keeps the audit pruning timestamp and skips existing tables and indexes.
 
 ## 0.6.1 — 2026-12-18
