@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Replaying an upgrade keeps the audit pruning timestamp and skips existing tables and indexes.
+
 ## 0.6.1 — 2026-12-18
 
 - Allow a provider to opt out of discovery and registration for a given credential.

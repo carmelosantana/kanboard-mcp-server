@@ -30,8 +30,10 @@ function version_1(PDO $pdo): void
 
 function version_2(PDO $pdo): void
 {
-    $pdo->exec('CREATE INDEX mcpserver_audit_created_at_idx ON mcpserver_audit (created_at)');
-    $pdo->prepare('INSERT INTO settings (`option`, `value`) VALUES (?, ?)')
+    if (!has_index($pdo, 'mcpserver_audit', 'mcpserver_audit_created_at_idx')) {
+        $pdo->exec('CREATE INDEX mcpserver_audit_created_at_idx ON mcpserver_audit (created_at)');
+    }
+    $pdo->prepare('INSERT INTO settings (`option`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `option` = `option`')
         ->execute(['mcpserver_audit_last_pruned_at', '0']);
 }
 
@@ -67,4 +69,12 @@ function version_4(PDO $pdo): void
         expires_at BIGINT NOT NULL,
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+}
+
+function has_index($pdo, string $table, string $index): bool
+{
+    $st = $pdo->prepare('SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?');
+    $st->execute([$table, $index]);
+
+    return $st->fetchColumn() !== false;
 }
