@@ -104,6 +104,7 @@ final class McpController extends BaseController
             flush();
         }
         // Output would otherwise follow the reply.
+        $level = ob_get_level();
         ob_start(static fn (): string => '');
         foreach ($queue as $work) {
             try {
@@ -112,7 +113,10 @@ final class McpController extends BaseController
                 FailureLog::write($this->logger, 'after-response work', $error);
             }
         }
-        ob_end_clean();
+        // Work that failed may have left its own buffers open.
+        while (ob_get_level() > $level) {
+            ob_end_clean();
+        }
     }
 
     /** @param bool $succeeded set to true only when a tool ran and its call did not fail */

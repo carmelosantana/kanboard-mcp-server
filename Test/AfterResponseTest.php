@@ -30,6 +30,7 @@ final class AfterResponseTest extends ProviderTestCase
             $container[self::QUEUE](static function () use ($observe): void {
                 $observe('first');
                 echo 'output after the reply';
+                ob_start(); // left open by the failure below
                 throw new \RuntimeException('disk secret');
             });
             $container[self::QUEUE](static fn () => $observe('second'));
@@ -38,7 +39,9 @@ final class AfterResponseTest extends ProviderTestCase
         }]);
         $this->expectOutputString('');
 
+        $buffers = ob_get_level();
         self::assertSame(['run_id' => 9], $this->value('fixture_backup', ['item_id' => 1]));
+        self::assertSame($buffers, ob_get_level());
         $expected = ['reply' => true, 'audit' => 'fixture_backup', 'user' => 'route-member', 'scope' => 'write', 'open' => false];
         // Both ran before the controller returned, so no shutdown function was involved.
         self::assertSame([['work' => 'first'] + $expected, ['work' => 'second'] + $expected], $seen);

@@ -304,6 +304,19 @@ final class ProviderContractTest extends ProviderTestCase
             'a delete procedure, which skips the checks of the delete tool' => [
                 ['actions' => [['procedure' => 'removeProject'] + array_diff_key($action(), ['handler' => 1])]], 'destructive',
             ],
+            'the same procedure in another case, which PHP still resolves' => [
+                ['actions' => [['procedure' => 'RemoveProject'] + array_diff_key($action(), ['handler' => 1])]], 'destructive',
+            ],
+            'a purge procedure under a harmless action name' => [
+                ['confirm' => null, 'annotations' => [], 'actions' => [
+                    ['name' => 'tidy', 'procedure' => 'artifactPurge'] + array_diff_key($action(), ['handler' => 1]),
+                ]], 'destructive',
+            ],
+            'the same procedure in capitals, unconfirmed' => [
+                ['confirm' => null, 'annotations' => [], 'actions' => [
+                    ['name' => 'run', 'procedure' => 'REMOVEPROJECT'] + array_diff_key($action(), ['handler' => 1]),
+                ]], 'destructive',
+            ],
         ];
     }
 
@@ -401,6 +414,7 @@ final class ProviderContractTest extends ProviderTestCase
             'maximum fraction on an integer' => [['type' => 'integer', 'maximum' => 1.5]],
             'maximum on a string' => [['type' => 'string', 'maximum' => 9]],
             'maximum below minimum' => [['type' => 'integer', 'minimum' => 9, 'maximum' => 1]],
+            'minimum on a string' => [['type' => 'string', 'minimum' => 1]],
             'minimum null' => [['type' => 'integer', 'minimum' => null]],
             'maxLength as a string' => [['type' => 'string', 'maxLength' => '9']],
             'maxLength zero' => [['type' => 'string', 'maxLength' => 0]],

@@ -165,12 +165,13 @@ final class Providers
             }
             self::refuseDestructive($action);
             // Normalize camelCase and acronym boundaries so the same check covers snake_case.
-            $actionName = preg_replace('/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/', '_', $action->name);
+            $words = preg_replace('/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/', '_', [$action->name, $action->procedure ?? '']);
             // A confirmed tool may name its actions and handlers freely. Core's delete procedures stay with the
-            // built-in delete tool, which checks ownership where they do not.
-            if (($confirm === null && preg_match('/(?:^|_)(?:delete|remove|purge|clear|destroy|drop)(?:$|_)/i', $actionName))
-                || (($confirm === null || isset($action->procedure))
-                    && preg_match('/^(?:delete|remove)(?:$|_|[A-Z])/', $action->procedure ?? $action->handler))) {
+            // built-in delete tool, which checks ownership where they do not. PHP resolves a procedure's method in
+            // any case, so RemoveTask is removeTask.
+            if (($confirm === null && preg_grep('/(?:^|_)(?:delete|remove|purge|clear|destroy|drop)(?:$|_)/i', $words))
+                || ($confirm === null && preg_match('/^(?:delete|remove)(?:$|_|[A-Z])/', $action->handler ?? ''))
+                || preg_match('/^(?:delete|remove)/i', $action->procedure ?? '')) {
                 throw new InvalidArgumentException('destructive actions belong in delete');
             }
 
@@ -266,7 +267,7 @@ final class Providers
         $type = $schema['type'] ?? null;
         $keywords = match ($type) {
             'string' => ['enum', 'maxLength'],
-            'integer', 'number' => ['enum', 'maximum'],
+            'integer', 'number' => ['enum', 'minimum', 'maximum'],
             'boolean' => ['enum'],
             'array' => $item ? null : ['items', 'maxItems'],
             default => null,
@@ -274,7 +275,7 @@ final class Providers
         $matches = static fn (mixed $value): bool => SchemaValidator::validate(['type' => $type], $value) === null;
         // A present null would switch the validator's isset() checks off, so it is refused like any wrong type.
         $valid = $keywords !== null
-            && array_diff(array_keys($schema), ['type', 'description', 'minimum', ...$keywords]) === []
+            && array_diff(array_keys($schema), ['type', 'description', ...$keywords]) === []
             && is_string($schema['description'] ?? '')
             && array_all($schema, static fn (mixed $value, string $keyword): bool => match ($keyword) {
                 'enum' => is_array($value) && $value !== [] && array_all($value, $matches),
