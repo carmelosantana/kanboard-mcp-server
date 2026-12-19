@@ -123,8 +123,8 @@ const draft = await grouped('admin','packet_admin',{
     fields:'email|Email|email|required\nmessage|Message|textarea|required'
 });
 assert.equal(draft.enabled, false);
-assert.deepEqual(await grouped('admin','packet_admin',{project_id,action:'inspect',form_id:draft.public_id}), draft);
-await grouped('agent','packet_admin',{project_id,action:'inspect',form_id:draft.public_id},true);
+assert.deepEqual(await grouped('admin','packet_details',{project_id,action:'inspect',form_id:draft.public_id}), draft);
+await grouped('agent','packet_details',{project_id,action:'inspect',form_id:draft.public_id},true);
 await grouped('agent2','packet_forms',{project_id:2,action:'list'},true);
 assert.deepEqual(await grouped('agent','packet_forms',{project_id,action:'list'}),[{name:intake.name,enabled:false}]);
 const preview = body => grouped('agent','packet_forms',{...intake,action:'validate',body});

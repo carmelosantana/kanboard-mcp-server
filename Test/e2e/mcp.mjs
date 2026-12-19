@@ -33,22 +33,22 @@ const provided = tools => Object.keys(tools).filter(name => /^(mcplive|mcprefuse
 // What each credential sees.
 const member = await list('member');
 assert.deepEqual(provided(member).sort(), ['mcplive_private', 'mcplive_removal', 'mcplive_reports', 'mcplive_runs', 'packet_forms']);
-assert.deepEqual(provided(await list('reader')), ['mcplive_reports']);
-assert.deepEqual(provided(await list('admin', '/admin')).sort(), ['packet_admin', 'packet_forms']);
+assert.deepEqual(provided(await list('reader')).sort(), ['mcplive_reports', 'packet_forms']);
+assert.deepEqual(provided(await list('admin', '/admin')).sort(), ['packet_admin', 'packet_details', 'packet_disable', 'packet_forms']);
 assert.deepEqual(member.mcplive_reports.annotations, {destructiveHint: false, readOnlyHint: true, title: 'Live reports'});
 assert.equal(member.mcplive_removal.annotations.destructiveHint, true);
 assert.equal(member.mcplive_removal.annotations.readOnlyHint, false);
 assert.deepEqual(member.mcplive_removal.inputSchema.required, ['action', 'confirm']);
 assert.equal(member.mcplive_reports.inputSchema.properties.tags.maxItems, 2);
-console.log('PASS tool lists: write 5, read-only 1, admin route 2, hidden and refused tools absent');
+console.log('PASS tool lists: write 5, read-only 2, admin route 4, hidden and refused tools absent');
 
 // The read-only token.
 assert.deepEqual(await call('reader', 'mcplive_reports', {action: 'list', kind: 'bug'}), {value: {kind: 'bug'}});
 for (const [name, args] of [['mcplive_private', {action: 'list'}], ['mcplive_runs', {action: 'start'}],
-    ['mcplive_removal', {action: 'delete', item_id: 7, confirm: '7'}], ['packet_forms', {action: 'list', project_id}]]) {
+    ['mcplive_removal', {action: 'delete', item_id: 7, confirm: '7'}]]) {
     assert.deepEqual(await call('reader', name, args), {error: 'unknown tool', code: undefined}, name);
 }
-console.log('PASS read-only token: the opted-in read works, 4 other tools are unknown');
+console.log('PASS read-only token: the opted-in read works, 3 other tools are unknown');
 
 // Argument limits.
 const refused = [{kind: 'other'}, {days: 0}, {days: 91}, {days: '9'}, {name: 'longer'}, {tags: 'a'}, {tags: [1]}, {tags: ['a', 'b', 'c']}];
@@ -93,14 +93,14 @@ for (let i = 0; run === null && i < 20; ++i) {
 assert.equal(run, 'done by member');
 console.log('PASS after-response work: reply in', Math.round(replied), 'ms, finished after', Math.round(performance.now() - started), 'ms as the caller');
 
-// Packet, whose manifest predates 0.7.0.
+// Packet 1.2 or later, a released plugin.
 assert.deepEqual((await call('member', 'packet_forms', {action: 'list', project_id})).value, []);
 assert.deepEqual(await call('outsider', 'packet_forms', {action: 'list', project_id}), {error: 'Access denied', code: undefined});
 assert.deepEqual((await call('member', 'packet_forms', {action: 'validate', project_id, name: 'Contact', body: 'a=b'})).value.valid, false);
 const draft = (await call('admin', 'packet_admin', {
     action: 'create_draft', project_id, name: 'Contact', origin: 'https://example.org', fields: 'email|Email|email|required'
 }, '/admin')).value;
-assert.deepEqual((await call('admin', 'packet_admin', {action: 'inspect', project_id, form_id: draft.public_id}, '/admin')).value, draft);
+assert.deepEqual((await call('admin', 'packet_details', {action: 'inspect', project_id, form_id: draft.public_id}, '/admin')).value, draft);
 assert.deepEqual((await call('member', 'packet_forms', {action: 'list', project_id})).value, [{name: 'Contact', enabled: false}]);
 assert.deepEqual((await call('member', 'packet_forms', {action: 'validate', project_id, name: 'Contact', body: 'email=a%40example.org'})).value,
     {valid: true, errors: []});
