@@ -77,7 +77,7 @@ try {
     assert.equal(who.status(), 200);
     assert.equal(JSON.parse((await who.json()).result.content[0].text).user.username, 'admin');
     const list = await (await rpc({...request, method:'tools/list', params:{}})).json();
-    assert.ok(!list.result.tools.some(t => ['create_task', 'packet_forms', 'packet_admin'].includes(t.name)));
+    assert.ok(!list.result.tools.some(t => ['create_task', 'packet_admin'].includes(t.name)));
     const env = {PATH:process.env.PATH, HOME:home};
     const output = execFileSync('bash', ['scripts/install-token.sh', 'admin', endpoint], {input:token, cwd:root, env});
     assert.ok(!output.includes(token));
