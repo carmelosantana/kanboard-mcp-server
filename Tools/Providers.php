@@ -21,6 +21,8 @@ use stdClass;
 final class Providers
 {
     private const RESERVED_CHAT_NAMES = ['chat_read', 'chat_write', 'send_message', 'read_inbox'];
+    // Codex strips every argument description from a larger schema.
+    private const SCHEMA_BYTES = 5000;
 
     public static function register(ToolRegistry $registry, ProcedureCaller $caller, Container $container): void
     {
@@ -58,6 +60,11 @@ final class Providers
             // Validate the entire manifest before adding any tools.
             foreach ($specs as $spec) {
                 Folded::register($registry, $caller, $spec);
+                $bytes = strlen(json_encode($spec->inputSchema(), JSON_THROW_ON_ERROR));
+                if ($bytes > self::SCHEMA_BYTES) {
+                    $container['logger']->warning("McpServer: $plugin tool $spec->name publishes a $bytes-byte input schema. "
+                        . 'Some clients drop its argument descriptions above ' . self::SCHEMA_BYTES . ' bytes.');
+                }
             }
         }
     }
@@ -111,6 +118,10 @@ final class Providers
             }
             $confirm = self::confirmedArgument($tool);
             $readTokens = self::readTokens($tool);
+            if (property_exists($tool, 'title') && (!self::nonemptyString($tool->title)
+                || !preg_match('/^[^\p{Cc}\p{Zl}\p{Zp}]{1,64}$/Du', $tool->title))) {
+                throw new InvalidArgumentException('a title is one line of at most 64 characters');
+            }
 
             $profiles = property_exists($tool, 'profiles') ? $tool->profiles : ['full'];
             if (!self::identifiers($profiles) || $profiles === [] || array_diff($profiles, ['full', 'core', 'admin'])) {
@@ -125,7 +136,7 @@ final class Providers
             if ($confirm !== null && in_array($schemas[$confirm]['type'] ?? null, ['boolean', 'array'], true)) {
                 throw new InvalidArgumentException('confirm must name a string or number argument');
             }
-            $specs[$name] = new FoldSpec($name, $tool->description, $actions, $schemas, annotations: (array) $tool->annotations, profiles: $profiles, readTokens: $readTokens, confirm: $confirm);
+            $specs[$name] = new FoldSpec($name, $tool->description, $actions, $schemas, annotations: (array) $tool->annotations, profiles: $profiles, readTokens: $readTokens, confirm: $confirm, title: $tool->title ?? null);
         }
 
         return array_values($specs);

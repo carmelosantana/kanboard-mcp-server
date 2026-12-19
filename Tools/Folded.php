@@ -66,7 +66,8 @@ final class Folded
                 $result = is_string($target) ? $caller->call($target, $params) : $target($params, $context);
                 return Scrub::secrets($result);
             },
-            annotations: $annotations + $spec->annotations,
+            // The bundled Tool has no title of its own, so it is published as the older title annotation.
+            annotations: $annotations + $spec->annotations + ($spec->title === null ? [] : ['title' => $spec->title]),
             profiles: $spec->profiles,
         ));
     }

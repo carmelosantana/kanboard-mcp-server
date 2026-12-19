@@ -7,45 +7,14 @@ namespace McpServerTests;
 use Closure;
 use JsonRPC\Exception\AccessDeniedException;
 use JsonRPC\Exception\ResponseException;
-use Kanboard\Core\Log\Logger;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use McpServerVendor\PHPAgents\Mcp\Server\ToolError;
 
-require_once __DIR__ . '/ControllerTest.php';
+require_once __DIR__ . '/ProviderTestCase.php';
 
 /** The provider contract added in 0.7.0: read tokens, confirmed destructive tools, schemas, errors and opt-outs. */
-final class ProviderContractTest extends McpRequestTestCase
+final class ProviderContractTest extends ProviderTestCase
 {
-    private Logger $logger;
-    /** @var array<string, object> */
-    private array $plugins = [];
-    private array $directories = [];
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->container['logger'] = $this->logger = KanboardFixture::recordingLogger();
-        $this->container['pluginLoader'] = new class($this->plugins) {
-            public function __construct(private array &$plugins)
-            {
-            }
-
-            public function getPlugins(): array
-            {
-                return $this->plugins;
-            }
-        };
-    }
-
-    protected function tearDown(): void
-    {
-        foreach ($this->directories as $directory) {
-            unlink($directory . '/mcp-tools.json');
-            rmdir($directory);
-        }
-        parent::tearDown();
-    }
-
     /** The manifests released before 0.7.0 list exactly what McpServer 0.6.1 listed (fixture recorded from it). */
     public function testReleasedManifestsListTheSameDefinitionsAs061(): void
     {
@@ -510,25 +479,6 @@ final class ProviderContractTest extends McpRequestTestCase
         }
     }
 
-    private function gated(Closure $enabled): object
-    {
-        return new class($enabled) {
-            public function __construct(private Closure $enabled)
-            {
-            }
-
-            public function getMcpHandlers(): array
-            {
-                return ['run' => static fn (array $args): array => $args];
-            }
-
-            public function isMcpToolEnabled(string $tool): mixed
-            {
-                return ($this->enabled)($tool);
-            }
-        };
-    }
-
     public function testPluginHidesSingleToolsFromThisCredential(): void
     {
         $answers = ['fixture_on' => true, 'fixture_off' => false, 'fixture_one' => 1, 'fixture_text' => 'true', 'fixture_null' => null];
@@ -566,83 +516,52 @@ final class ProviderContractTest extends McpRequestTestCase
         self::assertStringContainsString('McpContractFixture', implode("\n", $this->logger->messages));
     }
 
-    private static function assertRefused(array $tools): void
+    public function testTitleIsPublishedForClientsThatSearchByWords(): void
     {
-        self::assertArrayHasKey('get_task', $tools);
-        self::assertSame([], preg_grep('/^fixture_/', array_keys($tools)));
+        $title = str_repeat('é', 64);
+        $this->provide($this->manifest(
+            $this->tool('fixture_backups', ['title' => 'Fixture backups', 'annotations' => ['readOnlyHint' => true]]),
+            $this->tool('fixture_long', ['title' => $title]),
+            $this->tool('fixture_plain'),
+        ));
+
+        $tools = $this->tools('/mcp', $this->memberHeader);
+        self::assertSame(
+            ['destructiveHint' => false, 'readOnlyHint' => true, 'title' => 'Fixture backups'],
+            $tools['fixture_backups']['annotations'],
+        );
+        self::assertSame($title, $tools['fixture_long']['annotations']['title']);
+        self::assertSame(['destructiveHint' => false], $tools['fixture_plain']['annotations']);
     }
 
-    /** A one-action tool named $name whose action `run` requires `item_id`. */
-    private function tool(string $name, array $overrides = []): array
+    public static function invalidTitles(): array
     {
-        return $overrides + [
-            'name' => $name,
-            'description' => 'Fixture tool. Second sentence.',
-            'annotations' => (object) [],
-            'argumentSchemas' => ['item_id' => ['type' => 'integer']],
-            'actions' => [['name' => 'run', 'handler' => 'run', 'params' => ['required' => ['item_id'], 'optional' => []], 'errors' => []]],
-        ];
+        return [[''], ['  '], [null], [7], [['Backups']], ["Fixture\nbackups"], ["Fixture\tbackups"], ["Fixture\u{2028}backups"], [str_repeat('a', 65)]];
     }
 
-    private function manifest(array ...$tools): object
+    /** @dataProvider invalidTitles */
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidTitles')]
+    public function testInvalidTitleRefusesTheWholeManifest(mixed $title): void
     {
-        // Empty PHP arrays encode as lists, but annotations and errors are objects.
-        $tools = array_map(static fn (array $tool): array => ['annotations' => (object) $tool['annotations']] + $tool, $tools);
-        return json_decode(json_encode(
-            ['plugin' => 'Fixture', 'version' => '1.0.0', 'errors' => (object) [], 'tools' => $tools], JSON_THROW_ON_ERROR,
-        ), flags: JSON_THROW_ON_ERROR);
+        $this->provide($this->manifest($this->tool('fixture_safe'), $this->tool('fixture_bad', ['title' => $title])));
+
+        self::assertRefused($this->tools('/mcp', $this->memberHeader));
+        self::assertStringContainsString('title', implode("\n", $this->logger->messages));
     }
 
-    private function provide(object $manifest, ?array $handlers = null, string $plugin = 'McpContractFixture', ?object $instance = null): void
+    /** Codex drops argument descriptions from a schema over 5,000 bytes, counted as published. */
+    public function testOversizedPublishedSchemaIsLoggedButStillRegistered(): void
     {
-        $directory = PLUGINS_DIR . '/' . $plugin;
-        if (!is_dir($directory)) {
-            mkdir($directory);
-            $this->directories[] = $directory;
-        }
-        file_put_contents($directory . '/mcp-tools.json', json_encode($manifest, JSON_THROW_ON_ERROR));
-        $this->plugins[$plugin] = $instance ?? new class($handlers ?? ['run' => static fn (array $args): array => $args]) {
-            public function __construct(private array $handlers)
-            {
-            }
+        $sized = fn (string $name, int $length): array => $this->tool($name, [
+            'argumentSchemas' => ['item_id' => ['type' => 'integer', 'description' => str_repeat('a', $length)]],
+        ]);
+        $this->provide($this->manifest($sized('fixture_small', 4000), $sized('fixture_large', 4990)));
 
-            public function getMcpHandlers(): array
-            {
-                return $this->handlers;
-            }
-        };
-    }
-
-    private function rpc(string $method, array $params, string $header, string $path = '/mcp'): array
-    {
-        [$status, , $body] = $this->request($path, $header, $method, $params);
-        self::assertSame(200, $status);
-        return json_decode($body, true, flags: JSON_THROW_ON_ERROR);
-    }
-
-    private function tools(string $path, string $header): array
-    {
-        return array_column($this->rpc('tools/list', [], $header, $path)['result']['tools'], null, 'name');
-    }
-
-    private function call(string $name, array $arguments, ?string $header = null): array
-    {
-        $reply = $this->rpc('tools/call', ['name' => $name, 'arguments' => $arguments + ['action' => 'run']], $header ?? $this->memberHeader);
-        self::assertArrayHasKey('result', $reply, json_encode($reply['error'] ?? null));
-        return $reply['result'];
-    }
-
-    /** The error code of a refused call, as a JSON-RPC error or a tool error; null when it succeeded. */
-    private function errorCode(string $name, array $arguments): ?int
-    {
-        $reply = $this->rpc('tools/call', ['name' => $name, 'arguments' => $arguments], $this->memberHeader);
-        return $reply['error']['code'] ?? $reply['result']['structuredContent']['code'] ?? null;
-    }
-
-    private function value(string $name, array $arguments, ?string $header = null): mixed
-    {
-        $result = $this->call($name, $arguments, $header);
-        self::assertFalse($result['isError'], $result['content'][0]['text']);
-        return json_decode($result['content'][0]['text'], true, flags: JSON_THROW_ON_ERROR);
+        $tools = $this->tools('/mcp', $this->memberHeader);
+        self::assertArrayHasKey('fixture_small', $tools);
+        self::assertArrayHasKey('fixture_large', $tools);
+        self::assertCount(1, $this->logger->messages);
+        self::assertStringContainsString('fixture_large', $this->logger->messages[0]);
+        self::assertStringContainsString((string) strlen(json_encode($tools['fixture_large']['inputSchema'])), $this->logger->messages[0]);
     }
 }
