@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace Kanboard\Plugin\McpServer\Tools;
 
+use McpServerVendor\PHPAgents\Mcp\Server\CallContext;
 use McpServerVendor\PHPAgents\Mcp\Server\SchemaValidator;
 use McpServerVendor\PHPAgents\Mcp\Server\ToolError;
 use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use InvalidArgumentException;
+use JsonRPC\Exception\AccessDeniedException;
 use JsonRPC\Exception\ResponseException;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
+use Kanboard\Plugin\McpServer\Ops\FailureLog;
 use Pimple\Container;
+use Pimple\Exception\UnknownIdentifierException;
+use Psr\Log\LoggerInterface;
 use stdClass;
 
 final class Providers
@@ -41,7 +46,7 @@ final class Providers
                 }
                 $manifest = json_decode($json, flags: JSON_THROW_ON_ERROR);
                 $handlers = method_exists($instance, 'getMcpHandlers') ? $instance->getMcpHandlers() : [];
-                $specs = self::specs($manifest, $registry, $caller, $handlers);
+                $specs = self::specs($manifest, $registry, $caller, $handlers, $container['logger'], $plugin);
             } catch (\Throwable $error) {
                 $container['logger']->warning("McpServer refused provider $plugin: " . $error->getMessage());
                 continue;
@@ -58,7 +63,14 @@ final class Providers
     }
 
     /** @return list<FoldSpec> */
-    private static function specs(mixed $manifest, ToolRegistry $registry, ProcedureCaller $caller, array $handlers): array
+    private static function specs(
+        mixed $manifest,
+        ToolRegistry $registry,
+        ProcedureCaller $caller,
+        array $handlers,
+        LoggerInterface $logger,
+        string $plugin,
+    ): array
     {
         if (!$manifest instanceof stdClass
             || !self::nonemptyString($manifest->plugin ?? null)
@@ -105,7 +117,7 @@ final class Providers
                 throw new InvalidArgumentException('invalid tool profiles');
             }
 
-            $actions = self::actions($tool->actions, $errors, $caller, $handlers, $confirm);
+            $actions = self::actions($tool->actions, $errors, $caller, $handlers, $confirm, $logger, "$plugin $name");
             $schemas = [];
             foreach ((array) ($tool->argumentSchemas ?? []) as $key => $schema) {
                 $schemas[$key] = self::argumentSchema($schema);
@@ -119,7 +131,15 @@ final class Providers
         return array_values($specs);
     }
 
-    private static function actions(array $declarations, array $errors, ProcedureCaller $caller, array $handlers, ?string $confirm): array
+    private static function actions(
+        array $declarations,
+        array $errors,
+        ProcedureCaller $caller,
+        array $handlers,
+        ?string $confirm,
+        LoggerInterface $logger,
+        string $label,
+    ): array
     {
         $actions = [];
         foreach ($declarations as $action) {
@@ -161,7 +181,7 @@ final class Providers
                 if (!$handler instanceof \Closure || $action->errors !== []) {
                     throw new InvalidArgumentException('invalid local handler');
                 }
-                $actions[$action->name] = [$handler, $required, $optional, []];
+                $actions[$action->name] = [self::guarded($handler, $logger, "$label $action->name"), $required, $optional, []];
                 continue;
             }
             $procedure = $action->procedure;
@@ -197,6 +217,27 @@ final class Providers
         }
 
         return true;
+    }
+
+    /** Turns a local handler's exceptions into what its caller may see. A ToolError already is that. */
+    private static function guarded(\Closure $handler, LoggerInterface $logger, string $label): \Closure
+    {
+        return static function (array $args, CallContext $context) use ($handler, $logger, $label): mixed {
+            try {
+                return $handler($args, $context);
+            } catch (ToolError $error) {
+                throw $error;
+            } catch (AccessDeniedException $error) {
+                throw new ToolError('Access denied', previous: $error);
+            } catch (\Throwable $error) {
+                // Pimple reports a missing service as an InvalidArgumentException: a bug, not the caller's input.
+                if ($error instanceof InvalidArgumentException && !$error instanceof UnknownIdentifierException) {
+                    throw new ToolError($error->getMessage(), -32602, previous: $error);
+                }
+                FailureLog::write($logger, $label, $error);
+                throw new ToolError('tool failed', previous: $error);
+            }
+        };
     }
 
     /**

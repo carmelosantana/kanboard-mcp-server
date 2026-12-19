@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace McpServerTests;
 
 use Closure;
+use JsonRPC\Exception\AccessDeniedException;
+use JsonRPC\Exception\ResponseException;
 use Kanboard\Core\Log\Logger;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolError;
 
 require_once __DIR__ . '/ControllerTest.php';
 
@@ -465,6 +468,46 @@ final class ProviderContractTest extends McpRequestTestCase
 
         self::assertRefused($this->tools('/mcp', $this->memberHeader));
         self::assertStringContainsString('confirm', implode("\n", $this->logger->messages));
+    }
+
+    public static function handlerFailures(): array
+    {
+        $generic = ['content' => [['type' => 'text', 'text' => 'tool failed']], 'isError' => true];
+        $tool = static fn (string $text, ?int $code = null): array => ['content' => [['type' => 'text', 'text' => $text]], 'isError' => true]
+            + ($code === null ? [] : ['structuredContent' => ['code' => $code, 'message' => $text, 'data' => null]]);
+        return [
+            'invalid argument' => [static fn () => throw new \InvalidArgumentException('days must be a weekday'), $tool('days must be a weekday', -32602), false],
+            'access denied' => [static fn () => throw new AccessDeniedException('project 12 belongs to alice'), $tool('Access denied'), false],
+            'a tool error, as Agents throws' => [static fn () => throw new ToolError('Ask the owner.', -32602), $tool('Ask the owner.', -32602), false],
+            'runtime failure' => [static fn () => throw new \RuntimeException('secret /var/www/app/data'), $generic, true],
+            'type error' => [static fn (array $args): int => count($args['item_id']), $generic, true],
+            'another JSON-RPC error' => [static fn () => throw new ResponseException('internal detail', -32099), $generic, true],
+            // Pimple's exception extends InvalidArgumentException, but a missing service is a bug, not bad input.
+            'missing service' => [static fn () => throw new \Pimple\Exception\UnknownIdentifierException('vaultKeyModel'), $generic, true],
+        ];
+    }
+
+    /** @dataProvider handlerFailures */
+    #[\PHPUnit\Framework\Attributes\DataProvider('handlerFailures')]
+    public function testLocalHandlerFailuresReachTheCallerAsTheContractSays(Closure $handler, array $expected, bool $logged): void
+    {
+        $this->provide($this->manifest($this->tool('fixture_report', ['argumentSchemas' => ['item_id' => ['type' => 'string']]])), ['run' => $handler]);
+
+        $result = $this->call('fixture_report', ['item_id' => 'private-argument']);
+        self::assertEquals($expected, $result);
+        $log = implode("\n", $this->logger->messages);
+        if (!$logged) {
+            self::assertSame('', $log);
+            return;
+        }
+        self::assertStringContainsString('McpContractFixture', $log);
+        self::assertStringContainsString('fixture_report', $log);
+        self::assertStringContainsString('run', $log);
+        self::assertStringContainsString(basename(__FILE__), $log);
+        // Messages can quote arguments and secrets, so only the class and the place are logged.
+        foreach (['private-argument', 'secret', 'vaultKeyModel', 'internal detail'] as $private) {
+            self::assertStringNotContainsString($private, $log);
+        }
     }
 
     private static function assertRefused(array $tools): void
