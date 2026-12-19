@@ -18,10 +18,10 @@ final class Providers
 
     public static function register(ToolRegistry $registry, ProcedureCaller $caller, Container $container): void
     {
-        // Read-only tokens get no provider tools: provider procedures are not on the reviewed read list.
-        if (!isset($container['pluginLoader']) || ($container['mcpServerTokenScope'] ?? 'write') !== 'write') {
+        if (!isset($container['pluginLoader'])) {
             return;
         }
+        $write = ($container['mcpServerTokenScope'] ?? 'write') === 'write';
 
         foreach ($container['pluginLoader']->getPlugins() as $plugin => $instance) {
             $root = PLUGINS_DIR . '/' . $plugin;
@@ -48,7 +48,10 @@ final class Providers
 
             // Validate the entire manifest before adding any tools.
             foreach ($specs as $spec) {
-                Folded::register($registry, $caller, $spec);
+                // A read-only token gets only the local reads that opt in. The controller filters by readOnlyHint too.
+                if ($write || $spec->readTokens) {
+                    Folded::register($registry, $caller, $spec);
+                }
             }
         }
     }
@@ -94,6 +97,7 @@ final class Providers
                 throw new InvalidArgumentException("tool name $name is already registered");
             }
             self::refuseDestructive($tool);
+            $readTokens = self::readTokens($tool);
 
             $profiles = property_exists($tool, 'profiles') ? $tool->profiles : ['full'];
             if (!self::identifiers($profiles) || $profiles === [] || array_diff($profiles, ['full', 'core', 'admin'])) {
@@ -110,7 +114,7 @@ final class Providers
                 }
                 $schemas[$key] = (array) $schema;
             }
-            $specs[$name] = new FoldSpec($name, $tool->description, $actions, $schemas, annotations: (array) $tool->annotations, profiles: $profiles);
+            $specs[$name] = new FoldSpec($name, $tool->description, $actions, $schemas, annotations: (array) $tool->annotations, profiles: $profiles, readTokens: $readTokens);
         }
 
         return array_values($specs);
@@ -171,6 +175,23 @@ final class Providers
         }
 
         return $actions;
+    }
+
+    /**
+     * Whether read-only tokens may call the tool. Procedures never qualify: a plugin's own procedures are not
+     * on the reviewed read list in ProcedureCaller.
+     */
+    private static function readTokens(stdClass $tool): bool
+    {
+        if (!property_exists($tool, 'readTokens') || $tool->readTokens === false) {
+            return false;
+        }
+        if ($tool->readTokens !== true || ($tool->annotations->readOnlyHint ?? false) !== true
+            || array_any($tool->actions, static fn (mixed $action): bool => !isset($action->handler) || isset($action->procedure))) {
+            throw new InvalidArgumentException('readTokens needs readOnlyHint true and only local handlers');
+        }
+
+        return true;
     }
 
     private static function refuseDestructive(stdClass $declaration): void

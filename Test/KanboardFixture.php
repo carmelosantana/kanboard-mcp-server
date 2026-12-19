@@ -80,4 +80,27 @@ final class KanboardFixture
         $container['db']->table('users')->eq('id', $id)->update(['api_access_token' => $token]);
         return (int) $id;
     }
+
+    /** A logger that keeps its messages, for both of Kanboard's log() signatures. */
+    public static function recordingLogger(): \Kanboard\Core\Log\Logger
+    {
+        if ((new \ReflectionMethod(\Kanboard\Core\Log\Logger::class, 'log'))->hasReturnType()) {
+            return new class extends \Kanboard\Core\Log\Logger {
+                public array $messages = [];
+
+                public function log($level, \Stringable|string $message, array $context = []): void
+                {
+                    $this->messages[] = $message;
+                }
+            };
+        }
+        return new class extends \Kanboard\Core\Log\Logger {
+            public array $messages = [];
+
+            public function log($level, $message, array $context = [])
+            {
+                $this->messages[] = $message;
+            }
+        };
+    }
 }

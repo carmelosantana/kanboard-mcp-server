@@ -17,6 +17,7 @@ final readonly class FoldSpec
      * @param array<string, array<string, mixed>> $argumentSchemas
      * @param array<string, bool> $annotations
      * @param list<string> $profiles
+     * @param bool $readTokens a provider tool that read-only tokens may call
      */
     public function __construct(
         public string $name,
@@ -25,6 +26,7 @@ final readonly class FoldSpec
         public array $argumentSchemas = [],
         public array $annotations = [],
         public array $profiles = ['full'],
+        public bool $readTokens = false,
     ) {}
 
     public function inputSchema(): array

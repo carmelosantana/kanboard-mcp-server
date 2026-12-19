@@ -1,0 +1,18 @@
+{
+    "plugin": "Agents",
+    "version": "0.11.0",
+    "tools": [{
+        "name": "agent_create",
+        "description": "Create one standard agent on your human owner's roster. Only use when a new account is requested. No project grants or credentials are issued. Each successful call creates a distinct account.",
+        "profiles": ["full"],
+        "annotations": {"readOnlyHint": false, "idempotentHint": false},
+        "argumentSchemas": {
+            "kind": {"type": "string", "description": "Harness identifier from My Agents, for example codex, claude or pi."},
+            "label": {"type": "string", "description": "Optional single-line display name, at most 100 bytes."}
+        },
+        "actions": [
+            {"name": "create", "handler": "createAgent", "params": {"required": ["kind"], "optional": ["label"]}, "errors": []}
+        ]
+    }],
+    "errors": {}
+}
