@@ -362,6 +362,111 @@ final class ProviderContractTest extends McpRequestTestCase
         }
     }
 
+    public function testArgumentLimitsArePublishedAndEnforcedBeforeTheHandler(): void
+    {
+        $calls = 0;
+        $schemas = [
+            'kind' => ['type' => 'string', 'enum' => ['bug', 'idea'], 'description' => 'Report kind.'],
+            'level' => ['type' => 'integer', 'enum' => [1, 2]],
+            'days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 90],
+            'ratio' => ['type' => 'number', 'minimum' => 0.25, 'maximum' => 0.75],
+            'title' => ['type' => 'string', 'maxLength' => 5],
+            'flag' => ['type' => 'boolean', 'enum' => [true]],
+            'tags' => ['type' => 'array', 'items' => ['type' => 'string', 'maxLength' => 4, 'enum' => ['red', 'blue']], 'maxItems' => 2],
+            'days_off' => ['type' => 'array', 'items' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 7]],
+        ];
+        $this->provide($this->manifest($this->tool('fixture_report', [
+            'argumentSchemas' => $schemas,
+            'actions' => [['name' => 'run', 'handler' => 'run', 'params' => ['required' => [], 'optional' => array_keys($schemas)], 'errors' => []]],
+        ])), ['run' => static function (array $args) use (&$calls): array {
+            ++$calls;
+            return $args;
+        }]);
+
+        $listed = $this->tools('/mcp', $this->memberHeader)['fixture_report']['inputSchema']['properties'];
+        self::assertSame('Report kind. Used by run (optional).', $listed['kind']['description']);
+        foreach ($schemas as $name => $schema) {
+            unset($listed[$name]['description'], $schema['description']);
+            self::assertSame($schema, $listed[$name], $name);
+        }
+
+        $refused = [
+            ['kind' => 'Bug'], ['kind' => ''], ['level' => 3], ['level' => '1'],
+            ['days' => 0], ['days' => 91], ['days' => '30'], ['ratio' => 0.2], ['ratio' => 0.8],
+            ['title' => 'sixsix'], ['title' => 'ééééééé'], ['flag' => false],
+            ['tags' => 'red'], ['tags' => ['a' => 'red']], ['tags' => ['green']], ['tags' => [1]], ['tags' => [['red']]],
+            ['tags' => ['red', 'blue', 'red']], ['tags' => [null]],
+            ['days_off' => [0]], ['days_off' => [1, 8]], ['days_off' => ['1']],
+        ];
+        foreach ($refused as $arguments) {
+            self::assertSame(-32602, $this->errorCode('fixture_report', $arguments + ['action' => 'run']), json_encode($arguments));
+        }
+        self::assertSame(0, $calls);
+
+        $accepted = ['kind' => 'idea', 'level' => 2, 'days' => 90, 'ratio' => 0.75, 'title' => 'ééééé', 'flag' => true, 'tags' => ['red', 'blue'], 'days_off' => [1, 7]];
+        self::assertSame($accepted, $this->value('fixture_report', $accepted));
+        self::assertSame(['tags' => []], $this->value('fixture_report', ['tags' => []]));
+    }
+
+    public static function invalidSchemas(): array
+    {
+        $strings = ['type' => 'array', 'items' => ['type' => 'string']];
+        return [
+            'no type' => [['enum' => ['a']]],
+            'unknown type' => [['type' => 'object']],
+            'type list' => [['type' => ['string', 'null']]],
+            'unknown keyword' => [['type' => 'string', 'pattern' => '^a']],
+            'empty enum' => [['type' => 'string', 'enum' => []]],
+            'enum object' => [['type' => 'string', 'enum' => ['a' => 'b']]],
+            'enum null' => [['type' => 'string', 'enum' => null]],
+            'enum of another type' => [['type' => 'string', 'enum' => ['a', 1]]],
+            'enum of numeric strings' => [['type' => 'integer', 'enum' => ['1']]],
+            'enum with null' => [['type' => 'string', 'enum' => ['a', null]]],
+            'enum of lists' => [['type' => 'string', 'enum' => [['a']]]],
+            'enum on an array' => [['enum' => [['a']]] + $strings],
+            'maximum as a string' => [['type' => 'integer', 'maximum' => '9']],
+            'maximum null' => [['type' => 'integer', 'maximum' => null]],
+            'maximum fraction on an integer' => [['type' => 'integer', 'maximum' => 1.5]],
+            'maximum on a string' => [['type' => 'string', 'maximum' => 9]],
+            'maximum below minimum' => [['type' => 'integer', 'minimum' => 9, 'maximum' => 1]],
+            'minimum null' => [['type' => 'integer', 'minimum' => null]],
+            'maxLength as a string' => [['type' => 'string', 'maxLength' => '9']],
+            'maxLength zero' => [['type' => 'string', 'maxLength' => 0]],
+            'maxLength null' => [['type' => 'string', 'maxLength' => null]],
+            'maxLength on an integer' => [['type' => 'integer', 'maxLength' => 9]],
+            'array without items' => [['type' => 'array', 'maxItems' => 3]],
+            'items as a list' => [['type' => 'array', 'items' => [['type' => 'string']]]],
+            'items without a type' => [['type' => 'array', 'items' => (object) []]],
+            'nested arrays' => [['type' => 'array', 'items' => $strings]],
+            'items object' => [['type' => 'array', 'items' => ['type' => 'object']]],
+            'invalid item limit' => [['type' => 'array', 'items' => ['type' => 'string', 'maxLength' => '9']]],
+            'maxItems zero' => [['maxItems' => 0] + $strings],
+            'maxItems null' => [['maxItems' => null] + $strings],
+            'maxItems on a string' => [['type' => 'string', 'maxItems' => 2]],
+            'items on a string' => [['type' => 'string', 'items' => ['type' => 'string']]],
+        ];
+    }
+
+    /** @dataProvider invalidSchemas */
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidSchemas')]
+    public function testInvalidArgumentSchemaRefusesTheWholeManifest(array $schema): void
+    {
+        $this->provide($this->manifest($this->tool('fixture_safe'), $this->tool('fixture_bad', ['argumentSchemas' => ['item_id' => $schema]])));
+
+        self::assertRefused($this->tools('/mcp', $this->memberHeader));
+        self::assertStringContainsString('schema', implode("\n", $this->logger->messages));
+    }
+
+    /** A confirmed argument is one value: a list cannot be repeated as a string. */
+    public function testConfirmCannotNameAList(): void
+    {
+        $schema = ['type' => 'array', 'items' => ['type' => 'integer']];
+        $this->provide($this->manifest($this->removal(['argumentSchemas' => ['item_id' => $schema]])), $this->removalHandlers()[0]);
+
+        self::assertRefused($this->tools('/mcp', $this->memberHeader));
+        self::assertStringContainsString('confirm', implode("\n", $this->logger->messages));
+    }
+
     private static function assertRefused(array $tools): void
     {
         self::assertArrayHasKey('get_task', $tools);

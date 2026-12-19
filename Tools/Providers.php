@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Kanboard\Plugin\McpServer\Tools;
 
+use McpServerVendor\PHPAgents\Mcp\Server\SchemaValidator;
 use McpServerVendor\PHPAgents\Mcp\Server\ToolError;
 use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use InvalidArgumentException;
@@ -107,14 +108,9 @@ final class Providers
             $actions = self::actions($tool->actions, $errors, $caller, $handlers, $confirm);
             $schemas = [];
             foreach ((array) ($tool->argumentSchemas ?? []) as $key => $schema) {
-                if (!$schema instanceof stdClass || !in_array($schema->type ?? null, ['integer', 'number', 'string', 'boolean'], true)
-                    || !is_string($schema->description ?? '') || array_diff(array_keys((array) $schema), ['type', 'description', 'minimum'])
-                    || (isset($schema->minimum) && !is_int($schema->minimum))) {
-                    throw new InvalidArgumentException('invalid argument schema');
-                }
-                $schemas[$key] = (array) $schema;
+                $schemas[$key] = self::argumentSchema($schema);
             }
-            if ($confirm !== null && ($schemas[$confirm]['type'] ?? null) === 'boolean') {
+            if ($confirm !== null && in_array($schemas[$confirm]['type'] ?? null, ['boolean', 'array'], true)) {
                 throw new InvalidArgumentException('confirm must name a string or number argument');
             }
             $specs[$name] = new FoldSpec($name, $tool->description, $actions, $schemas, annotations: (array) $tool->annotations, profiles: $profiles, readTokens: $readTokens, confirm: $confirm);
@@ -201,6 +197,45 @@ final class Providers
         }
 
         return true;
+    }
+
+    /**
+     * The manifest's schema for one argument, as the arrays the bundled validator reads. The validator enforces
+     * every keyword accepted here except maxItems, which Folded checks.
+     */
+    private static function argumentSchema(mixed $declared, bool $item = false): array
+    {
+        $schema = $declared instanceof stdClass ? (array) $declared : [];
+        $type = $schema['type'] ?? null;
+        $keywords = match ($type) {
+            'string' => ['enum', 'maxLength'],
+            'integer', 'number' => ['enum', 'maximum'],
+            'boolean' => ['enum'],
+            'array' => $item ? null : ['items', 'maxItems'],
+            default => null,
+        };
+        $matches = static fn (mixed $value): bool => SchemaValidator::validate(['type' => $type], $value) === null;
+        // A present null would switch the validator's isset() checks off, so it is refused like any wrong type.
+        $valid = $keywords !== null
+            && array_diff(array_keys($schema), ['type', 'description', 'minimum', ...$keywords]) === []
+            && is_string($schema['description'] ?? '')
+            && array_all($schema, static fn (mixed $value, string $keyword): bool => match ($keyword) {
+                'enum' => is_array($value) && $value !== [] && array_all($value, $matches),
+                'minimum' => is_int($value) || ($type === 'number' && $matches($value)),
+                'maximum' => $matches($value),
+                'maxLength', 'maxItems' => is_int($value) && $value > 0,
+                default => true,
+            })
+            && ($type !== 'array' || isset($schema['items']))
+            && (!isset($schema['minimum'], $schema['maximum']) || $schema['minimum'] <= $schema['maximum']);
+        if (!$valid) {
+            throw new InvalidArgumentException('invalid argument schema');
+        }
+        if ($type === 'array') {
+            $schema['items'] = self::argumentSchema($schema['items'], item: true);
+        }
+
+        return $schema;
     }
 
     /** The argument a destructive tool's caller must repeat as `confirm`, or null for any other tool. */
