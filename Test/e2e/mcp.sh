@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The provider contract over real MCP: this checkout, the fixture provider and Packet on a throwaway Kanboard.
-# Usage: bash Test/e2e/mcp.sh /path/to/Packet   (KB_IMAGE, MCP_TEST_PORT and DOCKER_SUBNET are optional)
+# Usage: bash Test/e2e/mcp.sh /path/to/Packet-1.2-or-later   (KB_IMAGE, MCP_TEST_PORT and DOCKER_SUBNET are optional)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 packet=$(cd "${1:?Pass a Packet checkout}" && pwd)

@@ -24,6 +24,9 @@ the list sent to the client. The client decides what enters the model context.
 | `/mcp/admin` | 47 | 42,951 |
 | `/mcp/go-admin` | 182 | 74,842 |
 
+The table predates 0.7.1, whose fuller descriptions add about 10 KB to `/mcp` and `/mcp/admin`
+and under 3 KB to `/mcp/core`. A test keeps core below 20,000 bytes.
+
 The grouped catalog is 41% smaller than the non-admin Go catalog. Core saves
 74% and omits operations. These are different tool sets. For full Go-name
 coverage, let a search-capable client index the authorized Go route. On an

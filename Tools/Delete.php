@@ -78,8 +78,16 @@ final class Delete
         $registry->add(new Tool(
             'delete',
             $profile === 'core'
-                ? 'Permanently delete an artifact.'
-                : 'Permanently delete a record or remove a membership. Provide the required parent or metadata key for the selected kind.',
+                ? 'Permanently delete a Broadside artifact (a page in a project). Repeat its id as confirm_id. '
+                    . 'No tool brings it back.'
+                : 'Permanently delete one Kanboard record, or remove a user or group from a project. kind is a '
+                    . 'task, subtask, comment, task link, external link, link type, tag, task or project metadata, '
+                    . 'task or project file, column, category, swimlane, automatic action, artifact, project, '
+                    . 'project member or project group. Nothing can be undone: to finish a task use close_task, to '
+                    . 'retire a project use project_write disable. Repeat id as confirm_id. Only your own comments '
+                    . 'can be deleted, and link types only by application administrators. Empty a column or '
+                    . 'swimlane first.'
+                    . ($profile === 'admin' ? ' Here kind can also be a user group or a group member.' : ''),
             ['type' => 'object', 'properties' => $properties, 'required' => ['kind', 'id', 'confirm_id']],
             static function (array $args) use ($caller, $container, $kinds): mixed {
                 if ($args['confirm_id'] !== $args['id']) {

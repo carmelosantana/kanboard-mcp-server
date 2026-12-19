@@ -17,7 +17,10 @@ final class Promote
     {
         $registry->add(new Tool(
             'promote',
-            'Promote a subtask to its own task in the same project. If carrying time fails, both records remain and the error gives the new task ID for cleanup.',
+            'Promote a subtask to its own task (card) in the same project, and return the new task id. It '
+                . 'carries the title, assignee and time spent, then deletes the subtask. The new task starts in the '
+                . 'first column. If carrying time fails, both records remain and the error gives the new task ID '
+                . 'for cleanup. To copy a whole task, use task_write.',
             [
                 'type' => 'object',
                 'properties' => ['subtask_id' => ['type' => 'integer', 'minimum' => 1]],

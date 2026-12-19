@@ -37,7 +37,9 @@ assert.equal((await rpc('agent', '', 'initialize', {protocolVersion:'2025-06-18'
 const version = '2026-07-28';
 const legacy = await rpc('agent', '', 'tools/list', {}, {'MCP-Protocol-Version':'2025-11-25'});
 assert.deepEqual(Object.keys(legacy), ['tools']);
-for (const [path, expected] of [['',44], ['/core',22], ['/admin',47], ['/go-admin',182], ['/go',155]]) {
+const counts = {'':48, '/core':22, '/admin':52, '/go-admin':182, '/go':155};
+const listed = {};
+for (const path of Object.keys(counts)) {
     const admin = path.endsWith('admin');
     const {tools, resultType, cacheScope, ttlMs} = await rpc(admin ? 'admin' : 'agent', path, 'tools/list', {},
         {'MCP-Protocol-Version':version, 'Mcp-Method':'tools/list'});
@@ -45,7 +47,7 @@ for (const [path, expected] of [['',44], ['/core',22], ['/admin',47], ['/go-admi
     if (path === '') assert.deepEqual(tools, legacy.tools);
     assert.equal(cacheScope, 'private');
     assert.equal(ttlMs, 0);
-    assert.equal(tools.length, expected, path);
+    listed[path] = tools.length;
     assert.equal(tools.some(t => t.name === 'packet_forms'), path === '' || path === '/admin');
     assert.equal(tools.some(t => t.name === 'packet_admin'), path === '/admin');
     assert.ok(tools.every(tool => !tool._meta?.['anthropic/alwaysLoad']));
@@ -61,6 +63,7 @@ for (const [path, expected] of [['',44], ['/core',22], ['/admin',47], ['/go-admi
     if (admin) await rpc('agent', path, 'tools/list', {}, {}, 403);
     console.log('/mcp' + path, tools.length, 'tools,', Buffer.byteLength(JSON.stringify(tools)), 'catalog bytes');
 }
+assert.deepEqual(listed, counts);
 for (const as of ['agent','agent2']) {
     await call(as, 'claim_project', {project_id:1, session:as});
 }
@@ -123,8 +126,8 @@ const draft = await grouped('admin','packet_admin',{
     fields:'email|Email|email|required\nmessage|Message|textarea|required'
 });
 assert.equal(draft.enabled, false);
-assert.deepEqual(await grouped('admin','packet_admin',{project_id,action:'inspect',form_id:draft.public_id}), draft);
-await grouped('agent','packet_admin',{project_id,action:'inspect',form_id:draft.public_id},true);
+assert.deepEqual(await grouped('admin','packet_details',{project_id,action:'inspect',form_id:draft.public_id}), draft);
+await grouped('agent','packet_details',{project_id,action:'inspect',form_id:draft.public_id},true);
 await grouped('agent2','packet_forms',{project_id:2,action:'list'},true);
 assert.deepEqual(await grouped('agent','packet_forms',{project_id,action:'list'}),[{name:intake.name,enabled:false}]);
 const preview = body => grouped('agent','packet_forms',{...intake,action:'validate',body});
