@@ -142,7 +142,7 @@ final class Folded
         ] + GoProfile::reads('link_read'));
 
         self::group($registry, $caller, $schemas, 'tag_read', 'List tags (labels) with their ids and colors: all tags you can see, or the tags of one project. all '
-            . 'returns the global tags and those of your projects, or every tag for an administrator. by_project '
+            . 'returns the global tags and those of your active projects, or every tag for an administrator. by_project '
             . 'leaves out global tags. For the tags on one task, use get_task_tags.', GoProfile::reads('tag_read'));
 
         self::group($registry, $caller, $schemas, 'metadata_read', 'Read the custom metadata (name and value pairs) stored on a task or a project, all of it or one '
@@ -173,7 +173,7 @@ final class Folded
         self::group($registry, $caller, $schemas, 'project_read', 'List projects (boards), get one by id, name or identifier, or read its members, roles, activity and '
             . 'progress. list returns your projects in full, disabled ones too; scope mine gives an id to name map. '
             . 'members lists everyone with access, assignable leaves out viewers. activity returns the last 50 '
-            . 'events of a project, my_activity the last 100 across yours, my_overdue the overdue tasks assigned to '
+            . 'events of a project, my_activity the last 100 across your active projects, my_overdue the overdue tasks assigned to '
             . 'you. progress, task_progress, milestone_progress, xp and xp_leaderboard need the TimeReport plugin. '
             . 'For columns or cards, use get_columns or board_read.', [
             'list' => [

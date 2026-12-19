@@ -46,7 +46,7 @@ final class Hot
             . 'import (existing content, restyled to fit) return the page\'s url; artifact_id adds a new version. '
             . 'file_path is refused: pass file contents inline. submissions returns form and poll answers, share '
             . 'turns the public link on or off. comments and submissions return 100 rows by default, at most 500; '
-            . 'page with since_id. reply answers a comment. To remove an artifact, use delete. Needs the Broadside '
+            . 'page with since_id. reply posts a comment, or answers one with parent_id. To remove an artifact, use delete. Needs the Broadside '
             . 'plugin.',
         'close_task' => 'Close a finished task (card, ticket) by id. It stays in its column, and all its subtasks are marked '
             . 'done. To reopen it, use task_write open; to remove it for good, use delete.',
