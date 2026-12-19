@@ -72,6 +72,26 @@ AgentChat 0.5+ adds seven Go names, four grouped tools and two core tools.
 Agents supplies roster functions, Broadside supplies artifacts and TimeReport supplies progress and XP.
 Some tools require those plugins to execute even if listed.
 
+### Local Bosun profile
+
+The Bosun overdue pilot uses `$container['mcpBosun']` inside Kanboard. Its
+dedicated MCP registry has no HTTP route, token, session or plugin providers.
+Both `listTools($assignmentId, $generation)` and
+`call($assignmentId, $generation, $tool, $args)` ask Bosun to authorize the
+current assignment generation on every request. Missing or revoked grants,
+unknown tools and invalid arguments raise `ToolError`.
+
+| Tool | Required arguments | Result |
+|---|---|---|
+| `whoami` | None | `owner_id`, `agent_id`, `project_id`, `kind` (`bosun`) and `scope` (`read`) |
+| `search_tasks` | Integer `after` ≥ 0 and integer `limit` from 1 to 100 | `tasks` holds open tasks with IDs greater than `after`, in ascending ID order |
+| `get_task` | Positive integer `task_id` | Current task, including closed status, or `[]` if missing or outside the project |
+
+Start with `after = 0` and pass the last ID returned as the next cursor. Both
+queries use the project from the grant and select only `id`, `project_id`,
+`title`, `date_due` and `is_active`. Extra arguments, including a project
+override, are rejected.
+
 ### Add a plugin tool
 
 Place `mcp-tools.json` next to your plugin’s `Plugin.php` so release packaging
