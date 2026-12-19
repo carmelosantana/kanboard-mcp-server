@@ -5,6 +5,7 @@ namespace Kanboard\Plugin\McpServer;
 use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Core\Plugin\Base;
 use Kanboard\Core\Security\Role;
+use Kanboard\Plugin\McpServer\Mcp\BosunProfile;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Ops\Metrics;
 use Kanboard\Plugin\McpServer\Tools\Chat;
@@ -60,6 +61,8 @@ class Plugin extends Base
                 $_SESSION = [];
             }
         });
+
+        $this->container['mcpBosun'] = static fn ($container) => new BosunProfile($container);
 
         $this->container['mcpServerRegisterTools'] = $this->container->protect(
             function (ToolRegistry $registry, string $profile): void {
