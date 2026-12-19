@@ -271,6 +271,7 @@ final class ReadFoldsTest extends TestCase
     {
         $c = $this->container;
         $c['configModel']->save(['mcpserver_max_file_bytes' => (string) $cap]);
+        $c['memoryCache']->flush(); // Sign-in has already read the settings, as Kanboard's boot does.
         $project_id = (int) $c['projectModel']->create(['name' => 'Read fixture', 'identifier' => 'read-fixture']);
         foreach ([$this->user, $this->admin] as $user) {
             $c['projectUserRoleModel']->addUser($project_id, (int) $user['id'], Role::PROJECT_MANAGER);
