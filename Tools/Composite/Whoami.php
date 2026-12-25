@@ -20,7 +20,7 @@ final class Whoami
         $registry->add(new Tool(
             'whoami',
             'Show who you are on Kanboard: your user, application and project roles, token id and scope, '
-                . 'agent roster entry, and the server versions. Use it to check the account before writing. For the '
+                . 'agent roster entry, the server versions, and any plugin tools this server refused to load. Use it to check the account before writing. For the '
                 . 'user profile alone, use get_me.',
             ['type' => 'object', 'properties' => (object) []],
             static function () use ($caller, $container): array {
@@ -33,6 +33,8 @@ final class Whoami
                     ]);
                 }
 
+                $refused = $container['mcpServerRefusals'] ?? [];
+
                 return [
                     'user' => Scrub::secrets($user),
                     'credential' => isset($container['mcpServerTokenId']) ? [
@@ -43,7 +45,7 @@ final class Whoami
                     'agent' => self::agent($container, $userId),
                     'kanboard_version' => $caller->call('getVersion', []),
                     'server_version' => Plugin::VERSION,
-                ];
+                ] + ($refused === [] ? [] : ['refused_tools' => $refused]);
             },
             annotations: ['readOnlyHint' => true, 'destructiveHint' => false],
             profiles: ['full', 'core', 'admin'],

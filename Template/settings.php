@@ -74,6 +74,33 @@ if (isset($errors[Limits::MODE])) {
         </div>
     </form>
 
+    <?php if ($refused !== []) : ?>
+        <section id="mcpserver-refused" data-slot="settings-section" data-own-actions>
+            <header><h3><?= t('Plugin tools that did not load') ?></h3></header>
+            <div data-part="body">
+                <p><?= t('Clients cannot see these tools. Update the plugin or MCP Server, or send the reason to the plugin author.') ?></p>
+                <div class="table-wrap"><table>
+                    <thead>
+                        <tr>
+                            <th scope="col"><?= t('Plugin') ?></th>
+                            <th scope="col"><?= t('Tool') ?></th>
+                            <th scope="col"><?= t('Reason') ?></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($refused as $refusal) : ?>
+                            <tr>
+                                <td><?= $this->text->e($refusal['plugin']) ?></td>
+                                <td><?= $refusal['tool'] === null ? t('All of its tools') : $this->text->e($refusal['tool']) ?></td>
+                                <td><?= $this->text->e($refusal['reason']) ?></td>
+                            </tr>
+                        <?php endforeach ?>
+                    </tbody>
+                </table></div>
+            </div>
+        </section>
+    <?php endif ?>
+
     <?php if ($metrics['outcome'] !== []) : ?>
         <section id="mcpserver-metrics" data-slot="settings-section" data-own-actions>
             <header><h3><?= t('Metrics') ?></h3></header>

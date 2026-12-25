@@ -53,10 +53,13 @@ final class Folded
                 $params = [];
                 foreach (array_merge($required, $optional) as $argument) {
                     if (array_key_exists($argument, $args)) {
-                        // The one limit of a provider schema that the bundled validator does not know.
-                        $limit = $spec->argumentSchemas[$argument]['maxItems'] ?? null;
-                        if ($limit !== null && count((array) $args[$argument]) > $limit) {
-                            throw new ToolError("$argument takes at most $limit items", -32602);
+                        $schema = $spec->argumentSchemas[$argument] ?? [];
+                        $violation = ArgumentSchema::violation($schema, $args[$argument], $argument);
+                        if ($violation !== null) {
+                            throw new ToolError($violation, -32602);
+                        }
+                        if (isset($schema['properties'])) {
+                            ProcedureCaller::guardIds($args[$argument]);
                         }
                         $params[$renames[$argument] ?? $argument] = $args[$argument];
                     }

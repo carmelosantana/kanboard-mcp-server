@@ -8,8 +8,10 @@ use Kanboard\Controller\BaseController;
 use Kanboard\Core\Controller\AccessForbiddenException;
 use Kanboard\Plugin\McpServer\Auth\TokenStore;
 use Kanboard\Plugin\McpServer\Ops\Audit;
+use Kanboard\Plugin\McpServer\Ops\FailureLog;
 use Kanboard\Plugin\McpServer\Ops\Limits;
 use Kanboard\Plugin\McpServer\Ops\Metrics;
+use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 
 final class SettingsController extends BaseController
 {
@@ -66,7 +68,21 @@ final class SettingsController extends BaseController
             'audit' => (new Audit($this->db, $this->logger))->tail(),
             'tokens' => $tokenStore->all(),
             'tokenTotal' => $tokenStore->count(),
+            'refused' => $this->refusedTools(),
         ]), $errors === [] ? 200 : 422);
+    }
+
+    /** @return list<array{plugin: string, tool: ?string, reason: string}> Plugin tools the server refuses to load */
+    private function refusedTools(): array
+    {
+        try {
+            $this->container['mcpServerRegisterTools'](new ToolRegistry(), 'admin');
+        } catch (\Throwable $error) {
+            FailureLog::write($this->logger, 'reading plugin tools for the settings page', $error);
+            return [];
+        }
+
+        return $this->container['mcpServerRefusals'] ?? [];
     }
 
     /** @return array<string, array{string, string, string}> Labels, units and widths for numeric limits. */

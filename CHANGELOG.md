@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0 — 2026-12-25
+
+- Plugin tools can take an object as an argument, either with fixed properties or as a map from names to values, and `minItems` on an array. Footfall 1.2.0 and Lookout 1.0.0 use these, and 0.7.1 hid all of their tools because of it.
+- An argument schema that McpServer does not support now hides only its own tool. Before, it hid every tool of the plugin. Any other broken rule still refuses the whole manifest.
+- The log, `whoami` and **Settings → MCP Server** name each plugin tool that did not load and say why. A plugin's own error text stays in the log.
+- A refused object argument names the key and lists the names that are allowed.
+- For plugin authors, `Providers::check()` tells a plugin's own tests what this server would refuse.
+- A local, read-only profile for Bosun inside Kanboard. Every call checks that the project assignment is still current. It adds no route and no token.
+
 ## 0.7.1 — 2026-12-19
 
 - Every built-in tool now says in plain words what it does, names each of its actions and points to the tool to use instead. Clients that search tools by name and description can find actions such as closing a task, writing a tag or starting a timer.

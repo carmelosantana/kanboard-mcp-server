@@ -96,9 +96,10 @@ override, are rejected.
 
 Place `mcp-tools.json` next to your plugin’s `Plugin.php` so release packaging
 includes it. Existing `docs/mcp-tools.json` files are a fallback. McpServer
-loads one manifest per enabled plugin. Any rule broken in a manifest drops the
-whole manifest, and Kanboard's log says why. A client may need to refresh its
-tools after installation.
+loads one manifest per enabled plugin. An argument schema it does not support
+hides that one tool. Any other broken rule drops the whole manifest. Kanboard's
+log, `whoami` (`refused_tools`) and **Settings → MCP Server** say which and why.
+A client may need to refresh its tools after installation.
 
 ```json
 {
@@ -134,7 +135,9 @@ existing Kanboard procedure. A local handler never needs the user's API password
 |---|---|---|
 | Serve read-only tokens | `"readTokens": true`, `readOnlyHint: true` and only `handler` actions | Offers the tool to read-only tokens. Without it they never see the tool. The handler must write nothing, including caches and audit rows. |
 | Delete or do something irreversible | A tool of its own with `destructiveHint: true` and `"confirm": "<argument>"`. Every action must require that argument. | Adds a required `confirm` string and refuses the call with -32602 unless it equals the argument's value as text. Action and handler names such as `delete` are allowed only here. Such a tool is never read-only. |
-| Limit arguments | `enum`, `minimum`, `maximum`, `maxLength`, or `type: array` with scalar `items` and `maxItems` | Publishes the limits and checks them before the handler runs. Types are string, integer, number, boolean and array. |
+| Limit arguments | `enum`, `minimum`, `maximum`, `maxLength`, or `type: array` with scalar `items`, `minItems` and `maxItems` | Publishes the limits and checks them before the handler runs. Types are string, integer, number, boolean, array and object. |
+| Take an object with fixed properties | `"type": "object"`, `properties` with a scalar schema each, and `required` if needed | Refuses any other property. `additionalProperties` is published as `false`. |
+| Take a map from names to values | `"type": "object"` and `additionalProperties` with one scalar schema. `propertyNames` with an `enum`, and `maxProperties`, narrow it. | Checks every name and value. A wrong name is answered with the names that are allowed. The handler gets a PHP array, empty for `{}`. |
 | Help clients that search by words | `"title"`, one line of at most 64 characters | Publishes it as `annotations.title`. |
 
 Keep the published input schema under 5,000 bytes, including the "Used by" text
@@ -142,6 +145,18 @@ McpServer adds to each argument. Above that some clients drop every argument
 description. McpServer logs a warning and still registers the tool. Core's delete
 procedures stay with the built-in `delete` tool, and Vault's agent procedures
 cannot be used in a manifest.
+
+**Check it in your tests.** Decode your manifest to objects and pass your handlers.
+An empty list means that this version of McpServer loads every tool. List McpServer
+in `recommends`, and the shared CI installs its released version for your tests.
+
+```php
+if (class_exists(\Kanboard\Plugin\McpServer\Tools\Providers::class)) {
+    $manifest = json_decode(file_get_contents(__DIR__.'/../mcp-tools.json'));
+    $handlers = (new Plugin($this->container))->getMcpHandlers();
+    $this->assertSame([], \Kanboard\Plugin\McpServer\Tools\Providers::check($manifest, $handlers, $this->container));
+}
+```
 
 **Errors.** A handler may throw `InvalidArgumentException`, whose message reaches
 the caller with code -32602, or `JsonRPC\Exception\AccessDeniedException`, which
@@ -215,7 +230,7 @@ is optional for project rooms and leases. Leases require a project ID and reposi
 | 404 or HTML response | Copy the URL shown by Kanboard, including its subdirectory and query string. |
 | 405 | Use POST for MCP calls. Use the health URL in a browser. |
 | 429 | Stop automatic retries, fix the client, then wait for Retry-After. |
-| Missing tools | Check the selected endpoint, token scope and installed plugins. Refresh the client. |
+| Missing tools | Check the selected endpoint, token scope and installed plugins. `whoami` lists plugin tools that did not load under `refused_tools`. Refresh the client. |
 
 For an API-only agent, an administrator opens **Profile → MCP tokens** on
 their own profile and selects the active roster account under **Account**.

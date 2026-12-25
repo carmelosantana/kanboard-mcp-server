@@ -33,7 +33,8 @@
           "items": {
             "type": "string"
           },
-          "maxItems": 2
+          "maxItems": 2,
+          "minItems": 1
         },
         "how": {
           "type": "string",
@@ -41,6 +42,33 @@
             "invalid",
             "denied",
             "crash"
+          ]
+        },
+        "filters": {
+          "type": "object",
+          "maxProperties": 2,
+          "propertyNames": {
+            "enum": [
+              "country",
+              "device"
+            ]
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 6
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "total"
           ]
         }
       },
@@ -54,7 +82,9 @@
               "kind",
               "days",
               "name",
-              "tags"
+              "tags",
+              "filters",
+              "limits"
             ]
           },
           "errors": []
@@ -166,6 +196,31 @@
           "params": {
             "required": [],
             "optional": []
+          },
+          "errors": []
+        }
+      ]
+    },
+    {
+      "name": "mcplive_unsupported",
+      "title": "Live unsupported",
+      "description": "Never registered: its schema uses a keyword the server does not check.",
+      "annotations": {},
+      "argumentSchemas": {
+        "name": {
+          "type": "string",
+          "pattern": "^a"
+        }
+      },
+      "actions": [
+        {
+          "name": "list",
+          "handler": "echo",
+          "params": {
+            "required": [],
+            "optional": [
+              "name"
+            ]
           },
           "errors": []
         }

@@ -28,19 +28,26 @@ async function call(as, name, args, path = '') {
     const text = result.content[0].text;
     return result.isError ? {error: text, code: result.structuredContent?.code} : {value: JSON.parse(text)};
 }
-const provided = tools => Object.keys(tools).filter(name => /^(mcplive|mcprefused|packet)_/.test(name));
+// Packet's other tools change with its releases, so only packet_forms is expected by name.
+const provided = tools => Object.keys(tools).filter(name => /^(mcplive|mcprefused)_|^packet_forms$/.test(name));
 
 // What each credential sees.
 const member = await list('member');
 assert.deepEqual(provided(member).sort(), ['mcplive_private', 'mcplive_removal', 'mcplive_reports', 'mcplive_runs', 'packet_forms']);
 assert.deepEqual(provided(await list('reader')).sort(), ['mcplive_reports', 'packet_forms']);
-assert.deepEqual(provided(await list('admin', '/admin')).sort(), ['packet_admin', 'packet_details', 'packet_disable', 'packet_forms']);
+assert.deepEqual(provided(await list('admin', '/admin')).sort(), ['packet_forms']);
 assert.deepEqual(member.mcplive_reports.annotations, {destructiveHint: false, readOnlyHint: true, title: 'Live reports'});
 assert.equal(member.mcplive_removal.annotations.destructiveHint, true);
 assert.equal(member.mcplive_removal.annotations.readOnlyHint, false);
 assert.deepEqual(member.mcplive_removal.inputSchema.required, ['action', 'confirm']);
 assert.equal(member.mcplive_reports.inputSchema.properties.tags.maxItems, 2);
-console.log('PASS tool lists: write 5, read-only 2, admin route 4, hidden and refused tools absent');
+console.log('PASS tool lists: write 5, read-only 2, no fixture tool on the admin route, hidden and refused tools absent');
+
+// Why a tool is missing.
+const refusedTools = (await call('member', 'whoami', {})).value.refused_tools;
+assert.deepEqual(refusedTools.map(({plugin, tool}) => [plugin, tool]).sort(), [['McpLive', 'mcplive_unsupported'], ['McpLiveRefused', null]]);
+assert.equal(refusedTools.find(({tool}) => tool).reason, 'argument name: pattern is not supported on string');
+console.log('PASS whoami names the refused tool and the refused plugin, and the other tools of McpLive still load');
 
 // The read-only token.
 assert.deepEqual(await call('reader', 'mcplive_reports', {action: 'list', kind: 'bug'}), {value: {kind: 'bug'}});
@@ -51,12 +58,16 @@ for (const [name, args] of [['mcplive_private', {action: 'list'}], ['mcplive_run
 console.log('PASS read-only token: the opted-in read works, 3 other tools are unknown');
 
 // Argument limits.
-const refused = [{kind: 'other'}, {days: 0}, {days: 91}, {days: '9'}, {name: 'longer'}, {tags: 'a'}, {tags: [1]}, {tags: ['a', 'b', 'c']}];
+const refused = [{kind: 'other'}, {days: 0}, {days: 91}, {days: '9'}, {name: 'longer'}, {tags: 'a'}, {tags: [1]}, {tags: ['a', 'b', 'c']}, {tags: []},
+    {filters: {contry: 'DE'}}, {filters: {country: 'toolong'}}, {filters: {country: 1}}, {filters: ['DE']}, {limits: {}}, {limits: {total: -1}}, {limits: {total: 1, other: 1}}];
 for (const args of refused) {
     assert.equal((await call('member', 'mcplive_reports', {action: 'list', ...args})).code, -32602, JSON.stringify(args));
 }
-const accepted = {kind: 'idea', days: 90, name: 'short', tags: ['a', 'b']};
+const accepted = {kind: 'idea', days: 90, name: 'short', tags: ['a', 'b'], filters: {country: 'DE'}, limits: {total: 0}};
 assert.deepEqual((await call('member', 'mcplive_reports', {action: 'list', ...accepted})).value, accepted);
+assert.equal((await call('member', 'mcplive_reports', {action: 'list', filters: {contry: 'DE'}})).error,
+    'filters.contry is not allowed. Use one of: country, device');
+assert.deepEqual((await call('member', 'mcplive_reports', {action: 'list', filters: {}})).value, {filters: []});
 console.log('PASS argument limits:', refused.length, 'refused with -32602, 1 accepted');
 
 // The destructive tool.
