@@ -98,7 +98,8 @@ Place `mcp-tools.json` next to your plugin’s `Plugin.php` so release packaging
 includes it. Existing `docs/mcp-tools.json` files are a fallback. McpServer
 loads one manifest per enabled plugin. An argument schema it does not support
 hides that one tool. Any other broken rule drops the whole manifest. Kanboard's
-log, `whoami` (`refused_tools`) and **Settings → MCP Server** say which and why.
+log and **Settings → MCP Server** say which and why. `whoami` lists under
+`refused_tools` the ones its caller would otherwise see.
 A client may need to refresh its tools after installation.
 
 ```json

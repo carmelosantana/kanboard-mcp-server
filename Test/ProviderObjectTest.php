@@ -94,6 +94,14 @@ final class ProviderObjectTest extends ProviderTestCase
         self::assertTrue($this->call('fixture_report', ['limits' => ['total' => 1, 'node_id' => PHP_INT_MAX]])['isError'], 'ids inside an object are bounded too');
         self::assertSame(0, $calls);
 
+        $this->report(['map' => ['type' => 'object', 'additionalProperties' => ['type' => 'integer']]]);
+        self::assertSame('Access denied', $this->call('fixture_report', ['map' => ['node_id' => 2147483648]])['content'][0]['text']);
+        self::assertSame(['map' => ['node_id' => 7, 'size' => 2147483648]], $this->value('fixture_report', ['map' => ['node_id' => 7, 'size' => 2147483648]]));
+    }
+
+    public function testObjectArgumentsReachTheHandlerAsArrays(): void
+    {
+        $this->report(['filters' => self::MAP, 'limits' => self::RECORD, 'ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'minItems' => 1, 'maxItems' => 2]]);
         $accepted = ['filters' => ['country' => 'DE', 'device' => 'éééééé'], 'limits' => ['total' => 0, 'mode' => 'b'], 'ids' => [1]];
         self::assertSame($accepted, $this->value('fixture_report', $accepted));
         self::assertSame(['filters' => [404 => 'x']], $this->value('fixture_report', ['filters' => ['404' => 'x']]));
@@ -208,9 +216,33 @@ final class ProviderObjectTest extends ProviderTestCase
         self::assertSame(['McpContractFixture', 'McpTitleFixture', 'McpThrowingFixture'], array_keys($refused), 'a tool hidden from this credential stays hidden');
         self::assertSame('fixture_bad', $refused['McpContractFixture']['tool']);
         self::assertStringStartsWith('argument item_id: ', $refused['McpContractFixture']['reason']);
-        self::assertNull($refused['McpTitleFixture']['tool']);
-        self::assertStringContainsString('title', $refused['McpTitleFixture']['reason']);
-        self::assertSame("could not be loaded, see Kanboard's log", $refused['McpThrowingFixture']['reason'], 'only our own words reach the caller');
+        // A reason for the whole manifest can name tools this caller may not see, so only administrators read it.
+        $pointer = 'an administrator can read why under Settings > MCP Server';
+        self::assertSame(['plugin' => 'McpTitleFixture', 'tool' => null, 'reason' => $pointer], $refused['McpTitleFixture']);
+        self::assertSame($pointer, $refused['McpThrowingFixture']['reason']);
+        $reasons = array_column($this->container['mcpServerRefusals'], 'reason', 'plugin');
+        self::assertStringContainsString('title', $reasons['McpTitleFixture']);
+        self::assertSame("could not be loaded, see Kanboard's log", $reasons['McpThrowingFixture'], 'only our own words reach the page');
+    }
+
+    /** A refused tool is named only where the working tool would have been listed. */
+    public function testWhoamiNamesOnlyRefusedToolsTheCredentialWouldSee(): void
+    {
+        $bad = ['argumentSchemas' => ['item_id' => ['type' => 'object']]];
+        $this->provide($this->manifest(
+            $this->tool('fixture_write', $bad),
+            $this->tool('fixture_admin', ['profiles' => ['admin']] + $bad),
+            $this->tool('fixture_reports', ['annotations' => ['readOnlyHint' => true], 'readTokens' => true] + $bad),
+        ));
+        $this->provide($this->manifest($this->tool('fixture_title', ['title' => ''])), plugin: 'McpTitleFixture');
+        $seen = function (string $header, string $path = '/mcp'): array {
+            $reply = $this->rpc('tools/call', ['name' => 'whoami', 'arguments' => (object) []], $header, $path);
+            return array_column(json_decode($reply['result']['content'][0]['text'], true)['refused_tools'] ?? [], 'tool');
+        };
+
+        self::assertSame(['fixture_write', 'fixture_reports', null], $seen($this->memberHeader));
+        self::assertSame(['fixture_reports'], $seen($this->mcpTokenAuthorization('route-member', 'read')));
+        self::assertSame(['fixture_admin', null], $seen($this->adminHeader, '/mcp/admin'));
     }
 
     public function testAuthorsCanCheckAManifestInTheirOwnTests(): void

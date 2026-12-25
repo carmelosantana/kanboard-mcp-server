@@ -61,9 +61,9 @@ final class Providers
                 $refusals[] = ['plugin' => $plugin, 'tool' => null, 'reason' => self::reason($error)];
                 continue;
             }
-            foreach ($refused as $tool => $reason) {
-                $container['logger']->warning("McpServer refused $plugin tool $tool: $reason");
-                $refusals[] = ['plugin' => $plugin, 'tool' => $tool, 'reason' => $reason];
+            foreach ($refused as $tool => $refusal) {
+                $container['logger']->warning("McpServer refused $plugin tool $tool: " . $refusal['reason']);
+                $refusals[] = ['plugin' => $plugin, 'tool' => $tool] + $refusal;
             }
 
             // Validate the entire manifest before adding any tools.
@@ -77,6 +77,31 @@ final class Providers
             }
         }
         $container['mcpServerRefusals'] = $refusals;
+    }
+
+    /**
+     * The refusals one credential may read: tools it would have been offered. A reason for a whole manifest can name
+     * other tools, so it stays on the settings page and in the log.
+     *
+     * @return list<array{plugin: string, tool: ?string, reason: string}>
+     */
+    public static function refusalsFor(Container $container, string $profile): array
+    {
+        $write = ($container['mcpServerTokenScope'] ?? 'write') === 'write';
+        $visible = [];
+        foreach ($container['mcpServerRefusals'] ?? [] as $refusal) {
+            if ($refusal['tool'] === null) {
+                if ($write) {
+                    $visible[] = ['reason' => 'an administrator can read why under Settings > MCP Server'] + $refusal;
+                }
+            } elseif (($write || $refusal['readTokens']) && in_array($profile, $refusal['profiles'], true)) {
+                $visible[] = $refusal;
+            }
+        }
+
+        return array_map(static fn (array $refusal): array => [
+            'plugin' => $refusal['plugin'], 'tool' => $refusal['tool'], 'reason' => $refusal['reason'],
+        ], $visible);
     }
 
     /**
@@ -96,7 +121,7 @@ final class Providers
             return [['tool' => null, 'reason' => $error->getMessage()]];
         }
 
-        return array_map(static fn (string $tool): array => ['tool' => $tool, 'reason' => $refused[$tool]], array_keys($refused));
+        return array_map(static fn (string $tool): array => ['tool' => $tool, 'reason' => $refused[$tool]['reason']], array_keys($refused));
     }
 
     /** A plugin's own exception can quote paths or settings, so only the log has it. */
@@ -112,7 +137,7 @@ final class Providers
     /**
      * An unsupported argument schema costs only its own tool. Any other broken rule refuses the whole manifest.
      *
-     * @return array{array<string, FoldSpec>, array<string, string>} Tools, and the reasons for the refused ones, by name
+     * @return array{array<string, FoldSpec>, array<string, array{reason: string, profiles: list<string>, readTokens: bool}>} Tools, and refused ones, by name
      */
     private static function specs(
         mixed $manifest,
@@ -179,7 +204,7 @@ final class Providers
                 try {
                     $schemas[$key] = ArgumentSchema::parse($schema);
                 } catch (ManifestError $error) {
-                    $refused[$name] = "argument $key: " . $error->getMessage();
+                    $refused[$name] = ['reason' => "argument $key: " . $error->getMessage(), 'profiles' => $profiles, 'readTokens' => $readTokens];
                     continue 2;
                 }
             }

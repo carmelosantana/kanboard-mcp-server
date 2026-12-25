@@ -58,7 +58,7 @@ final class Folded
                         if ($violation !== null) {
                             throw new ToolError($violation, -32602);
                         }
-                        if (isset($schema['properties'])) {
+                        if (is_array($args[$argument]) && ($schema['type'] ?? null) === 'object' && isset($schema['additionalProperties'])) {
                             ProcedureCaller::guardIds($args[$argument]);
                         }
                         $params[$renames[$argument] ?? $argument] = $args[$argument];
