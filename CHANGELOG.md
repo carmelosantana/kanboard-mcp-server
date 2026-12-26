@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.0 — 2026-12-25
+## 0.8.0 — 2026-12-26
 
 - Plugin tools can take an object as an argument, either with fixed properties or as a map from names to values, and `minItems` on an array. Footfall 1.2.0 and Lookout 1.0.0 use these, and 0.7.1 hid all of their tools because of it.
 - An argument schema that McpServer does not support now hides only its own tool. Before, it hid every tool of the plugin. Any other broken rule still refuses the whole manifest.
