@@ -398,7 +398,7 @@ final class ProviderContractTest extends ProviderTestCase
         $strings = ['type' => 'array', 'items' => ['type' => 'string']];
         return [
             'no type' => [['enum' => ['a']]],
-            'unknown type' => [['type' => 'object']],
+            'unknown type' => [['type' => 'null']],
             'type list' => [['type' => ['string', 'null']]],
             'unknown keyword' => [['type' => 'string', 'pattern' => '^a']],
             'empty enum' => [['type' => 'string', 'enum' => []]],
@@ -435,12 +435,14 @@ final class ProviderContractTest extends ProviderTestCase
 
     /** @dataProvider invalidSchemas */
     #[\PHPUnit\Framework\Attributes\DataProvider('invalidSchemas')]
-    public function testInvalidArgumentSchemaRefusesTheWholeManifest(array $schema): void
+    public function testInvalidArgumentSchemaRefusesItsTool(array $schema): void
     {
         $this->provide($this->manifest($this->tool('fixture_safe'), $this->tool('fixture_bad', ['argumentSchemas' => ['item_id' => $schema]])));
 
-        self::assertRefused($this->tools('/mcp', $this->memberHeader));
-        self::assertStringContainsString('schema', implode("\n", $this->logger->messages));
+        $tools = $this->tools('/mcp', $this->memberHeader);
+        self::assertArrayHasKey('fixture_safe', $tools);
+        self::assertArrayNotHasKey('fixture_bad', $tools);
+        self::assertStringContainsString('fixture_bad: argument item_id: ', implode("\n", $this->logger->messages));
     }
 
     /** A confirmed argument is one value: a list cannot be repeated as a string. */

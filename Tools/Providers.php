@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Kanboard\Plugin\McpServer\Tools;
 
 use McpServerVendor\PHPAgents\Mcp\Server\CallContext;
-use McpServerVendor\PHPAgents\Mcp\Server\SchemaValidator;
 use McpServerVendor\PHPAgents\Mcp\Server\ToolError;
 use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use InvalidArgumentException;
@@ -32,6 +31,8 @@ final class Providers
             return;
         }
         $write = ($container['mcpServerTokenScope'] ?? 'write') === 'write';
+        // Read by whoami and the settings page, so a missing tool can be explained without Kanboard's log.
+        $refusals = [];
 
         foreach ($container['pluginLoader']->getPlugins() as $plugin => $instance) {
             $root = PLUGINS_DIR . '/' . $plugin;
@@ -46,17 +47,23 @@ final class Providers
                 }
                 $json = @file_get_contents($file);
                 if ($json === false) {
-                    throw new InvalidArgumentException('could not read manifest');
+                    throw new ManifestError('could not read manifest');
                 }
                 $manifest = json_decode($json, flags: JSON_THROW_ON_ERROR);
                 $handlers = method_exists($instance, 'getMcpHandlers') ? $instance->getMcpHandlers() : [];
-                $specs = self::specs($manifest, $registry, $caller, $handlers, $container['logger'], $plugin);
+                [$specs, $refused] = self::specs($manifest, $registry, $caller, $handlers, $container['logger'], $plugin);
+                $enabled = static fn (string $tool): bool => !method_exists($instance, 'isMcpToolEnabled') || $instance->isMcpToolEnabled($tool) === true;
                 // A read-only token gets only the local reads that opt in. The controller filters by readOnlyHint too.
-                $specs = array_filter($specs, static fn (FoldSpec $spec): bool => ($write || $spec->readTokens)
-                    && (!method_exists($instance, 'isMcpToolEnabled') || $instance->isMcpToolEnabled($spec->name) === true));
+                $specs = array_filter($specs, static fn (FoldSpec $spec): bool => ($write || $spec->readTokens) && $enabled($spec->name));
+                $refused = array_filter($refused, $enabled, ARRAY_FILTER_USE_KEY);
             } catch (\Throwable $error) {
                 $container['logger']->warning("McpServer refused provider $plugin: " . $error->getMessage());
+                $refusals[] = ['plugin' => $plugin, 'tool' => null, 'reason' => self::reason($error)];
                 continue;
+            }
+            foreach ($refused as $tool => $refusal) {
+                $container['logger']->warning("McpServer refused $plugin tool $tool: " . $refusal['reason']);
+                $refusals[] = ['plugin' => $plugin, 'tool' => $tool] + $refusal;
             }
 
             // Validate the entire manifest before adding any tools.
@@ -69,9 +76,69 @@ final class Providers
                 }
             }
         }
+        $container['mcpServerRefusals'] = $refusals;
     }
 
-    /** @return list<FoldSpec> */
+    /**
+     * The refusals one credential may read: tools it would have been offered. A reason for a whole manifest can name
+     * other tools, so it stays on the settings page and in the log.
+     *
+     * @return list<array{plugin: string, tool: ?string, reason: string}>
+     */
+    public static function refusalsFor(Container $container, string $profile): array
+    {
+        $write = ($container['mcpServerTokenScope'] ?? 'write') === 'write';
+        $visible = [];
+        foreach ($container['mcpServerRefusals'] ?? [] as $refusal) {
+            if ($refusal['tool'] === null) {
+                if ($write) {
+                    $visible[] = ['reason' => 'an administrator can read why under Settings > MCP Server'] + $refusal;
+                }
+            } elseif (($write || $refusal['readTokens']) && in_array($profile, $refusal['profiles'], true)) {
+                $visible[] = $refusal;
+            }
+        }
+
+        return array_map(static fn (array $refusal): array => [
+            'plugin' => $refusal['plugin'], 'tool' => $refusal['tool'], 'reason' => $refusal['reason'],
+        ], $visible);
+    }
+
+    /**
+     * What this server would refuse in a manifest, for a plugin's own tests. An empty list means every tool loads.
+     * Names already taken by a built-in tool or another plugin show up only on a running server.
+     *
+     * @param mixed $manifest mcp-tools.json, decoded to objects
+     * @param array<string, \Closure> $handlers
+     * @return list<array{tool: ?string, reason: string}>
+     */
+    public static function check(mixed $manifest, array $handlers, Container $container): array
+    {
+        require_once __DIR__ . '/../vendor-mcp-server/autoload.php';
+        try {
+            [, $refused] = self::specs($manifest, new ToolRegistry(), new ProcedureCaller($container), $handlers, $container['logger'], 'check');
+        } catch (ManifestError $error) {
+            return [['tool' => null, 'reason' => $error->getMessage()]];
+        }
+
+        return array_map(static fn (string $tool): array => ['tool' => $tool, 'reason' => $refused[$tool]['reason']], array_keys($refused));
+    }
+
+    /** A plugin's own exception can quote paths or settings, so only the log has it. */
+    private static function reason(\Throwable $error): string
+    {
+        return match (true) {
+            $error instanceof ManifestError => $error->getMessage(),
+            $error instanceof \JsonException => 'mcp-tools.json is not valid JSON',
+            default => "could not be loaded, see Kanboard's log",
+        };
+    }
+
+    /**
+     * An unsupported argument schema costs only its own tool. Any other broken rule refuses the whole manifest.
+     *
+     * @return array{array<string, FoldSpec>, array<string, array{reason: string, profiles: list<string>, readTokens: bool}>} Tools, and refused ones, by name
+     */
     private static function specs(
         mixed $manifest,
         ToolRegistry $registry,
@@ -86,7 +153,7 @@ final class Providers
             || !self::nonemptyString($manifest->version ?? null)
             || !is_array($manifest->tools ?? null) || $manifest->tools === []
             || !($manifest->errors ?? null) instanceof stdClass) {
-            throw new InvalidArgumentException('invalid manifest metadata, tools or errors');
+            throw new ManifestError('invalid manifest metadata, tools or errors');
         }
 
         $errors = (array) $manifest->errors;
@@ -95,11 +162,12 @@ final class Providers
                 || !$error instanceof stdClass
                 || !self::nonemptyString($error->message ?? null)
                 || !self::identifiers($error->data ?? null)) {
-                throw new InvalidArgumentException('invalid error declaration');
+                throw new ManifestError('invalid error declaration');
             }
         }
 
         $specs = [];
+        $refused = [];
         foreach ($manifest->tools as $tool) {
             if (!$tool instanceof stdClass
                 || !self::nonemptyString($tool->name ?? null)
@@ -108,40 +176,45 @@ final class Providers
                 || !($tool->annotations ?? null) instanceof stdClass
                 || array_any((array) $tool->annotations, static fn (mixed $value): bool => !is_bool($value))
                 || !is_array($tool->actions ?? null) || $tool->actions === []) {
-                throw new InvalidArgumentException('invalid grouped tool declaration');
+                throw new ManifestError('invalid grouped tool declaration');
             }
 
             $name = $tool->name;
             if (in_array($name, self::RESERVED_CHAT_NAMES, true)) {
-                throw new InvalidArgumentException("tool name $name is reserved");
+                throw new ManifestError("tool name $name is reserved");
             }
-            if ($registry->find($name) !== null || isset($specs[$name])) {
-                throw new InvalidArgumentException("tool name $name is already registered");
+            if ($registry->find($name) !== null || isset($specs[$name]) || isset($refused[$name])) {
+                throw new ManifestError("tool name $name is already registered");
             }
             $confirm = self::confirmedArgument($tool);
             $readTokens = self::readTokens($tool);
             if (property_exists($tool, 'title') && (!self::nonemptyString($tool->title)
                 || !preg_match('/^[^\p{Cc}\p{Zl}\p{Zp}]{1,64}$/Du', $tool->title))) {
-                throw new InvalidArgumentException('a title is one line of at most 64 characters');
+                throw new ManifestError('a title is one line of at most 64 characters');
             }
 
             $profiles = property_exists($tool, 'profiles') ? $tool->profiles : ['full'];
             if (!self::identifiers($profiles) || $profiles === [] || array_diff($profiles, ['full', 'core', 'admin'])) {
-                throw new InvalidArgumentException('invalid tool profiles');
+                throw new ManifestError('invalid tool profiles');
             }
 
             $actions = self::actions($tool->actions, $errors, $caller, $handlers, $confirm, $logger, "$plugin $name");
             $schemas = [];
             foreach ((array) ($tool->argumentSchemas ?? []) as $key => $schema) {
-                $schemas[$key] = self::argumentSchema($schema);
+                try {
+                    $schemas[$key] = ArgumentSchema::parse($schema);
+                } catch (ManifestError $error) {
+                    $refused[$name] = ['reason' => "argument $key: " . $error->getMessage(), 'profiles' => $profiles, 'readTokens' => $readTokens];
+                    continue 2;
+                }
             }
-            if ($confirm !== null && in_array($schemas[$confirm]['type'] ?? null, ['boolean', 'array'], true)) {
-                throw new InvalidArgumentException('confirm must name a string or number argument');
+            if ($confirm !== null && in_array($schemas[$confirm]['type'] ?? null, ['boolean', 'array', 'object'], true)) {
+                throw new ManifestError('confirm must name a string or number argument');
             }
             $specs[$name] = new FoldSpec($name, $tool->description, $actions, $schemas, annotations: (array) $tool->annotations, profiles: $profiles, readTokens: $readTokens, confirm: $confirm, title: $tool->title ?? null);
         }
 
-        return array_values($specs);
+        return [$specs, $refused];
     }
 
     private static function actions(
@@ -161,7 +234,7 @@ final class Providers
                 || isset($action->procedure) === isset($action->handler)
                 || !self::identifier($action->procedure ?? $action->handler ?? null)
                 || isset($actions[$action->name])) {
-                throw new InvalidArgumentException('invalid or duplicate action name or procedure');
+                throw new ManifestError('invalid or duplicate action name or procedure');
             }
             self::refuseDestructive($action);
             // Normalize camelCase and acronym boundaries so the same check covers snake_case.
@@ -172,35 +245,35 @@ final class Providers
             if (($confirm === null && preg_grep('/(?:^|_)(?:delete|remove|purge|clear|destroy|drop)(?:$|_)/i', $words))
                 || ($confirm === null && preg_match('/^(?:delete|remove)(?:$|_|[A-Z])/', $action->handler ?? ''))
                 || preg_match('/^(?:delete|remove)/i', $action->procedure ?? '')) {
-                throw new InvalidArgumentException('destructive actions belong in delete');
+                throw new ManifestError('destructive actions belong in delete');
             }
 
             $required = $action->params->required ?? null;
             $optional = $action->params->optional ?? null;
             if (!self::identifiers($required) || !self::identifiers($optional)
                 || array_intersect($required, $optional) || in_array('action', [...$required, ...$optional], true)) {
-                throw new InvalidArgumentException('invalid or overlapping action parameters');
+                throw new ManifestError('invalid or overlapping action parameters');
             }
             if ($confirm !== null && (!in_array($confirm, $required, true) || in_array('confirm', [...$required, ...$optional], true))) {
-                throw new InvalidArgumentException("every action must require $confirm, and confirm is added by the server");
+                throw new ManifestError("every action must require $confirm, and confirm is added by the server");
             }
             if (!is_array($action->errors ?? null) || array_any(
                 $action->errors, static fn (mixed $code): bool => !is_int($code) || !isset($errors[$code]),
             )) {
-                throw new InvalidArgumentException('invalid action error reference');
+                throw new ManifestError('invalid action error reference');
             }
 
             if (isset($action->handler)) {
                 $handler = $handlers[$action->handler] ?? null;
                 if (!$handler instanceof \Closure || $action->errors !== []) {
-                    throw new InvalidArgumentException('invalid local handler');
+                    throw new ManifestError('invalid local handler');
                 }
                 $actions[$action->name] = [self::guarded($handler, $logger, "$label $action->name"), $required, $optional, []];
                 continue;
             }
             $procedure = $action->procedure;
             if (in_array(strtolower($procedure), self::VAULT_PROCEDURES, true)) {
-                throw new InvalidArgumentException("Vault's $procedure is not available to provider tools");
+                throw new ManifestError("Vault's $procedure is not available to provider tools");
             }
             $allowedCodes = $action->errors;
             $target = static function (array $args) use ($caller, $procedure, $allowedCodes): mixed {
@@ -230,7 +303,7 @@ final class Providers
         }
         if ($tool->readTokens !== true || ($tool->annotations->readOnlyHint ?? false) !== true
             || array_any($tool->actions, static fn (mixed $action): bool => !isset($action->handler) || isset($action->procedure))) {
-            throw new InvalidArgumentException('readTokens needs readOnlyHint true and only local handlers');
+            throw new ManifestError('readTokens needs readOnlyHint true and only local handlers');
         }
 
         return true;
@@ -257,61 +330,22 @@ final class Providers
         };
     }
 
-    /**
-     * The manifest's schema for one argument, as the arrays the bundled validator reads. The validator enforces
-     * every keyword accepted here except maxItems, which Folded checks.
-     */
-    private static function argumentSchema(mixed $declared, bool $item = false): array
-    {
-        $schema = $declared instanceof stdClass ? (array) $declared : [];
-        $type = $schema['type'] ?? null;
-        $keywords = match ($type) {
-            'string' => ['enum', 'maxLength'],
-            'integer', 'number' => ['enum', 'minimum', 'maximum'],
-            'boolean' => ['enum'],
-            'array' => $item ? null : ['items', 'maxItems'],
-            default => null,
-        };
-        $matches = static fn (mixed $value): bool => SchemaValidator::validate(['type' => $type], $value) === null;
-        // A present null would switch the validator's isset() checks off, so it is refused like any wrong type.
-        $valid = $keywords !== null
-            && array_diff(array_keys($schema), ['type', 'description', ...$keywords]) === []
-            && is_string($schema['description'] ?? '')
-            && array_all($schema, static fn (mixed $value, string $keyword): bool => match ($keyword) {
-                'enum' => is_array($value) && $value !== [] && array_all($value, $matches),
-                'minimum' => is_int($value) || ($type === 'number' && $matches($value)),
-                'maximum' => $matches($value),
-                'maxLength', 'maxItems' => is_int($value) && $value > 0,
-                default => true,
-            })
-            && ($type !== 'array' || isset($schema['items']))
-            && (!isset($schema['minimum'], $schema['maximum']) || $schema['minimum'] <= $schema['maximum']);
-        if (!$valid) {
-            throw new InvalidArgumentException('invalid argument schema');
-        }
-        if ($type === 'array') {
-            $schema['items'] = self::argumentSchema($schema['items'], item: true);
-        }
-
-        return $schema;
-    }
-
     /** The argument a destructive tool's caller must repeat as `confirm`, or null for any other tool. */
     private static function confirmedArgument(stdClass $tool): ?string
     {
         if (($tool->annotations->destructiveHint ?? false) !== true) {
             self::refuseDestructive($tool);
             if (property_exists($tool, 'confirm')) {
-                throw new InvalidArgumentException('confirm needs destructiveHint true');
+                throw new ManifestError('confirm needs destructiveHint true');
             }
             return null;
         }
         if (($tool->annotations->readOnlyHint ?? false) !== false) {
-            throw new InvalidArgumentException('a destructive tool cannot be read-only');
+            throw new ManifestError('a destructive tool cannot be read-only');
         }
         $confirm = $tool->confirm ?? null;
         if (!self::identifier($confirm) || in_array($confirm, ['action', 'confirm'], true)) {
-            throw new InvalidArgumentException('destructive tools need confirm to name a required argument');
+            throw new ManifestError('destructive tools need confirm to name a required argument');
         }
 
         return $confirm;
@@ -322,7 +356,7 @@ final class Providers
         if (($declaration->annotations->destructiveHint ?? false)
             || ($declaration->destructiveHint ?? false)
             || ($declaration->destructive ?? false)) {
-            throw new InvalidArgumentException('destructive actions belong in delete');
+            throw new ManifestError('destructive actions belong in delete');
         }
     }
 

@@ -94,6 +94,32 @@ final class SettingsContractTest extends TestCase
         $this->assertSame('MCP Server', trim($document->querySelector('#config-section .sidebar a[href*="plugin=McpServer"]')->textContent));
     }
 
+    public function testSettingsListsRefusedPluginToolsOnlyWhenThereAreSome(): void
+    {
+        $page = fn () => HTMLDocument::createFromString($this->runAction('SettingsController', 'show')->body, LIBXML_NOERROR);
+        $this->assertNull($page()->querySelector('#mcpserver-refused'));
+
+        $refused = [['plugin' => 'Example', 'tool' => 'example_forms', 'reason' => 'argument <b>state</b>: broken'], ['plugin' => 'Other', 'tool' => null, 'reason' => 'invalid tool profiles']];
+        $this->container['mcpServerRegisterTools'] = $this->container->protect(function () use ($refused): void {
+            $this->container['mcpServerRefusals'] = $refused;
+        });
+        $section = $page()->querySelector('#mcpserver-refused[data-slot="settings-section"]');
+        $this->assertNotNull($section);
+        $rows = array_map(
+            static fn ($row): array => array_map(static fn ($cell): string => trim($cell->textContent), iterator_to_array($row->querySelectorAll('td'))),
+            iterator_to_array($section->querySelectorAll('.table-wrap > table tbody tr')),
+        );
+        $this->assertSame([['Example', 'example_forms', 'argument <b>state</b>: broken'], ['Other', 'All of its tools', 'invalid tool profiles']], $rows);
+    }
+
+    public function testSettingsStillOpenWhenThePluginToolsCannotBeRead(): void
+    {
+        $this->container['mcpServerRegisterTools'] = $this->container->protect(static fn () => throw new \RuntimeException('broken plugin'));
+        $document = HTMLDocument::createFromString($this->runAction('SettingsController', 'show')->body, LIBXML_NOERROR);
+        $this->assertNotNull($document->querySelector('[data-settings-form]'));
+        $this->assertNull($document->querySelector('#mcpserver-refused'));
+    }
+
     public function testSettingsListsEveryTokenWithRevoke(): void
     {
         $member = KanboardFixture::agent($this->container, 'team-member', 'member-core-token');

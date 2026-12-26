@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Kanboard\Plugin\McpServer\Tools\Composite;
 
+use McpServerVendor\PHPAgents\Mcp\Server\CallContext;
 use McpServerVendor\PHPAgents\Mcp\Server\Tool;
 use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Plugin\Agents\Model\AgentTable;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Mcp\Scrub;
 use Kanboard\Plugin\McpServer\Plugin;
+use Kanboard\Plugin\McpServer\Tools\Providers;
 use PicoDb\SQLException;
 use Pimple\Container;
 
@@ -20,10 +22,10 @@ final class Whoami
         $registry->add(new Tool(
             'whoami',
             'Show who you are on Kanboard: your user, application and project roles, token id and scope, '
-                . 'agent roster entry, and the server versions. Use it to check the account before writing. For the '
+                . 'agent roster entry, the server versions, and any plugin tools this server refused to load. Use it to check the account before writing. For the '
                 . 'user profile alone, use get_me.',
             ['type' => 'object', 'properties' => (object) []],
-            static function () use ($caller, $container): array {
+            static function (array $args, CallContext $context) use ($caller, $container): array {
                 $user = $caller->call('getMe', []);
                 $userId = (int) $user['id'];
                 $projectRoles = [];
@@ -32,6 +34,8 @@ final class Whoami
                         'project_id' => (int) $projectId, 'user_id' => $userId,
                     ]);
                 }
+
+                $refused = Providers::refusalsFor($container, $context->profile);
 
                 return [
                     'user' => Scrub::secrets($user),
@@ -43,7 +47,7 @@ final class Whoami
                     'agent' => self::agent($container, $userId),
                     'kanboard_version' => $caller->call('getVersion', []),
                     'server_version' => Plugin::VERSION,
-                ];
+                ] + ($refused === [] ? [] : ['refused_tools' => $refused]);
             },
             annotations: ['readOnlyHint' => true, 'destructiveHint' => false],
             profiles: ['full', 'core', 'admin'],
