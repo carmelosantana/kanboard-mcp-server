@@ -1,6 +1,6 @@
 // The machine key client against a stub board. Run: node --test Test/kb-key.test.mjs
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
@@ -321,6 +321,27 @@ test('one setup at a time, and a lock left by a dead run does not matter', async
   const after = await run(['connect', board.url], `${CODE}\n`);
   assert.equal(after.status, 0, after.all);
   assert.deepEqual(await readdir(dir), ['machine.json']);
+});
+
+test('a write that is cut short changes nothing', { skip: spawnSync('prlimit', ['--version']).error && 'Needs prlimit.' }, async () => {
+  const key = await connected();
+  board.keys[0].code = '';
+  board.issue();
+  board.calls.length = 0;
+  // Room for the lock file, not for the key.
+  const child = spawn('prlimit', ['--fsize=100', process.execPath, CLIENT, 'rotate'], { env: { HOME: home, PATH: process.env.PATH } });
+  let stderr = '';
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+  child.stdin.on('error', () => {});
+  child.stdin.end(`${CODE}\n`);
+  const [status] = await once(child, 'close');
+  assert.equal(status, 2, stderr);
+  assert.match(stderr, /^(?:Setup code.*: )?kb-key: Cannot write .*EFBIG/m);
+  assert.equal(await savedKey(), key);
+  assert.deepEqual(await readdir(dir), ['machine.json']);
+  assert.equal(board.calls.length, 0, 'the code is not used up');
+  assert.equal((await run(['rotate'], `${CODE}\n`)).status, 0);
+  assert.match(await savedKey(), /^kbkey_2_/);
 });
 
 test('nothing a board sends reaches the terminal as control characters', async () => {

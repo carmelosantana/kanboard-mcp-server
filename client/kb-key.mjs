@@ -3,7 +3,7 @@
 // Part of https://github.com/carmelosantana/kanboard-mcp-server (MIT).
 import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { constants, mkdirSync, openSync, closeSync, fchmodSync, fstatSync, fsyncSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs';
+import { constants, mkdirSync, openSync, closeSync, fchmodSync, fstatSync, fsyncSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
@@ -68,29 +68,30 @@ function load(name) {
 
 /** Writes a new private file and renames it into place, so no reader ever sees half of it. */
 function save(name, text) {
-  mkdirSync(DIR, { recursive: true, mode: 0o700 });
   const file = path.join(DIR, name);
   const fresh = `${file}.${process.pid}.new`;
   rmSync(fresh, { force: true });
-  const handle = writeNew(fresh, text);
   try {
-    fsyncSync(handle);
-  } finally {
-    closeSync(handle);
+    writeNew(fresh, text);
+    renameSync(fresh, file);
+  } catch (error) {
+    rmSync(fresh, { force: true });
+    throw new Stop(`Cannot write ${file} (${error.code}). What was there before is still in place.`, { exit: 2 });
   }
-  renameSync(fresh, file);
 }
 
-/** Creates a private file that must not exist yet and returns it, still open. */
+/** Creates a private file that must not exist yet. It is complete and on the disk afterwards, or gone. */
 function writeNew(file, text) {
   const handle = openSync(file, 'wx', 0o600);
   try {
     fchmodSync(handle, 0o600);
-    writeSync(handle, `${text}\n`);
-    return handle;
+    writeFileSync(handle, `${text}\n`); // Unlike writeSync, this goes on until everything is written.
+    fsyncSync(handle);
   } catch (error) {
-    closeSync(handle);
+    rmSync(file, { force: true });
     throw error;
+  } finally {
+    closeSync(handle);
   }
 }
 
@@ -124,11 +125,11 @@ function machine() {
 
 /** Only one run at a time may set this machine up. A lock whose process is gone does not count. */
 function lock() {
-  mkdirSync(DIR, { recursive: true, mode: 0o700 });
   const file = path.join(DIR, FILES.lock);
   for (let attempt = 1; ; ++attempt) {
     try {
-      closeSync(writeNew(file, String(process.pid)));
+      mkdirSync(DIR, { recursive: true, mode: 0o700 });
+      writeNew(file, String(process.pid));
       process.on('exit', () => rmSync(file, { force: true }));
       return;
     } catch (error) {
