@@ -22,7 +22,7 @@ cannot start a local command.
    node kb-key.mjs connect https://board.example.com
    ```
 
-   It makes the key, checks that each agent can sign in, and saves the key in `~/.config/kanboard/machine.key`
+   It makes the key, checks that each agent can sign in, and saves the key in `~/.config/kanboard/machine.json`
    (mode 600). Nothing is saved if a check fails, and the same command continues where it stopped.
 3. In each agent's MCP client, add a stdio server with the absolute paths of Node and `kb-key.mjs`. Name one agent:
 

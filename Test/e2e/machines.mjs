@@ -39,9 +39,9 @@ function kbKey(machine, args, code = '') {
     return new Promise(done => child.on('close', exit => done({exit, out, err})));
 }
 function key(machine) {
-    const file = join(home(machine), '.config/kanboard/machine.key');
+    const file = join(home(machine), '.config/kanboard/machine.json');
     assert.equal(statSync(file).mode & 0o777, 0o600);
-    const text = readFileSync(file, 'utf8').trim();
+    const text = JSON.parse(readFileSync(file, 'utf8')).key;
     secrets.add(text.split('_')[2]);
     return text;
 }
@@ -202,7 +202,7 @@ try {
     assert.match(first.out, /This machine is connected\.\nMachine: {2}Studio \(key \d+, read-write\)/);
     const studio = key('studio');
     assert.ok(!(first.out + first.err).includes(studio));
-    assert.ok(!existsSync(join(home('studio'), '.config/kanboard/machine.key.pending')));
+    assert.ok(!existsSync(join(home('studio'), '.config/kanboard/machine.pending.json')));
     await alice.locator('#mcp-progress[data-state=active]').waitFor();
     await card(alice, 'Studio').getByText('Connected', {exact: true}).first().waitFor();
     await matrix(alice, 'connected');
@@ -280,7 +280,7 @@ try {
     assert.deepEqual(both.map(run => run.exit).sort(), [0, 1], both.map(run => run.err).join('\n'));
     const laptopHome = both[0].exit === 0 ? 'laptop' : 'thief';
     const laptop = key(laptopHome);
-    assert.ok(!existsSync(join(home(laptopHome === 'laptop' ? 'thief' : 'laptop'), '.config/kanboard/machine.key')));
+    assert.ok(!existsSync(join(home(laptopHome === 'laptop' ? 'thief' : 'laptop'), '.config/kanboard/machine.json')));
     assert.ok((await direct(claude, laptop)).value);
     assert.ok((await direct(claude, laptop, 'create_comment', {task_id: seed.task, content: 'No'})).error);
     assert.equal((await direct(codex, laptop)).status, 403);
@@ -307,7 +307,7 @@ try {
     assert.equal(key('studio'), studio);
     assert.ok((await open[codex].call('whoami')).value, 'the present key still works');
     assert.match((await kbKey('studio', ['status'])).out, /renewal is not finished/);
-    const unfinished = JSON.parse(readFileSync(join(home('studio'), '.config/kanboard/machine.key.pending'), 'utf8'));
+    const unfinished = JSON.parse(readFileSync(join(home('studio'), '.config/kanboard/machine.pending.json'), 'utf8'));
     secrets.add(unfinished.secret);
     const early = await direct(codex, `kbkey_${unfinished.id}_${unfinished.secret}`, 'get_task', {task_id: seed.task});
     assert.ok(early.status === 403 || early.error, 'an unfinished key may only call whoami');

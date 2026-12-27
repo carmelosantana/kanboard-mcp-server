@@ -172,6 +172,28 @@ final class MachineKeyStoreTest extends TestCase
         self::assertSame('active', $this->store->verify($other)['state']);
     }
 
+    /** A page opened before one or more renewals still names the machine by a key it has replaced since. */
+    public function testRevokingAndEditingByAReplacedKeyReachTheWholeMachine(): void
+    {
+        [$first, $oldest] = $this->connected('Laptop', 90);
+        [$second, $old] = $this->connected('Laptop', 90, $first);
+        [$third, $present] = $this->connected('Laptop', 90, $second);
+        [$fourth, $pending] = $this->connected('Laptop', 90, $third, finish: false);
+        $this->now += 2 * self::DAY; // The first two have run out by now.
+
+        self::assertTrue($this->store->update($first, $this->owner, 'Bench', [$this->claude]));
+        foreach ([$first, $second, $third, $fourth] as $key) {
+            self::assertSame([$this->claude => 'fixture.claude'], $this->store->agents($key), "key $key");
+        }
+        self::assertSame('Bench', $this->store->machines($this->owner)[0]['name']);
+
+        self::assertTrue($this->store->revoke($second, $this->owner));
+        foreach ([$oldest, $old, $present, $pending] as $key) {
+            self::assertSame('revoked', $this->store->verify($key)['state']);
+        }
+        self::assertSame([], $this->store->machines($this->owner));
+    }
+
     public function testCancellingARenewalLeavesTheMachineWorking(): void
     {
         [$id, $old] = $this->connected('Laptop', 90);

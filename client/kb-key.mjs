@@ -2,6 +2,7 @@
 // kb-key: one Kanboard key for this machine, kept in one file here. No dependencies; Node 20 or later.
 // Part of https://github.com/carmelosantana/kanboard-mcp-server (MIT).
 import { createHash, randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import { constants, mkdirSync, openSync, closeSync, fchmodSync, fstatSync, fsyncSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -14,12 +15,16 @@ const USAGE = `Usage:
   kb-key mcp <agent-username>              run as an MCP server on stdin and stdout`;
 
 const DIR = path.join(homedir(), '.config', 'kanboard');
-const FILES = { config: 'machine.json', key: 'machine.key', pending: 'machine.key.pending' };
+// The address and the key share one file: a reader always gets a pair that belongs together.
+const FILES = { machine: 'machine.json', pending: 'machine.pending.json', lock: 'machine.lock' };
 const KEY = /^kbkey_[1-9][0-9]{0,9}_[0-9a-f]{64}$/;
 const CODE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{20}$/;
 const USERNAME = /^[A-Za-z0-9_.@+-]+$/;
 const TIMEOUT = 30_000;
 const MAX_LINE = 8 * 1024 * 1024; // The server refuses larger bodies.
+const MAX_REPLY = 16 * 1024 * 1024;
+const MAX_ROW = 64 * 1024;
+const MAX_RUNNING = 8; // As many as the server checks at once for one agent and address.
 
 /** An error with a message for the person at the terminal. */
 class Stop extends Error {
@@ -29,6 +34,13 @@ class Stop extends Error {
     this.status = status;
   }
 }
+
+/** Text that may come from a board, with everything a terminal would act on or hide written out. */
+const visible = (text) => text.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, (character) => `\\u{${character.codePointAt(0).toString(16)}}`);
+/** The same for our own messages, which have line breaks. Nothing is printed any other way. */
+const printable = (text) => text.split('\n').map(visible).join('\n');
+const say = (text) => process.stderr.write(`${printable(text)}\n`);
+const print = (text) => process.stdout.write(`${printable(text)}\n`);
 
 // ── Files ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -60,15 +72,26 @@ function save(name, text) {
   const file = path.join(DIR, name);
   const fresh = `${file}.${process.pid}.new`;
   rmSync(fresh, { force: true });
-  const handle = openSync(fresh, 'wx', 0o600);
+  const handle = writeNew(fresh, text);
   try {
-    fchmodSync(handle, 0o600);
-    writeSync(handle, `${text}\n`);
     fsyncSync(handle);
   } finally {
     closeSync(handle);
   }
   renameSync(fresh, file);
+}
+
+/** Creates a private file that must not exist yet and returns it, still open. */
+function writeNew(file, text) {
+  const handle = openSync(file, 'wx', 0o600);
+  try {
+    fchmodSync(handle, 0o600);
+    writeSync(handle, `${text}\n`);
+    return handle;
+  } catch (error) {
+    closeSync(handle);
+    throw error;
+  }
 }
 
 const forget = (name) => rmSync(path.join(DIR, name), { force: true });
@@ -77,18 +100,55 @@ function parse(name) {
   const text = load(name);
   try {
     return text === null ? null : JSON.parse(text);
-  } catch {
+  } catch (error) {
+    if (error instanceof Stop) throw error;
     throw new Stop(`${path.join(DIR, name)} is damaged. Move it away and try again.`, { exit: 2 });
   }
 }
 
-/** Where this machine is connected and its key, read afresh each time so that a renewal needs no restart. */
+/** Where this machine is connected and its key, or null. Read afresh each time so that a renewal needs no restart. */
+function saved() {
+  const machine = parse(FILES.machine);
+  if (machine === null) return null;
+  if (typeof machine.url !== 'string' || !KEY.test(machine.key)) {
+    throw new Stop(`${path.join(DIR, FILES.machine)} does not hold a machine key.`, { exit: 2 });
+  }
+  return { url: address(machine.url), key: machine.key };
+}
+
 function machine() {
-  const url = parse(FILES.config)?.url;
-  const key = load(FILES.key);
-  if (!url || key === null) throw new Stop('This machine is not connected. Run kb-key connect with the address of your Kanboard.');
-  if (!KEY.test(key)) throw new Stop(`${path.join(DIR, FILES.key)} does not hold a machine key.`, { exit: 2 });
-  return { url: address(url), key };
+  const found = saved();
+  if (found === null) throw new Stop('This machine is not connected. Run kb-key connect with the address of your Kanboard.');
+  return found;
+}
+
+/** Only one run at a time may set this machine up. A lock whose process is gone does not count. */
+function lock() {
+  mkdirSync(DIR, { recursive: true, mode: 0o700 });
+  const file = path.join(DIR, FILES.lock);
+  for (let attempt = 1; ; ++attempt) {
+    try {
+      closeSync(writeNew(file, String(process.pid)));
+      process.on('exit', () => rmSync(file, { force: true }));
+      return;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw new Stop(`Cannot write ${file} (${error.code}).`, { exit: 2 });
+    }
+    const holder = load(FILES.lock); // Empty while its owner is still writing it, null when it is gone again.
+    if (attempt === 3 || holder === '' || isRunning(Number(holder))) {
+      throw new Stop(`Another kb-key is already setting up this machine. If that is not so, delete ${file}.`);
+    }
+    if (holder !== null) rmSync(file, { force: true });
+  }
+}
+
+function isRunning(pid) {
+  if (!Number.isInteger(pid) || pid < 1) return false;
+  try {
+    return process.kill(pid, 0);
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
 }
 
 /** The board's address without /mcp. Only HTTPS, so the key is never readable on the way, or this machine itself. */
@@ -106,15 +166,16 @@ function address(text) {
 
 // ── Network ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-async function post(url, headers, body) {
+async function post(url, headers, body, limit = MAX_REPLY) {
   let response, text;
   try {
     response = await fetch(url, {
       method: 'POST', body, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT),
       headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers },
     });
-    text = await response.text();
+    text = await read(response, limit);
   } catch (error) {
+    if (error instanceof Stop) throw error;
     if (error.name === 'TimeoutError') throw new Stop(`No answer from ${new URL(url).origin} within ${TIMEOUT / 1000} seconds.`);
     throw new Stop(`Cannot reach ${new URL(url).origin} (${error.cause?.code ?? error.name}).`);
   }
@@ -124,13 +185,25 @@ async function post(url, headers, body) {
   return { status: response.status, headers: response.headers, text };
 }
 
+/** The reply's text. One that grows past the limit is dropped there, so no reply can fill the memory. */
+async function read(response, limit) {
+  const parts = [];
+  let size = 0;
+  for await (const chunk of response.body ?? []) {
+    size += chunk.length;
+    if (size > limit) throw new Stop(`${new URL(response.url).origin} answered with more than ${limit / 1024 / 1024 >= 1 ? `${limit / 1024 / 1024} MiB` : `${limit / 1024} KiB`}.`);
+    parts.push(chunk);
+  }
+  return Buffer.concat(parts).toString('utf8');
+}
+
 /** The server's own one-line reason, or null when the reply came from something else, such as a proxy's error page. */
 function reason({ status, headers, text }) {
   if (![401, 403, 413, 429, 503].includes(status)) return null;
   const type = headers.get('content-type') ?? '';
   try {
     const line = (type.startsWith('application/json') ? JSON.parse(text).error : /^text\/html/.test(type) ? '' : text).trim();
-    return line && line.length <= 200 && !/[\p{Cc}<>]/u.test(line) ? line : null;
+    return line && line.length <= 200 && !/[\p{C}\p{Zl}\p{Zp}<>]/u.test(line) ? line : null;
   } catch {
     return null;
   }
@@ -138,7 +211,7 @@ function reason({ status, headers, text }) {
 
 /** Calls one of the machine addresses and returns what the board says about the key. */
 async function ask(url, action, { key, body } = {}) {
-  const reply = await post(`${url}/mcp/machine/${action}`, key ? { Authorization: `Bearer ${key}` } : {}, body ? JSON.stringify(body) : '');
+  const reply = await post(`${url}/mcp/machine/${action}`, key ? { Authorization: `Bearer ${key}` } : {}, body ? JSON.stringify(body) : '', MAX_ROW);
   if (reply.status !== 200) {
     const why = reason(reply) ?? (reply.status === 404 || reply.status === 200
       ? 'It has no machine keys. Update McpServer to 0.9.0.' : `Unexpected answer (HTTP ${reply.status}).`);
@@ -146,7 +219,10 @@ async function ask(url, action, { key, body } = {}) {
   }
   try {
     const row = JSON.parse(reply.text);
-    if (Number.isInteger(row.id) && Array.isArray(row.agents)) return row;
+    if (Number.isInteger(row.id) && row.id > 0 && typeof row.name === 'string' && Array.isArray(row.agents)
+      && row.agents.every((agent) => typeof agent === 'string') && row.expires_at > 0 && row.expires_at < 1e11) {
+      return { ...row, name: visible(row.name), agents: row.agents.map(visible) };
+    }
   } catch { /* refused below */ }
   throw new Stop(`${url} has no machine keys. Update McpServer to 0.9.0.`);
 }
@@ -165,15 +241,16 @@ async function lookUp(url, key) {
 
 async function connect(text) {
   const url = address(text);
-  const key = load(FILES.key);
-  const old = parse(FILES.config)?.url;
-  if (key !== null && old && KEY.test(key) && await lookUp(address(old), key)) {
-    throw new Stop(`This machine is already connected to ${old}. To renew its key run kb-key rotate. To start over, revoke it in Kanboard first.`);
+  lock();
+  const old = saved();
+  if (old && await lookUp(old.url, old.key)) {
+    throw new Stop(`This machine is already connected to ${old.url}. To renew its key run kb-key rotate. To start over, revoke it in Kanboard first.`);
   }
   await setUp(url);
 }
 
 async function rotate() {
+  lock();
   const { url } = machine();
   await setUp(url);
 }
@@ -205,11 +282,9 @@ async function setUp(url) {
   }
   // The old key gets its last day only after this, so stopping anywhere before it changes nothing.
   row = await ask(url, 'finish', { key });
-  if (parse(FILES.config)?.url !== url) forget(FILES.key); // Never show one board another board's key.
-  save(FILES.config, JSON.stringify({ url }));
-  save(FILES.key, key);
+  save(FILES.machine, JSON.stringify({ url, key }));
   forget(FILES.pending);
-  console.log(`\nThis machine is connected.\n${describe(url, row)}`);
+  print(`\nThis machine is connected.\n${describe(url, row)}`);
 }
 
 async function checkAgent(url, key, id, agent) {
@@ -226,8 +301,8 @@ async function checkAgent(url, key, id, agent) {
 
 async function status() {
   const { url, key } = machine();
-  console.log(describe(url, await ask(url, 'status', { key })));
-  if (load(FILES.pending) !== null) console.log('A renewal is not finished. Run kb-key rotate to continue it.');
+  print(describe(url, await ask(url, 'status', { key })));
+  if (load(FILES.pending) !== null) print('A renewal is not finished. Run kb-key rotate to continue it.');
 }
 
 function describe(url, row) {
@@ -239,8 +314,6 @@ function describe(url, row) {
     `Expires:  ${new Date(row.expires_at * 1000).toISOString().slice(0, 10)} (${days === 1 ? '1 day' : `${days} days`} left)`,
   ].join('\n');
 }
-
-const say = (text) => process.stderr.write(`${text}\n`);
 
 async function prompt(question) {
   process.stderr.write(question);
@@ -263,10 +336,12 @@ async function mcp(username) {
   const session = { username, protocol: null };
   const running = new Set();
   for await (const line of lines(process.stdin)) {
-    const answered = forward(session, line).then((answer) => {
-      if (answer) process.stdout.write(`${JSON.stringify(answer)}\n`);
+    const answered = forward(session, line).then(async (answer) => {
+      if (answer && !process.stdout.write(`${JSON.stringify(answer)}\n`)) await once(process.stdout, 'drain');
     }).finally(() => running.delete(answered));
     running.add(answered);
+    // The next line waits in the pipe, not here, until a call is done and its answer is taken.
+    if (running.size === MAX_RUNNING) await Promise.race(running);
   }
   await Promise.all(running);
 }

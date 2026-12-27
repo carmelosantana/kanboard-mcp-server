@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
@@ -102,6 +103,7 @@ async function run(args, input = '') {
 
 const file = (name) => path.join(dir, name);
 const read = (name) => readFile(file(name), 'utf8');
+const savedKey = async () => JSON.parse(await read('machine.json')).key;
 const exists = (name) => stat(file(name)).then(() => true, () => false);
 const rpc = (method, id, params = {}) => JSON.stringify({ jsonrpc: '2.0', ...(id === undefined ? {} : { id }), method, params }) + '\n';
 const replies = (stdout) => stdout.trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
@@ -110,14 +112,14 @@ async function connected() {
   board.issue();
   const result = await run(['connect', board.url], `${CODE}\n`);
   assert.equal(result.status, 0, result.all);
-  return read('machine.key');
+  return savedKey();
 }
 
 test('connect makes the key here, checks every agent, finishes, and only then puts the key in place', async () => {
   board.issue();
   const seen = [];
   board.hook = async (call) => {
-    seen.push([call.path, call.message.params?.name ?? null, await exists('machine.key')]);
+    seen.push([call.path, call.message.params?.name ?? null, await exists('machine.json')]);
     return false;
   };
   const result = await run(['connect', `${board.url}/mcp/`], `${CODE.toLowerCase().replaceAll('-', ' ')}\n`);
@@ -125,13 +127,14 @@ test('connect makes the key here, checks every agent, finishes, and only then pu
   assert.deepEqual(seen, [
     ['/mcp/machine/connect', null, false], ['/mcp', 'whoami', false], ['/mcp', 'whoami', false], ['/mcp/machine/finish', null, false],
   ]);
-  const key = await read('machine.key');
-  assert.match(key, /^kbkey_1_[0-9a-f]{64}\n$/);
-  assert.equal(board.calls[0].message.secret_hash, sha256(key.trim().split('_')[2]));
-  assert.ok(!JSON.stringify(board.calls[0]).includes(key.trim().split('_')[2]), 'the secret itself is never sent with the code');
-  assert.deepEqual(JSON.parse(await read('machine.json')), { url: board.url });
-  for (const name of ['machine.key', 'machine.json']) assert.equal((await stat(file(name))).mode & 0o777, 0o600);
-  assert.deepEqual((await readdir(dir)).sort(), ['machine.json', 'machine.key']);
+  const key = await savedKey();
+  assert.match(key, /^kbkey_1_[0-9a-f]{64}$/);
+  assert.equal(board.calls[0].message.secret_hash, sha256(key.split('_')[2]));
+  assert.ok(!JSON.stringify(board.calls[0]).includes(key.split('_')[2]), 'the secret itself is never sent with the code');
+  // The address and the key are one file, so no reader can pair one board's key with another board's address.
+  assert.deepEqual(JSON.parse(await read('machine.json')), { url: board.url, key });
+  assert.equal((await stat(file('machine.json'))).mode & 0o777, 0o600);
+  assert.deepEqual(await readdir(dir), ['machine.json']);
   assert.match(result.stdout, /Laptop/);
   assert.match(result.stdout, /fixture\.claude, fixture\.codex/);
 });
@@ -141,13 +144,13 @@ test('connect refuses to replace a key that still works, and replaces one that s
   const refused = await run(['connect', board.url], `${CODE}\n`);
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /already connected.*rotate/s);
-  assert.equal(await read('machine.key'), key);
+  assert.equal(await savedKey(), key);
   board.keys[0].revoked = true;
   board.issue();
   board.keys[0].code = '';
   const again = await run(['connect', board.url], `${CODE}\n`);
   assert.equal(again.status, 0, again.all);
-  assert.match(await read('machine.key'), /^kbkey_2_/);
+  assert.match(await savedKey(), /^kbkey_2_/);
 });
 
 test('a mistyped code is caught here, a refused one names the reason, and nothing is put in place', async () => {
@@ -159,7 +162,7 @@ test('a mistyped code is caught here, a refused one names the reason, and nothin
   assert.equal(wrong.status, 1);
   assert.match(wrong.stderr, /wrong, used or expired/);
   assert.equal((await run(['connect', board.url], '')).status, 1);
-  assert.equal(await exists('machine.key'), false);
+  assert.equal(await exists('machine.json'), false);
 });
 
 test('rotate continues from every point where it can stop', async () => {
@@ -178,7 +181,7 @@ test('rotate continues from every point where it can stop', async () => {
   const failed = await run(['rotate'], `${CODE}\n`);
   assert.equal(failed.status, 1, failed.all);
   assert.match(failed.stderr, /fixture\.codex.*cannot act as that account/s);
-  assert.equal(await read('machine.key'), old);
+  assert.equal(await savedKey(), old);
   assert.equal(board.keys[1].finished, false);
   // finish works but its reply is lost.
   board.hook = (call, reply, response) => {
@@ -187,13 +190,13 @@ test('rotate continues from every point where it can stop', async () => {
     response.destroy();
   };
   assert.equal((await run(['rotate'])).status, 1);
-  assert.equal(await read('machine.key'), old);
+  assert.equal(await savedKey(), old);
   // No code is needed to go on from here.
   board.hook = null;
   const done = await run(['rotate']);
   assert.equal(done.status, 0, done.all);
-  assert.match(await read('machine.key'), /^kbkey_2_/);
-  assert.equal(await exists('machine.key.pending'), false);
+  assert.match(await savedKey(), /^kbkey_2_/);
+  assert.equal(await exists('machine.pending.json'), false);
 });
 
 test('rotate starts over when the owner cancelled the unfinished key', async () => {
@@ -207,7 +210,7 @@ test('rotate starts over when the owner cancelled the unfinished key', async () 
   board.issue();
   const result = await run(['rotate'], `${CODE}\n`);
   assert.equal(result.status, 0, result.all);
-  assert.match(await read('machine.key'), /^kbkey_3_/);
+  assert.match(await savedKey(), /^kbkey_3_/);
   assert.notEqual(board.keys[2].hash, board.keys[1].hash);
 });
 
@@ -229,17 +232,17 @@ test('a key file that others could read or that is not a plain file is refused',
   await connected();
   board.calls.length = 0;
   for (const mode of [0o640, 0o604, 0o400]) {
-    await chmod(file('machine.key'), mode);
+    await chmod(file('machine.json'), mode);
     for (const args of [['mcp', 'fixture.codex'], ['status'], ['rotate']]) {
       const result = await run(args, rpc('ping', 1));
       assert.notEqual(result.status, 0);
       assert.equal(result.stdout, '');
-      assert.match(result.stderr, /machine\.key.*600/s);
+      assert.match(result.stderr, /machine\.json.*600/s);
     }
   }
-  await rm(file('machine.key'));
-  await writeFile(path.join(home, 'elsewhere'), `kbkey_1_${'0'.repeat(64)}\n`, { mode: 0o600 });
-  await symlink(path.join(home, 'elsewhere'), file('machine.key'));
+  await rm(file('machine.json'));
+  await writeFile(path.join(home, 'elsewhere'), JSON.stringify({ url: board.url, key: `kbkey_1_${'0'.repeat(64)}` }), { mode: 0o600 });
+  await symlink(path.join(home, 'elsewhere'), file('machine.json'));
   assert.notEqual((await run(['mcp', 'fixture.codex'], rpc('ping', 1))).status, 0);
   assert.equal(board.calls.length, 0);
 });
@@ -285,7 +288,7 @@ test('mcp stays silent for notifications and answers bad lines once', async () =
   assert.deepEqual(board.calls.map((call) => call.message.method).sort(), ['notifications/initialized', 'ping']);
 });
 
-test('mcp runs overlapping calls at once and answers each with its own id', async () => {
+test('mcp runs a few overlapping calls at once and answers each with its own id', async () => {
   await connected();
   let open = 0, most = 0;
   board.hook = async () => {
@@ -296,7 +299,88 @@ test('mcp runs overlapping calls at once and answers each with its own id', asyn
   };
   const { stdout } = await run(['mcp', 'fixture.codex'], Array.from({ length: 20 }, (_, id) => rpc('ping', id)).join(''));
   assert.deepEqual(replies(stdout).map((answer) => answer.id).sort((a, b) => a - b), [...Array(20).keys()]);
-  assert.ok(most > 10, `at most ${most} at once`);
+  assert.equal(most, 8);
+});
+
+test('one setup at a time, and a lock left by a dead run does not matter', async () => {
+  board.issue();
+  const first = start('connect', board.url);
+  while (!first.output.stderr.includes('Setup code')) await new Promise((resolve) => setTimeout(resolve, 5));
+  const second = await run(['connect', board.url], `${CODE}\n`);
+  assert.equal(second.status, 1);
+  assert.match(second.stderr, /already/);
+  first.stdin.end(`${CODE}\n`);
+  assert.equal((await first.done).status, 0);
+  board.keys[0].revoked = true;
+  board.keys[0].code = '';
+  board.issue();
+  const killed = start('connect', board.url);
+  while (!killed.output.stderr.includes('Setup code')) await new Promise((resolve) => setTimeout(resolve, 5));
+  killed.kill('SIGKILL');
+  await killed.done;
+  const after = await run(['connect', board.url], `${CODE}\n`);
+  assert.equal(after.status, 0, after.all);
+  assert.deepEqual(await readdir(dir), ['machine.json']);
+});
+
+test('nothing a board sends reaches the terminal as control characters', async () => {
+  const hostile = 'Lap\x1b]52;c;aGk=\x07top\u009b2J\u202e\r\nMachine:  Other';
+  board.issue();
+  const describe = { id: 1, name: hostile, scope: 'write', expires_at: 1900000000, finished: true, agents: ['fixture.codex'] };
+  board.hook = (call, reply) => (call.path.startsWith('/mcp/machine/') ? reply(200, describe) : false);
+  board.keys[0].hash = null;
+  const plain = (text) => assert.doesNotMatch(text.replaceAll('\n', ''), /[\p{C}\p{Zl}\p{Zp}]/u);
+  // The agent's sign-in fails here, which is one more message with the name in it.
+  plain((await run(['connect', board.url], `${CODE}\n`)).all);
+  board.hook = null;
+  board.keys.length = 0;
+  await rm(dir, { recursive: true, force: true });
+  await connected();
+  board.hook = (call, reply) => reply(200, describe);
+  const status = await run(['status']);
+  assert.equal(status.status, 0, status.all);
+  plain(status.all);
+  assert.equal(status.stdout.match(/^Machine:/gm).length, 1);
+  board.hook = (call, reply) => reply(200, { ...describe, agents: ['fixture\x1b[2Jcodex'] });
+  plain((await run(['status'])).all);
+  board.hook = (call, reply) => reply(401, { error: 'Bad\u202e key' });
+  plain((await run(['status'])).all);
+  for (const broken of [{ expires_at: 1e300 }, { expires_at: 'x' }, { name: 7 }, { agents: [7] }, { id: 0 }]) {
+    board.hook = (call, reply) => reply(200, { ...describe, ...broken });
+    const result = await run(['status']);
+    assert.equal(result.status, 1, JSON.stringify(broken));
+    assert.match(result.stderr, /^kb-key: /);
+  }
+});
+
+test('a reply without end is cut off, and slow readers and boards hold up the next calls', async () => {
+  await connected();
+  let sent = 0;
+  const endless = async (call, reply, response) => {
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    const chunk = Buffer.alloc(1 << 20, 32);
+    while (!response.destroyed && sent < 200) {
+      ++sent;
+      if (!response.write(chunk)) await Promise.race([once(response, 'drain'), once(response, 'close')]);
+    }
+    response.end();
+  };
+  board.hook = endless;
+  assert.match(replies((await run(['mcp', 'fixture.codex'], rpc('ping', 1))).stdout)[0].error.message, /more than 16 MiB/);
+  assert.ok(sent < 60, `${sent} MiB were read`);
+  sent = 0;
+  assert.match((await run(['status'])).stderr, /more than/);
+  assert.ok(sent < 20, `${sent} MiB were read`);
+
+  // Nobody reads the answers: the client stops asking instead of holding them all.
+  board.calls.length = 0;
+  board.hook = (call, reply) => reply(200, { jsonrpc: '2.0', id: call.message.id, result: 'x'.repeat(1 << 20) });
+  const child = spawn(process.execPath, [CLIENT, 'mcp', 'fixture.codex'], { env: { HOME: home, PATH: process.env.PATH } });
+  child.stdin.on('error', () => {});
+  child.stdin.write(Array.from({ length: 60 }, (_, id) => rpc('ping', id)).join(''));
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.ok(board.calls.length >= 8 && board.calls.length < 20, `${board.calls.length} calls with nobody reading`);
+  child.kill();
 });
 
 test('mcp waits a moment when the board is briefly busy, and passes on a longer refusal', async () => {

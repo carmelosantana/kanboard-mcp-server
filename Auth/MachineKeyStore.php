@@ -148,7 +148,7 @@ final class MachineKeyStore
         });
     }
 
-    /** Stops a machine at once: its key, the key that one replaced, and a renewal under way. An unfinished key is only cancelled. */
+    /** Stops a machine at once, whichever of its keys is named: that covers replaced keys and a renewal under way. An unfinished key is only cancelled. */
     public function revoke(int $id, ?int $ownerId): bool
     {
         return $this->onMachine($id, $ownerId, function (PDO $pdo, array $ids): void {
@@ -310,10 +310,13 @@ final class MachineKeyStore
             }
             $ids = [$id];
             if ($row['finished_at'] !== null) {
-                $ids = [...$ids, ...$this->db->table(self::TABLE)->eq('replaces_id', $id)->isNull('finished_at')->findAllByColumn('id')];
-                for ($previous = $row['replaces_id']; $previous !== null; ) {
-                    $ids[] = $previous;
-                    $previous = $this->db->table(self::TABLE)->eq('id', $previous)->findOneColumn('replaces_id') ?: null;
+                // The caller may name a key that was replaced since its page was opened. Start from the present one.
+                while ($next = $this->db->table(self::TABLE)->eq('replaces_id', $id)->notNull('finished_at')->findOneColumn('id')) {
+                    $id = $next;
+                }
+                $ids = $this->db->table(self::TABLE)->eq('replaces_id', $id)->isNull('finished_at')->findAllByColumn('id');
+                for ($key = $id; $key; $key = $this->db->table(self::TABLE)->eq('id', $key)->findOneColumn('replaces_id')) {
+                    $ids[] = $key;
                 }
             }
             $change($pdo, array_map(intval(...), $ids));

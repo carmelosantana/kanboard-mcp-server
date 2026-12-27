@@ -15,7 +15,7 @@ final class KeyClientTest extends TestCase
         if ($missing !== 0) {
             self::markTestSkipped('Needs Node.');
         }
-        exec('node --test ' . escapeshellarg(__DIR__ . '/kb-key.test.mjs') . ' 2>&1', $output, $status);
+        exec('node --test --test-timeout=60000 ' . escapeshellarg(__DIR__ . '/kb-key.test.mjs') . ' 2>&1', $output, $status);
         self::assertSame(0, $status, implode("\n", $output));
     }
 }
