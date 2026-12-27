@@ -139,7 +139,7 @@ final class ControllerTest extends McpRequestTestCase
             self::assertSame(200, $status);
             $reply = json_decode($body, true, flags: JSON_THROW_ON_ERROR);
             $who = json_decode($reply['result']['content'][0]['text'], true, flags: JSON_THROW_ON_ERROR);
-            self::assertSame(['id' => (int) $match[1], 'scope' => $scope], $who['credential'] ?? null);
+            self::assertSame(['id' => (int) $match[1], 'scope' => $scope, 'type' => 'token'], $who['credential'] ?? null);
             self::assertStringNotContainsString('kbmcp_', $body);
         }
     }

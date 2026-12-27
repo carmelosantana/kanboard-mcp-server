@@ -72,6 +72,12 @@ final class Limits
         $this->charge(self::USER, 60, (string) $userId);
     }
 
+    /** Charges what a machine key was refused, or asked about itself, to the key: no agent's allowance is used. */
+    public function claimMachineKey(int $keyId): void
+    {
+        $this->charge(self::USER, 60, 'machine:' . $keyId);
+    }
+
     /** Charges an unauthenticated request; $failed charges the failed-auth buckets for one not reserved already. */
     public function claimUnauthenticated(?string $ip, bool $failed, ?string $username): void
     {
