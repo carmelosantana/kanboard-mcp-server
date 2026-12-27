@@ -27,7 +27,7 @@ cannot start a local command.
 3. In each agent's MCP client, add a stdio server with the absolute paths of Node and `kb-key.mjs`. Name one agent:
 
    ```json
-   {"command": "/usr/bin/node", "args": ["/home/alice/kb-key.mjs", "mcp", "alice.codex"]}
+   {"command": "/usr/bin/node", "args": ["/path/to/kb-key.mjs", "mcp", "alice.codex"]}
    ```
 
 4. Ask the client to call `whoami` and check the username.
