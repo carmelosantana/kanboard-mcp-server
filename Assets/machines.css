@@ -1,4 +1,4 @@
-/* Profile → Machines. Fallbacks suit Kanboard without Harbor. */
+/* Profile → Machines, and wide tables in Settings → MCP Server. Fallbacks suit Kanboard without Harbor. */
 .mcp-lead { max-width: 42rem; }
 .mcp-machines[hidden] { display: none; }
 .mcp-machines { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: .75rem; max-width: 56rem; }
@@ -42,3 +42,4 @@
 .mcp-setup-code a { text-decoration: underline; }
 .mcp-setup-code h3:focus { outline: none; }
 #mcp-progress[data-state=active] { font-weight: 600; }
+[data-slot="settings-page"] .table-wrap { overflow-x: auto; }

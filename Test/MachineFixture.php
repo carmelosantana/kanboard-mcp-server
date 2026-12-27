@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace McpServerTests;
 
 use Kanboard\Core\Plugin\SchemaHandler;
-use Kanboard\Plugin\Agents\Model\AgentTable;
 use Kanboard\Plugin\McpServer\Auth\MachineKeyStore;
 use Pimple\Container;
 
@@ -19,8 +18,8 @@ final class MachineFixture
 
     public function __construct(private readonly Container $container)
     {
-        // With the real Agents classes on disk, signing in as an agent reads their tables.
-        if (class_exists(AgentTable::class)) {
+        // With the real Agents plugin on disk, signing in as an agent reads its tables. CompositeTest fakes only its class.
+        if (is_dir(PLUGINS_DIR . '/Agents/Schema')) {
             (new SchemaHandler($container))->loadSchema('Agents');
         }
         $this->store = new MachineKeyStore($container['db']);

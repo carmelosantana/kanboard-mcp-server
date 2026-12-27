@@ -10,6 +10,7 @@ if (isset($errors[Limits::MODE])) {
     $modes = ['' => t('Select a mode')] + $modes;
 }
 ?>
+<link rel="stylesheet" href="<?= $this->text->e($this->url->dir()) ?>plugins/McpServer/Assets/machines.css">
 <div class="page-header"><h2><?= t('MCP Server') ?></h2></div>
 
 <p><?= t('Check that the server responds, then create a token. You can keep the default limits.') ?></p>
@@ -79,7 +80,7 @@ if (isset($errors[Limits::MODE])) {
             <header><h3><?= t('Plugin tools that did not load') ?></h3></header>
             <div data-part="body">
                 <p><?= t('Clients cannot see these tools. Update the plugin or MCP Server, or send the reason to the plugin author.') ?></p>
-                <div class="table-wrap" style="overflow-x: auto"><table>
+                <div class="table-wrap"><table>
                     <thead>
                         <tr>
                             <th scope="col"><?= t('Plugin') ?></th>
@@ -135,7 +136,7 @@ if (isset($errors[Limits::MODE])) {
     <section id="mcpserver-audit" data-slot="settings-section" data-own-actions>
         <header><h3><?= t('Recent audit events') ?></h3></header>
         <div data-part="body">
-            <div class="table-wrap" style="overflow-x: auto"><table>
+            <div class="table-wrap"><table>
                 <thead>
                     <tr>
                         <th scope="col"><?= t('Time (UTC)') ?></th>
@@ -172,7 +173,7 @@ if (isset($errors[Limits::MODE])) {
             <?php if ($machines === []) : ?>
                 <p><?= t('No machine is connected. People connect their own under Profile → Machines.') ?></p>
             <?php else : ?>
-                <div class="table-wrap" style="overflow-x: auto">
+                <div class="table-wrap">
                     <table>
                         <thead>
                             <tr>
@@ -224,7 +225,7 @@ if (isset($errors[Limits::MODE])) {
             <?php if ($tokens === []) : ?>
                 <p><?= t('No MCP tokens have been issued.') ?></p>
             <?php else : ?>
-                <div class="table-wrap" style="overflow-x: auto">
+                <div class="table-wrap">
                     <table>
                         <thead>
                             <tr>

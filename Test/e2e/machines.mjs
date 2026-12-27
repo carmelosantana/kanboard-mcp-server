@@ -231,6 +231,11 @@ try {
     const authors = php(`return $db->table('comments')->join('users', 'id', 'user_id')->columns('users.username', 'comment')->findAll();`);
     assert.deepEqual(authors.map(row => [row.username, row.comment]).sort(), [[claude, 'From ' + claude], [codex, 'From ' + codex]]);
     pass('one key works as both agents and each comment has the right author');
+    assert.equal(php(`return $db->table('plugin_schema_versions')->eq('plugin', 'mcpserver')->update(['version' => 4]);`), true);
+    assert.equal((await fetch(origin + '/mcp/health')).status, 200);
+    assert.equal(php(`return $db->table('plugin_schema_versions')->eq('plugin', 'mcpserver')->findOneColumn('version');`), 5);
+    assert.ok((await direct(codex, studio)).value);
+    pass('running the database update again changes nothing: ' + php(`return $db->getDriver()->getDatabaseVersion();`));
     const many = await Promise.all(Array.from({length: 20}, () => open[codex].call('whoami')));
     assert.deepEqual([...new Set(many.map(reply => reply.value?.user.username ?? reply.error))], [codex]);
     pass('20 overlapping calls in one session all answer');
