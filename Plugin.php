@@ -36,6 +36,10 @@ class Plugin extends Base
         foreach ($routes as $path => $action) {
             $this->route->addRoute($path, 'McpController', $action, 'McpServer');
         }
+        foreach (['connect', 'finish', 'status'] as $action) {
+            $this->route->addRoute('/mcp/machine/' . $action, 'MachineApiController', $action, 'McpServer');
+        }
+        $this->applicationAccessMap->add('MachineApiController', ['connect', 'finish', 'status'], Role::APP_PUBLIC);
         $this->applicationAccessMap->add('SettingsController', ['show', 'save'], Role::APP_ADMIN);
         $this->applicationAccessMap->add('TokenController', ['index', 'create', 'revoke'], Role::APP_USER);
         $this->hook->on('template:config:sidebar', ['template' => 'McpServer:config/sidebar']);
@@ -54,7 +58,7 @@ class Plugin extends Base
         // Bootstrap opens the browser session before authentication middleware runs.
         $this->on('app.bootstrap', static function ($container): void {
             $router = $container['router'];
-            if ($router->getPlugin() === 'McpServer' && $router->getController() === 'McpController') {
+            if ($router->getPlugin() === 'McpServer' && in_array($router->getController(), ['McpController', 'MachineApiController'], true)) {
                 if (session_status() === PHP_SESSION_ACTIVE) {
                     session_abort();
                 }

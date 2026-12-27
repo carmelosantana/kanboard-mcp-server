@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kanboard\Plugin\McpServer\Mcp;
 
 use McpServerVendor\PHPAgents\Mcp\Server\Authenticator;
+use Kanboard\Core\Http\Request;
 use Kanboard\Model\UserModel;
 use Kanboard\Plugin\Agents\Model\AgentAccess;
 use Kanboard\Plugin\McpServer\Auth\MachineAgents;
@@ -36,7 +37,7 @@ final class KanboardAuthenticator implements Authenticator
         }
         // Credentials the database cannot take (not UTF-8, or NUL) match no account and never reach it.
         if (!Limits::usable($user) || !Limits::usable($token)) {
-            $this->logFailure($user);
+            self::logFailure($this->container['request'], $user);
             return null;
         }
         if (strcasecmp($user, 'jsonrpc') === 0) {
@@ -48,7 +49,7 @@ final class KanboardAuthenticator implements Authenticator
         $identity = $db->table(UserModel::TABLE)->eq('username', $user)->eq('is_active', 1)->findOne();
         $verified = (new TokenStore($db))->verify((int) ($identity['id'] ?? 0), $token);
         if (empty($identity) || $verified === null) {
-            $this->logFailure($user);
+            self::logFailure($this->container['request'], $user);
             return null;
         }
         if ($this->container['userLockingModel']->isLocked($user)) {
@@ -66,7 +67,7 @@ final class KanboardAuthenticator implements Authenticator
         $store = new MachineKeyStore($this->container['db']);
         $key = $store->verify($token);
         if ($key === null) {
-            $this->logFailure($user);
+            self::logFailure($this->container['request'], $user);
             return null;
         }
         $agents = new MachineAgents($this->container);
@@ -107,9 +108,9 @@ final class KanboardAuthenticator implements Authenticator
      * Logs the failure for fail2ban, as the login form does. It never touches Kanboard's account lock or
      * IP captcha: strangers could otherwise lock anyone out of the web login. Ops\Limits stops brute force.
      */
-    private function logFailure(string $user): void
+    public static function logFailure(Request $request, string $user): void
     {
-        $ipAddress = ClientIp::fromRequest($this->container['request']) ?? 'Unknown';
+        $ipAddress = ClientIp::fromRequest($request) ?? 'Unknown';
         error_log('Kanboard: user ' . self::loggable($user) . ' authentication failure with IP address: ' . $ipAddress);
     }
 

@@ -49,6 +49,7 @@ abstract class McpRequestTestCase extends TestCase
         array $params = [],
         array $cookies = [],
         array $server = [],
+        ?string $body = null,
     ): array {
         $server += [
             'REQUEST_URI' => $path,
@@ -66,7 +67,7 @@ abstract class McpRequestTestCase extends TestCase
                 throw new \LogicException('The MCP endpoint reads its body through mcpServerInput, bounded.');
             }
         };
-        $body = json_encode([
+        $body ??= json_encode([
             'jsonrpc' => '2.0', 'id' => 1, 'method' => $rpc, 'params' => (object) $params,
         ], JSON_THROW_ON_ERROR);
         $this->container['mcpServerInput'] = $this->container->protect(static function () use ($body) {

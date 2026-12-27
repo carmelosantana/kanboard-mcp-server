@@ -12,6 +12,7 @@ use Closure;
 use Kanboard\Controller\BaseController;
 use Kanboard\Core\Security\Role;
 use Kanboard\Plugin\McpServer\Mcp\KanboardAuthenticator;
+use Kanboard\Plugin\McpServer\Ops\ApiReply;
 use Kanboard\Plugin\McpServer\Ops\Audit;
 use Kanboard\Plugin\McpServer\Ops\BodyLimit;
 use Kanboard\Plugin\McpServer\Ops\ClientIp;
@@ -25,6 +26,8 @@ use Throwable;
 
 final class McpController extends BaseController
 {
+    use ApiReply;
+
     public function full(): void
     {
         $this->handleProfile('full');
@@ -129,7 +132,7 @@ final class McpController extends BaseController
         if ($health) {
             $body = '{"jsonrpc":"2.0","id":1,"method":"ping"}';
         } else {
-            $body = $this->boundedBody();
+            $body = $this->boundedBody(BodyLimit::HARD_MAX);
             if ($body === null) {
                 return [413, ['Content-Type' => 'text/plain; charset=utf-8'], 'Request body too large.'];
             }
@@ -304,36 +307,5 @@ final class McpController extends BaseController
         $message = json_decode($body);
         return $message instanceof \stdClass && ($message->method ?? null) === 'tools/call'
             && ($message->params ?? null) instanceof \stdClass && ($message->params->name ?? null) === 'whoami';
-    }
-
-    private function removeSessionCookie(): void
-    {
-        if (!headers_sent()) {
-            header_remove('Set-Cookie');
-        }
-    }
-
-    /** The body, read up to BodyLimit::HARD_MAX before any authentication; null when larger. */
-    private function boundedBody(): ?string
-    {
-        if (BodyLimit::declaredTooLarge((string) $this->request->getServerVariable('CONTENT_LENGTH'), BodyLimit::HARD_MAX)) {
-            return null;
-        }
-        $stream = ($this->container['mcpServerInput'])();
-        try {
-            return BodyLimit::read($stream, BodyLimit::HARD_MAX);
-        } finally {
-            fclose($stream);
-        }
-    }
-
-    private function respond(int $status, array $headers, string $body): void
-    {
-        $this->removeSessionCookie();
-        $this->response->withStatusCode($status);
-        foreach (['Cache-Control' => 'no-store'] + $headers as $name => $value) {
-            $this->response->withHeader($name, $value);
-        }
-        $this->response->withBody($body)->send();
     }
 }
