@@ -5,6 +5,7 @@ namespace Kanboard\Plugin\McpServer;
 use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Core\Plugin\Base;
 use Kanboard\Core\Security\Role;
+use Kanboard\Plugin\McpServer\Auth\MachineKeyStore;
 use Kanboard\Plugin\McpServer\Mcp\BosunProfile;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Ops\Metrics;
@@ -42,6 +43,13 @@ class Plugin extends Base
         $this->applicationAccessMap->add('MachineApiController', ['connect', 'finish', 'status'], Role::APP_PUBLIC);
         $this->applicationAccessMap->add('SettingsController', ['show', 'save'], Role::APP_ADMIN);
         $this->applicationAccessMap->add('TokenController', ['index', 'create', 'revoke'], Role::APP_USER);
+        $this->applicationAccessMap->add('MachineController', ['index', 'create', 'update', 'revoke', 'progress'], Role::APP_USER);
+        // Tells owners on their own dashboard before a machine's key runs out.
+        $this->hook->on('template:dashboard:show:before-filter-box', [
+            'template' => 'McpServer:dashboard/machines',
+            'callable' => fn (array $user = []): array => ['expiring' => (int) ($user['id'] ?? 0) === (int) $this->userSession->getId()
+                ? (new MachineKeyStore($this->db))->expiring((int) $user['id']) : []],
+        ]);
         $this->hook->on('template:config:sidebar', ['template' => 'McpServer:config/sidebar']);
         $this->hook->on('template:user:sidebar:actions', ['template' => 'McpServer:user/sidebar']);
         $this->hook->on('kit:modules', static fn (string $controller, ?string $plugin): array =>

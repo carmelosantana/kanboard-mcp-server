@@ -1,0 +1,42 @@
+/* Profile → Machines. Fallbacks suit Kanboard without Harbor. */
+.mcp-lead { max-width: 42rem; }
+.mcp-machines[hidden] { display: none; }
+.mcp-machines { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: .75rem; max-width: 56rem; }
+.mcp-machine { margin: 0; padding: 1rem; border: 1px solid var(--border, #ddd); border-radius: var(--radius, 4px); background: var(--card, transparent); }
+.mcp-machine h3, .mcp-setup-code h3 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+.mcp-machine-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.mcp-machine p { margin: .4rem 0; overflow-wrap: anywhere; }
+.mcp-machine dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem 1rem; margin: .75rem 0; }
+.mcp-machine dt { font-weight: 400; font-size: .85em; color: var(--muted-foreground, #666); }
+.mcp-machine dd { margin: 0; overflow-wrap: anywhere; }
+.mcp-note { font-size: .92em; }
+.mcp-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+/* An open form takes the whole row, and its button closes it. */
+.mcp-actions details[open] { flex-basis: 100%; }
+.mcp-actions:has(> details[open]) > details:not([open]) { display: none; }
+.mcp-actions details[open] > summary { font-size: 0; }
+.mcp-actions details[open] > summary::after { content: attr(data-close); font-size: .9rem; }
+.mcp-actions summary, .mcp-new > summary { display: inline-block; list-style: none; cursor: pointer; }
+.mcp-actions summary::-webkit-details-marker, .mcp-new > summary::-webkit-details-marker { display: none; }
+.mcp-form { max-width: 34rem; margin: .75rem 0 0; }
+.mcp-form .form-actions { margin: .25rem 0 0; padding: 0; }
+.mcp-field { margin: 0 0 1rem; padding: 0; border: 0; min-width: 0; }
+.mcp-field > label, .mcp-field > legend { display: block; margin: 0 0 .35rem; padding: 0; font-size: 1em; font-weight: 600; }
+.mcp-field :is(input[type=text], select) { width: 100%; max-width: 100%; margin: 0; box-sizing: border-box; }
+.mcp-field [aria-invalid=true] { border-color: var(--destructive-text, #b30000); }
+.mcp-error { margin: .35rem 0 0; color: var(--destructive-text, #b30000); }
+.mcp-ticks { display: grid; gap: .15rem; }
+.mcp-tick { display: flex; align-items: center; gap: .5rem; min-height: 1.9rem; margin: 0; font-weight: 400; overflow-wrap: anywhere; cursor: pointer; }
+.mcp-tick input { margin: 0; flex: none; }
+.mcp-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0 1rem; }
+.mcp-setup-code { max-width: 42rem; margin: 1rem 0; padding: 1rem; border: 1px solid var(--ring, #4d90fe); border-radius: var(--radius, 4px); }
+.mcp-setup-code ol { margin: .75rem 0 0; padding-left: 1.25rem; }
+.mcp-setup-code li { margin: 0 0 1rem; }
+.mcp-setup-code li:last-child { margin: 0; }
+.mcp-setup-code p { margin: 0 0 .5rem; }
+.mcp-copy { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.mcp-copy code { flex: 0 1 auto; min-width: 0; padding: .45rem .6rem; overflow-wrap: anywhere; user-select: all; }
+.mcp-code { font-size: clamp(1rem, 4.4vw, 1.35rem); white-space: nowrap; }
+.mcp-link { padding: 0 .25rem; min-height: 1.75rem; border: 0; background: none; color: var(--link, var(--primary, #36c)); text-decoration: underline; cursor: pointer; font: inherit; }
+.mcp-setup-code h3:focus { outline: none; }
+#mcp-progress[data-state=active] { font-weight: 600; }

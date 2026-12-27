@@ -145,11 +145,12 @@ if (isset($errors[Limits::MODE])) {
                         <th scope="col"><?= t('Latency (ms)') ?></th>
                         <th scope="col"><?= t('IP address') ?></th>
                         <th scope="col"><?= t('Would refuse') ?></th>
+                        <th scope="col"><?= t('Machine') ?></th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (!$audit): ?>
-                        <tr><td colspan="7"><?= t('No requests yet. Call whoami from your client to verify the connection.') ?></td></tr>
+                        <tr><td colspan="8"><?= t('No requests yet. Call whoami from your client to verify the connection.') ?></td></tr>
                     <?php endif ?>
                     <?php foreach ($audit as $event) : ?>
                         <tr>
@@ -157,10 +158,58 @@ if (isset($errors[Limits::MODE])) {
                             <?php foreach (['user_id', 'tool', 'outcome', 'ms', 'ip', 'would_refuse'] as $column) : ?>
                                 <td><?= $this->text->e((string) $event[$column]) ?></td>
                             <?php endforeach ?>
+                            <td><?= $event['machine_key_id'] === null ? '' : $this->text->e(($machineNames[$event['machine_key_id']] ?? '') . ' (#' . $event['machine_key_id'] . ')') ?></td>
                         </tr>
                     <?php endforeach ?>
                 </tbody>
             </table></div>
+        </div>
+    </section>
+
+    <section id="mcpserver-machines" data-slot="settings-section" data-own-actions>
+        <header><h3><?= t('Machines') ?></h3></header>
+        <div data-part="body">
+            <?php if ($machines === []) : ?>
+                <p><?= t('No machine is connected. People connect their own under Profile → Machines.') ?></p>
+            <?php else : ?>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th scope="col"><?= t('Owner') ?></th>
+                                <th scope="col"><?= t('Name') ?></th>
+                                <th scope="col"><?= t('Agents') ?></th>
+                                <th scope="col"><?= t('Scope') ?></th>
+                                <th scope="col"><?= t('Last used') ?></th>
+                                <th scope="col"><?= t('Expires') ?></th>
+                                <th scope="col"><?= t('Connected from') ?></th>
+                                <th scope="col"><?= t('Actions') ?></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($machines as $machine) : ?>
+                                <tr>
+                                    <td><?= $this->text->e($machine['owner']) ?></td>
+                                    <td><?= $this->text->e($machine['name'] . ' (#' . $machine['id'] . ')') ?></td>
+                                    <td><?= $this->text->e(implode(', ', $machine['agents'])) ?></td>
+                                    <td><?= $machine['scope'] === 'write' ? t('Read-write') : t('Read-only') ?></td>
+                                    <td><?= $machine['last_used_at'] === null ? t('Never') : $this->text->e($this->dt->datetime($machine['last_used_at'])) ?></td>
+                                    <td><?= $this->text->e($this->dt->datetime($machine['expires_at'])) ?></td>
+                                    <td><?= $machine['connected_at'] === null ? t('Not yet') : $this->text->e($machine['connected_ip'] ?? '?') ?></td>
+                                    <td>
+                                        <form method="post" action="<?= $this->url->href('MachineController', 'revoke', ['plugin' => 'McpServer']) ?>">
+                                            <?= $this->form->csrf() ?>
+                                            <input type="hidden" name="machine_id" value="<?= $machine['id'] ?>">
+                                            <input type="hidden" name="back" value="settings">
+                                            <button type="submit" class="btn"><?= t('Revoke') ?></button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            <?php endforeach ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif ?>
         </div>
     </section>
 

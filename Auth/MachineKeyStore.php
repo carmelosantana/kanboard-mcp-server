@@ -229,6 +229,19 @@ final class MachineKeyStore
         return array_values(array_diff_key($keys, $part));
     }
 
+    /** One of the owner's keys, whatever its state. */
+    public function find(int $id, int $ownerId): ?array
+    {
+        $row = $this->db->table(self::TABLE)->eq('id', $id)->eq('owner_user_id', $ownerId)->findOne();
+        return $row === null ? null : $this->visible($row);
+    }
+
+    /** Names for the audit log, revoked keys included. @param list<int> $ids @return array<int, string> */
+    public function names(array $ids): array
+    {
+        return $ids === [] ? [] : array_column($this->db->table(self::TABLE)->columns('id', 'name')->in('id', $ids)->findAll(), 'name', 'id');
+    }
+
     /** The owner's connected machines that stop within NOTICE, or have stopped, and were not renewed. */
     public function expiring(int $ownerId): array
     {
