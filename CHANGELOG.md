@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.0 — 2026-12-27
+
+**Install McpServer 0.9.0 first, then Agents 0.13.0.** Machine keys need both. MCP tokens keep working with any mix of versions.
+
+- One key per computer. Under **Profile → Machines** you name a computer, tick the agents that work on it and get a setup code. The code works once, for 10 minutes. The agents share the key there, and each still signs in, comments and appears in the audit list under its own name.
+- `client/kb-key.mjs` connects the computer and then serves its agents to any MCP client over stdin and stdout. The computer makes the key itself and keeps it in one private file, so the key never appears in Kanboard, a chat or a client's settings. It needs Node 20 or later and nothing else.
+- `kb-key rotate` renews a key without restarting open sessions. The old key works for one more day. A renewal that stops half way changes nothing and can be continued.
+- You see a notice on your dashboard from 14 days before a key runs out.
+- Unticking an agent, disabling it, giving it administrator rights or withdrawing its owner's permission stops the key for that agent on its next call. A machine key can never act as a person or reach the administrator addresses.
+- A genuine key that is refused, for example because it ran out, no longer counts as a failed sign-in, so one forgotten computer cannot lock out the others on its address. Wrong secrets and wrong codes count as before.
+- `whoami` shows `credential.type`, `token` or `machine`. The audit list and **Settings → MCP Server** show machines, and administrators can revoke them there.
+- Wide tables on the settings page scroll on a phone without Harbor.
+
 ## 0.8.0 — 2026-12-26
 
 - Plugin tools can take an object as an argument, either with fixed properties or as a map from names to values, and `minItems` on an array. Footfall 1.2.0 and Lookout 1.0.0 use these, and 0.7.1 hid all of their tools because of it.

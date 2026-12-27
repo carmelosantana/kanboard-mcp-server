@@ -42,8 +42,8 @@ final class TokenStore
         return [(int) $matches[1], $matches[2]];
     }
 
-    /** @return array{id: int, token: string} */
-    public function issue(int $userId, string $name, string $scope, ?int $expiresAt): array
+    /** The trimmed name of a token or a machine. */
+    public static function validName(string $name): string
     {
         if (!mb_check_encoding($name, 'UTF-8') || str_contains($name, "\0")) {
             throw new InvalidArgumentException('Token name must be valid UTF-8 without NUL bytes.');
@@ -52,6 +52,13 @@ final class TokenStore
         if ($name === '' || strlen($name) > self::NAME_MAX) {
             throw new InvalidArgumentException('Token name must be between 1 and 64 bytes.');
         }
+        return $name;
+    }
+
+    /** @return array{id: int, token: string} */
+    public function issue(int $userId, string $name, string $scope, ?int $expiresAt): array
+    {
+        $name = self::validName($name);
         if (!in_array($scope, self::SCOPES, true)) {
             throw new InvalidArgumentException('Invalid token scope.');
         }
@@ -63,7 +70,7 @@ final class TokenStore
         $pdo = $this->db->getConnection();
         $pdo->beginTransaction();
         try {
-            $this->lockUser($pdo, $userId);
+            self::lockUser($pdo, $userId);
             if ($this->db->table(self::TABLE)->eq('user_id', $userId)->count() >= self::MAX_PER_USER) {
                 throw new InvalidArgumentException('The user has reached the 25-token limit.');
             }
@@ -158,7 +165,7 @@ final class TokenStore
         $pdo->beginTransaction();
         try {
             // Two page loads at once would otherwise both delete, then collide on the user_id key.
-            $this->lockUser($pdo, $userId);
+            self::lockUser($pdo, $userId);
             $pdo->prepare('DELETE FROM ' . self::NONCE_TABLE . ' WHERE user_id = ?')->execute([$userId]);
             $pdo->prepare('INSERT INTO ' . self::NONCE_TABLE . ' (user_id, nonce_hash, expires_at) VALUES (?, ?, ?)')
                 ->execute([$userId, hash('sha256', $nonce), ($this->clock)() + self::NONCE_TTL]);
@@ -185,8 +192,8 @@ final class TokenStore
         return $delete->rowCount() === 1;
     }
 
-    /** Serializes a user's token and nonce writes: SQLite's writer lock, or the owner's row lock elsewhere. */
-    private function lockUser(PDO $pdo, int $userId): void
+    /** Serializes a user's token, machine key and nonce writes: SQLite's writer lock, or the owner's row lock elsewhere. */
+    public static function lockUser(PDO $pdo, int $userId): void
     {
         if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
             $pdo->exec('UPDATE ' . self::TABLE . ' SET last_used_at = last_used_at WHERE 0');

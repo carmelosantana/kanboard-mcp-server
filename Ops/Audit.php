@@ -22,14 +22,14 @@ final readonly class Audit
     }
 
     /** @param list<string> $wouldRefuse */
-    public function record(?int $userId, ?string $tool, string $outcome, float $ms, ?string $ip, array $wouldRefuse = []): void
+    public function record(?int $userId, ?string $tool, string $outcome, float $ms, ?string $ip, array $wouldRefuse = [], ?int $machineKeyId = null): void
     {
         $now = time();
         try {
             $statement = $this->db->getConnection()->prepare(
-                'INSERT INTO ' . self::TABLE . ' (user_id, tool, outcome, ms, ip, created_at, would_refuse) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO ' . self::TABLE . ' (user_id, tool, outcome, ms, ip, created_at, would_refuse, machine_key_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             );
-            if (!$statement->execute([$userId, $tool, $outcome, $ms, $ip, $now, implode(',', $wouldRefuse)])) {
+            if (!$statement->execute([$userId, $tool, $outcome, $ms, $ip, $now, implode(',', $wouldRefuse), $machineKeyId])) {
                 throw new RuntimeException();
             }
         } catch (Throwable) {

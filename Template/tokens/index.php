@@ -17,6 +17,7 @@ foreach ($expiryDays as $days) {
 </div>
 
 <p><?= t('Create a separate token for each client. You can disconnect one client later without affecting the others.') ?></p>
+<p><?= t('For a computer with several agents, one key is enough:') ?> <?= $this->url->link(t('Machines'), 'MachineController', 'index', ['plugin' => 'McpServer']) ?></p>
 
 <h3><?= t('1. Choose access') ?></h3>
 <?php if ($error !== null): ?>

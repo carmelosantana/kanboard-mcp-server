@@ -6,6 +6,7 @@ namespace Kanboard\Plugin\McpServer\Controller;
 
 use Kanboard\Controller\BaseController;
 use Kanboard\Core\Controller\AccessForbiddenException;
+use Kanboard\Plugin\McpServer\Auth\MachineKeyStore;
 use Kanboard\Plugin\McpServer\Auth\TokenStore;
 use Kanboard\Plugin\McpServer\Ops\Audit;
 use Kanboard\Plugin\McpServer\Ops\FailureLog;
@@ -58,6 +59,8 @@ final class SettingsController extends BaseController
     private function renderSettings(array $values, array $errors = []): void
     {
         $tokenStore = new TokenStore($this->db);
+        $machines = new MachineKeyStore($this->db);
+        $audit = (new Audit($this->db, $this->logger))->tail();
         $this->response->withHeader('Cache-Control', 'no-store');
         $this->response->html($this->helper->layout->config('McpServer:settings', [
             'title' => t('MCP Server'),
@@ -65,7 +68,9 @@ final class SettingsController extends BaseController
             'errors' => $errors,
             'limitFields' => $this->limitFields(),
             'metrics' => (new Metrics($this->db))->snapshot(),
-            'audit' => (new Audit($this->db, $this->logger))->tail(),
+            'audit' => $audit,
+            'machines' => $machines->machines(null),
+            'machineNames' => $machines->names(array_values(array_unique(array_filter(array_column($audit, 'machine_key_id'))))),
             'tokens' => $tokenStore->all(),
             'tokenTotal' => $tokenStore->count(),
             'refused' => $this->refusedTools(),

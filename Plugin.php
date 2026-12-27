@@ -5,6 +5,7 @@ namespace Kanboard\Plugin\McpServer;
 use McpServerVendor\PHPAgents\Mcp\Server\ToolRegistry;
 use Kanboard\Core\Plugin\Base;
 use Kanboard\Core\Security\Role;
+use Kanboard\Plugin\McpServer\Auth\MachineKeyStore;
 use Kanboard\Plugin\McpServer\Mcp\BosunProfile;
 use Kanboard\Plugin\McpServer\Mcp\ProcedureCaller;
 use Kanboard\Plugin\McpServer\Ops\Metrics;
@@ -17,7 +18,7 @@ use Kanboard\Plugin\McpServer\Tools\Providers;
 
 class Plugin extends Base
 {
-    public const VERSION = '0.8.0';
+    public const VERSION = '0.9.0';
 
     public function initialize()
     {
@@ -36,8 +37,19 @@ class Plugin extends Base
         foreach ($routes as $path => $action) {
             $this->route->addRoute($path, 'McpController', $action, 'McpServer');
         }
+        foreach (['connect', 'finish', 'status'] as $action) {
+            $this->route->addRoute('/mcp/machine/' . $action, 'MachineApiController', $action, 'McpServer');
+        }
+        $this->applicationAccessMap->add('MachineApiController', ['connect', 'finish', 'status'], Role::APP_PUBLIC);
         $this->applicationAccessMap->add('SettingsController', ['show', 'save'], Role::APP_ADMIN);
         $this->applicationAccessMap->add('TokenController', ['index', 'create', 'revoke'], Role::APP_USER);
+        $this->applicationAccessMap->add('MachineController', ['index', 'create', 'update', 'revoke', 'progress'], Role::APP_USER);
+        // Tells owners on their own dashboard before a machine's key runs out.
+        $this->hook->on('template:dashboard:show:before-filter-box', [
+            'template' => 'McpServer:dashboard/machines',
+            'callable' => fn (array $user = []): array => ['expiring' => (int) ($user['id'] ?? 0) === (int) $this->userSession->getId()
+                ? (new MachineKeyStore($this->db))->expiring((int) $user['id']) : []],
+        ]);
         $this->hook->on('template:config:sidebar', ['template' => 'McpServer:config/sidebar']);
         $this->hook->on('template:user:sidebar:actions', ['template' => 'McpServer:user/sidebar']);
         $this->hook->on('kit:modules', static fn (string $controller, ?string $plugin): array =>
@@ -54,7 +66,7 @@ class Plugin extends Base
         // Bootstrap opens the browser session before authentication middleware runs.
         $this->on('app.bootstrap', static function ($container): void {
             $router = $container['router'];
-            if ($router->getPlugin() === 'McpServer' && $router->getController() === 'McpController') {
+            if ($router->getPlugin() === 'McpServer' && in_array($router->getController(), ['McpController', 'MachineApiController'], true)) {
                 if (session_status() === PHP_SESSION_ACTIVE) {
                     session_abort();
                 }

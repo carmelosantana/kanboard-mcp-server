@@ -72,6 +72,12 @@ final class Limits
         $this->charge(self::USER, 60, (string) $userId);
     }
 
+    /** Charges what a machine key was refused, or asked about itself, to the key: no agent's allowance is used. */
+    public function claimMachineKey(int $keyId): void
+    {
+        $this->charge(self::USER, 60, 'machine:' . $keyId);
+    }
+
     /** Charges an unauthenticated request; $failed charges the failed-auth buckets for one not reserved already. */
     public function claimUnauthenticated(?string $ip, bool $failed, ?string $username): void
     {
@@ -91,9 +97,10 @@ final class Limits
      * A parallel burst therefore cannot all be verified against stale counts, while parallel valid calls are
      * never refused for one another. Returns null when refused (and sets retryAfter()); otherwise a handle for
      * failAuth() (bad token) or releaseAuth() (valid token). A crashed request's reservation lapses after
-     * RESERVATION_TTL seconds.
+     * RESERVATION_TTL seconds. Setup codes and calls made with a machine key alone name no user, so only the
+     * address counts.
      */
-    public function reserveAuth(?string $ip, string $username): ?array
+    public function reserveAuth(?string $ip, ?string $username): ?array
     {
         $now = time();
         $buckets = $this->failedAuthBuckets($ip ?? '', $username);

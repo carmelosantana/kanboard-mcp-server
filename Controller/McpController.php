@@ -12,6 +12,7 @@ use Closure;
 use Kanboard\Controller\BaseController;
 use Kanboard\Core\Security\Role;
 use Kanboard\Plugin\McpServer\Mcp\KanboardAuthenticator;
+use Kanboard\Plugin\McpServer\Ops\ApiReply;
 use Kanboard\Plugin\McpServer\Ops\Audit;
 use Kanboard\Plugin\McpServer\Ops\BodyLimit;
 use Kanboard\Plugin\McpServer\Ops\ClientIp;
@@ -25,6 +26,8 @@ use Throwable;
 
 final class McpController extends BaseController
 {
+    use ApiReply;
+
     public function full(): void
     {
         $this->handleProfile('full');
@@ -129,7 +132,7 @@ final class McpController extends BaseController
         if ($health) {
             $body = '{"jsonrpc":"2.0","id":1,"method":"ping"}';
         } else {
-            $body = $this->boundedBody();
+            $body = $this->boundedBody(BodyLimit::HARD_MAX);
             if ($body === null) {
                 return [413, ['Content-Type' => 'text/plain; charset=utf-8'], 'Request body too large.'];
             }
@@ -143,8 +146,12 @@ final class McpController extends BaseController
         $denied = false;
         $isAdmin = false;
         $event = [];
-        $authorize = function (array $user) use ($registry, $profile, $limits, $body, $health, $go, &$denied, &$userId, &$isAdmin): bool {
+        $authenticator = new KanboardAuthenticator($this->container, $profile, !$health && self::isWhoami($body));
+        $machineKeyId = null;
+        $authorize = function (array $user) use ($registry, $profile, $limits, $body, $health, $go, &$denied, &$userId, &$isAdmin, &$machineKeyId): bool {
             $userId = (int) $user['id'];
+            $machine = $user['mcp_machine_key'] ?? null;
+            $machineKeyId = $machine['id'] ?? null;
             $isAdmin = $user['role'] === Role::APP_ADMIN;
             $limits->claimUser($userId);
             if ($profile === 'admin' && !$isAdmin) {
@@ -156,7 +163,9 @@ final class McpController extends BaseController
             }
             $scope = $user['mcp_token_scope'] ?? 'read';
             $this->container['mcpServerTokenScope'] = $scope;
+            // Machine keys and tokens are numbered separately, so a machine key never sets the token's id.
             $this->container['mcpServerTokenId'] = $user['mcp_token_id'] ?? null;
+            $this->container['mcpServerMachineKey'] = $machine;
             if (!$health) {
                 $limits->checkBody(strlen($body));
                 $register = $this->container['mcpServerRegisterTools'];
@@ -167,6 +176,9 @@ final class McpController extends BaseController
                     $tools = GoProfile::adapt($tools, $profile, new ProcedureCaller($this->container));
                 }
                 foreach ($tools->list() as $tool) {
+                    if ($machine !== null && !$machine['finished'] && $tool->name !== 'whoami') {
+                        continue;
+                    }
                     if ($scope === 'write' || ($tool->annotations['readOnlyHint'] ?? false) === true) {
                         $registry->add($tool);
                     }
@@ -177,6 +189,7 @@ final class McpController extends BaseController
         $adapter = $this->adapter(
             $registry,
             $profile,
+            $authenticator,
             $authorize,
             $health ? PHP_INT_MAX : $limits->maxBodyBytes(),
             static function (array $requestEvent) use (&$event): void {
@@ -208,7 +221,17 @@ final class McpController extends BaseController
 
         $reply = $adapter->handle($health ? 'POST' : $this->request->getMethod(), $headers, $body);
         $outcome = $event['outcome'];
-        if ($denied) {
+        if ($authenticator->refusal !== null) {
+            $refusal = $authenticator->refusal;
+            $machineKeyId = $refusal->keyId;
+            $limits->claimMachineKey($machineKeyId);
+            $outcome = 'denied';
+            $reply = [
+                $refusal->status,
+                ['Content-Type' => 'text/plain; charset=utf-8'] + ($refusal->status === 401 ? $reply[1] : []),
+                $refusal->message,
+            ];
+        } elseif ($denied) {
             $outcome = 'denied';
             $reply = [403, ['Content-Type' => 'text/plain; charset=utf-8'], 'App admin required.'];
         } elseif (!$anonymousHealth && $outcome === 'unauthenticated' && $userId === null && $limits->retryAfter() === 0) {
@@ -237,7 +260,7 @@ final class McpController extends BaseController
         // The adapter may return an arbitrary client-supplied name. Persist
         // only names from the plugin's own registry.
         $tool = $event['tool'] === null ? null : $registry->find($event['tool'])?->name;
-        (new Audit($this->db, $this->logger))->record($userId, $tool, $outcome, $event['ms'], $ip, $limits->wouldRefuse());
+        (new Audit($this->db, $this->logger))->record($userId, $tool, $outcome, $event['ms'], $ip, $limits->wouldRefuse(), $machineKeyId);
         $succeeded = $tool !== null && $outcome === 'ok';
         return $reply;
     }
@@ -245,6 +268,7 @@ final class McpController extends BaseController
     private function adapter(
         ToolRegistry $registry,
         string $profile,
+        KanboardAuthenticator $kanboard,
         Closure $authorize,
         int $maxBodyBytes,
         Closure $onRequest,
@@ -252,9 +276,9 @@ final class McpController extends BaseController
         Closure $mayAuthenticate,
         Closure $verified,
     ): HttpAdapter {
-        $authenticator = new class(new KanboardAuthenticator($this->container), $authorize, $mayAuthenticate, $verified) implements Authenticator {
+        $authenticator = new class($kanboard, $authorize, $mayAuthenticate, $verified) implements Authenticator {
             public function __construct(
-                private Authenticator $authenticator,
+                private KanboardAuthenticator $authenticator,
                 private Closure $authorize,
                 private Closure $mayAuthenticate,
                 private Closure $verified,
@@ -268,8 +292,8 @@ final class McpController extends BaseController
                 try {
                     $identity = $this->authenticator->authenticate($user, $token);
                 } finally {
-                    // A bad token commits a failure; a valid one only ends its reservation.
-                    ($this->verified)(isset($identity));
+                    // A bad token commits a failure; a genuine one, refused or not, only ends its reservation.
+                    ($this->verified)(isset($identity) || $this->authenticator->refusal !== null);
                 }
                 return $identity !== null && ($this->authorize)($identity) ? $identity : null;
             }
@@ -278,34 +302,10 @@ final class McpController extends BaseController
         return new HttpAdapter(new Server($registry, version: Plugin::VERSION), $authenticator, $profile, $maxBodyBytes, $onRequest, $ip);
     }
 
-    private function removeSessionCookie(): void
+    private static function isWhoami(string $body): bool
     {
-        if (!headers_sent()) {
-            header_remove('Set-Cookie');
-        }
-    }
-
-    /** The body, read up to BodyLimit::HARD_MAX before any authentication; null when larger. */
-    private function boundedBody(): ?string
-    {
-        if (BodyLimit::declaredTooLarge((string) $this->request->getServerVariable('CONTENT_LENGTH'), BodyLimit::HARD_MAX)) {
-            return null;
-        }
-        $stream = ($this->container['mcpServerInput'])();
-        try {
-            return BodyLimit::read($stream, BodyLimit::HARD_MAX);
-        } finally {
-            fclose($stream);
-        }
-    }
-
-    private function respond(int $status, array $headers, string $body): void
-    {
-        $this->removeSessionCookie();
-        $this->response->withStatusCode($status);
-        foreach (['Cache-Control' => 'no-store'] + $headers as $name => $value) {
-            $this->response->withHeader($name, $value);
-        }
-        $this->response->withBody($body)->send();
+        $message = json_decode($body);
+        return $message instanceof \stdClass && ($message->method ?? null) === 'tools/call'
+            && ($message->params ?? null) instanceof \stdClass && ($message->params->name ?? null) === 'whoami';
     }
 }

@@ -21,7 +21,7 @@ final class Whoami
     {
         $registry->add(new Tool(
             'whoami',
-            'Show who you are on Kanboard: your user, application and project roles, token id and scope, '
+            'Show who you are on Kanboard: your user, application and project roles, token or machine key, '
                 . 'agent roster entry, the server versions, and any plugin tools this server refused to load. Use it to check the account before writing. For the '
                 . 'user profile alone, use get_me.',
             ['type' => 'object', 'properties' => (object) []],
@@ -39,10 +39,7 @@ final class Whoami
 
                 return [
                     'user' => Scrub::secrets($user),
-                    'credential' => isset($container['mcpServerTokenId']) ? [
-                        'id' => $container['mcpServerTokenId'],
-                        'scope' => $container['mcpServerTokenScope'],
-                    ] : null,
+                    'credential' => self::credential($container),
                     'roles' => ['application' => $user['role'], 'projects' => (object) $projectRoles],
                     'agent' => self::agent($container, $userId),
                     'kanboard_version' => $caller->call('getVersion', []),
@@ -52,6 +49,26 @@ final class Whoami
             annotations: ['readOnlyHint' => true, 'destructiveHint' => false],
             profiles: ['full', 'core', 'admin'],
         ));
+    }
+
+    private static function credential(Container $container): ?array
+    {
+        $machine = $container['mcpServerMachineKey'] ?? null;
+        if ($machine !== null) {
+            return [
+                'id' => $machine['id'],
+                'scope' => $machine['scope'],
+                'type' => 'machine',
+                'name' => $machine['name'],
+                'expires_at' => $machine['expires_at'],
+                'agents' => $machine['agents'],
+            ];
+        }
+        return isset($container['mcpServerTokenId']) ? [
+            'id' => $container['mcpServerTokenId'],
+            'scope' => $container['mcpServerTokenScope'],
+            'type' => 'token',
+        ] : null;
     }
 
     public static function agent(Container $container, int $userId): ?array
