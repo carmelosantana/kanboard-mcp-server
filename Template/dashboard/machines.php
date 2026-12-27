@@ -7,5 +7,5 @@
         $days === 1 => t('The key of %s runs out in 1 day.', $this->text->e($machine['name'])),
         default => t('The key of %s runs out in %d days.', $this->text->e($machine['name']), $days),
     } ?>
-    <?= $this->url->link(t('Renew it in Machines'), 'MachineController', 'index', ['plugin' => 'McpServer'], false, '', '', false, 'machine-' . $machine['id']) ?></p>
+    <a style="text-decoration: underline" href="<?= $this->url->href('MachineController', 'index', ['plugin' => 'McpServer'], false, 'machine-' . $machine['id']) ?>"><?= t('Renew it in Machines') ?></a></p>
 <?php endforeach ?>

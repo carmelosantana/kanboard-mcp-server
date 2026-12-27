@@ -9,6 +9,41 @@ API tokens no longer authenticate to McpServer. The public health check still
 works without credentials. Update client workflows that called `create_board`
 or `seed_plan` to use the grouped project, board, task and metadata operations.
 
+## Connect a computer and its agents
+
+One key serves every agent you tick on one computer. It needs [Agents](https://github.com/carmelosantana/kanboard-agents)
+0.13.0 or later, installed after McpServer 0.9.0. Use an MCP token instead for your own account or for a client that
+cannot start a local command.
+
+1. Open **Profile → Machines**. Name the computer, tick its agents and choose **Create setup code**.
+2. On that computer, with Node 20 or later, run the command shown there and type the code when it asks:
+
+   ```sh
+   node kb-key.mjs connect https://board.example.com
+   ```
+
+   It makes the key, checks that each agent can sign in, and saves the key in `~/.config/kanboard/machine.key`
+   (mode 600). Nothing is saved if a check fails, and the same command continues where it stopped.
+3. In each agent's MCP client, add a stdio server with the absolute paths of Node and `kb-key.mjs`. Name one agent:
+
+   ```json
+   {"command": "/usr/bin/node", "args": ["/home/alice/kb-key.mjs", "mcp", "alice.codex"]}
+   ```
+
+4. Ask the client to call `whoami` and check the username.
+
+| Command | What it does |
+|---|---|
+| `kb-key status` | Shows the agents, access and expiry of this computer's key |
+| `kb-key rotate` | Renews the key with a code from **Machines → Renew**. Open sessions carry on, and the old key works for one more day |
+
+Every program of your user on that computer can act as every ticked agent, so tick only the agents that work there.
+Revoke a lost computer under **Profile → Machines**. Other computers keep working.
+
+`kb-key` accepts only HTTPS or the computer itself, follows no redirect and refuses a key file that others can read.
+To go back to McpServer 0.8.0, switch the clients to MCP tokens first: 0.8.0 counts each call with a machine key as a
+failed sign-in, and five of those lock out the address for 15 minutes.
+
 ## Connect your first client
 
 1. Install **McpServer** through ModMenu or [unpack the release ZIP](https://docs.kanboard.org/v1/admin/plugins/)
@@ -231,6 +266,8 @@ is optional for project rooms and leases. Leases require a project ID and reposi
 | 404 or HTML response | Copy the URL shown by Kanboard, including its subdirectory and query string. |
 | 405 | Use POST for MCP calls. Use the health URL in a browser. |
 | 429 | Stop automatic retries, fix the client, then wait for Retry-After. |
+| `Machine keys need Agents 0.13.0` | Update the Agents plugin. |
+| `This key cannot act as that account` | Tick the agent under **Profile → Machines**. If it is not listed, check in **My Agents** that it is active and that you may manage its tokens. |
 | Missing tools | Check the selected endpoint, token scope and installed plugins. `whoami` lists plugin tools that did not load under `refused_tools`. Refresh the client. |
 
 For an API-only agent, an administrator opens **Profile → MCP tokens** on
@@ -261,8 +298,8 @@ The per-IP limit counts failures for every username from that address, and an ad
 over the limit is refused before its token is read. On a machine where several agents
 share one address, five bad attempts within 15 minutes (a client sending a bare token
 without `username:`, or an old token) therefore lock out every agent there until the
-window passes. Valid calls never count: 260 reads from four users, 16 at a time, drew no
-429. If agents share an address, fix the misconfigured client first; raise
+window passes. A genuine machine key never counts here, even when it is refused. Valid calls
+never count either: 260 reads from four users, 16 at a time, drew no 429. If agents share an address, fix the misconfigured client first; raise
 `mcpserver_limit_failed_auth_ip_per_15min` on the MCP Server settings page only if that
 keeps happening.
 

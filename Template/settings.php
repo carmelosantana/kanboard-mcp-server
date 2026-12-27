@@ -79,7 +79,7 @@ if (isset($errors[Limits::MODE])) {
             <header><h3><?= t('Plugin tools that did not load') ?></h3></header>
             <div data-part="body">
                 <p><?= t('Clients cannot see these tools. Update the plugin or MCP Server, or send the reason to the plugin author.') ?></p>
-                <div class="table-wrap"><table>
+                <div class="table-wrap" style="overflow-x: auto"><table>
                     <thead>
                         <tr>
                             <th scope="col"><?= t('Plugin') ?></th>
@@ -135,7 +135,7 @@ if (isset($errors[Limits::MODE])) {
     <section id="mcpserver-audit" data-slot="settings-section" data-own-actions>
         <header><h3><?= t('Recent audit events') ?></h3></header>
         <div data-part="body">
-            <div class="table-wrap"><table>
+            <div class="table-wrap" style="overflow-x: auto"><table>
                 <thead>
                     <tr>
                         <th scope="col"><?= t('Time (UTC)') ?></th>
@@ -172,7 +172,7 @@ if (isset($errors[Limits::MODE])) {
             <?php if ($machines === []) : ?>
                 <p><?= t('No machine is connected. People connect their own under Profile → Machines.') ?></p>
             <?php else : ?>
-                <div class="table-wrap">
+                <div class="table-wrap" style="overflow-x: auto">
                     <table>
                         <thead>
                             <tr>
@@ -224,7 +224,7 @@ if (isset($errors[Limits::MODE])) {
             <?php if ($tokens === []) : ?>
                 <p><?= t('No MCP tokens have been issued.') ?></p>
             <?php else : ?>
-                <div class="table-wrap">
+                <div class="table-wrap" style="overflow-x: auto">
                     <table>
                         <thead>
                             <tr>
